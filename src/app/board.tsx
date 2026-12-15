@@ -10,6 +10,7 @@ import { useStore } from "../lib/store"
 import { Orb } from "../ui/Background"
 import { Glass } from "../ui/Glass"
 import { Header, RoundButton, TitleBlock } from "../ui/Header"
+import { usePhone } from "../ui/compact"
 import { Screen } from "../ui/Screen"
 import { C, cjk, inter } from "../ui/theme"
 
@@ -91,14 +92,15 @@ export default function Board() {
     if (week.length) return { label: t.last7, tags: week }
     return { label: t.allTime, tags: tagCounts(live(s.notes)).filter((t) => !hidden.has(t.tag.toLowerCase())) }
   }, [s.notes, s.tags, today, t])
+  const compact = usePhone()
   const shown = tags.slice(0, 12)
   const bubbles = useMemo(() => pack(shown, size.w, size.h, seed), [shown, size, seed]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Screen>
-      <Header section="board" right={<RoundButton icon="shuffle" label={t.shuffle} onPress={() => setSeed((x) => x + 1)} />} />
+      <Header section="board" title={t.tags(tags.length)} right={<RoundButton icon="shuffle" label={t.shuffle} onPress={() => setSeed((x) => x + 1)} />} />
       <TitleBlock small={label} big={t.tags(tags.length)} />
-      <View style={{ flex: 1, marginHorizontal: 18, marginTop: -40, marginBottom: 40 }} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      <View style={{ flex: 1, marginHorizontal: compact ? 14 : 18, marginTop: compact ? 8 : -40, marginBottom: compact ? 16 : 40 }} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {size.w > 0 && (
           <View pointerEvents="none" style={{ position: "absolute", left: size.w / 2 - 105, top: size.h * 0.42 - 105 }}>
             <Orb dark size={210} />

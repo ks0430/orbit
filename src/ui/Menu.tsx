@@ -4,8 +4,10 @@ import { Enter } from "./Enter"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
 import { useStore } from "../lib/store"
+import { usePhone } from "./compact"
 import { Segmented } from "./Header"
 import { Glass } from "./Glass"
+import { Icon, type IconName } from "./Icon"
 import { useToast } from "./Toast"
 import { C, cjk, inter } from "./theme"
 
@@ -18,6 +20,7 @@ const ITEMS = [
 /** the header label opens this: the three sections and the account */
 export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const top = useSafeAreaInsets().top
+  const phone = usePhone()
   const path = usePathname()
   const s = useStore()
   const toast = useToast()
@@ -36,7 +39,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
         <Enter duration={140} style={{ flex: 1, backgroundColor: "rgba(20,22,26,0.10)" }} />
       </Pressable>
       <Enter scale={0.96} dy={-6} duration={200}
-        style={{ position: "absolute", top: top + 62, left: 16, width: 230, transformOrigin: "top left" }}>
+        style={{ position: "absolute", top: top + (phone ? 50 : 62), left: phone ? 10 : 16, width: 230, transformOrigin: "top left" }}>
         <Glass radius={24} style={{ paddingVertical: 8 }}>
           <Text style={font(500, 10.5, { letterSpacing: lang === "zh" ? 1 : 1.9, color: C.sub, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 4 })}>{t.brand}</Text>
           {ITEMS.map((it) => {
@@ -68,6 +71,37 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
               <Text style={font(300, 11.5, { color: C.sub, marginTop: 2 })}>{t.localOnly}</Text>
             </Pressable>
           )}
+        </Glass>
+      </Enter>
+    </Modal>
+  )
+}
+
+export type PickItem = { key: string; label: string; icon: IconName; on: boolean }
+
+/** small glass popover under the phone top bar's right side: a few choices (List / Sessions / Chat · Week / Month) */
+export function PickMenu({ open, onClose, groups, onPick }: { open: boolean; onClose: () => void; groups: PickItem[][]; onPick: (key: string) => void }) {
+  const top = useSafeAreaInsets().top
+  const { font } = useT()
+  return (
+    <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, outlineStyle: "none" } as any} onPress={onClose}>
+        <Enter duration={140} style={{ flex: 1, backgroundColor: "rgba(20,22,26,0.10)" }} />
+      </Pressable>
+      <Enter scale={0.96} dy={-6} duration={200} style={{ position: "absolute", top: top + 50, right: 10, width: 176, transformOrigin: "top right" }}>
+        <Glass radius={20} style={{ paddingVertical: 6, backgroundColor: "rgba(246,247,250,0.92)" }}>
+          {groups.map((g, gi) => (
+            <View key={gi} style={gi ? { borderTopWidth: 1, borderTopColor: "rgba(28,31,36,0.08)", marginTop: 4, paddingTop: 4 } : undefined}>
+              {g.map((it) => (
+                <Pressable key={it.key} onPress={() => { onClose(); onPick(it.key) }} accessibilityRole="button" accessibilityState={{ selected: it.on }}
+                  style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, height: 42, opacity: pressed ? 0.5 : 1 })}>
+                  <Icon name={it.icon} size={15} color={it.on ? C.text : C.sub} />
+                  <Text style={font(it.on ? 600 : 400, 14.5, { color: C.text, marginLeft: 12, flex: 1 })}>{it.label}</Text>
+                  {it.on && <Icon name="check" size={13} color={C.text} sw={1.7} />}
+                </Pressable>
+              ))}
+            </View>
+          ))}
         </Glass>
       </Enter>
     </Modal>

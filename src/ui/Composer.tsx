@@ -5,6 +5,7 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
 import { tagAtCursor } from "../lib/notes"
+import { usePhone } from "./compact"
 import { Glass } from "./Glass"
 import { Icon } from "./Icon"
 import { C, cjk, inter } from "./theme"
@@ -22,6 +23,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
   onCancelEdit?: () => void
 }) {
   const bottom = useSafeAreaInsets().bottom
+  const compact = usePhone() // small phones: 48 tall pill, 38 send button, sits closer to the bottom
   const { t: tr, font } = useT()
   const [sel, setSel] = useState({ start: value.length, end: value.length })
   const [h, setH] = useState(22)
@@ -57,7 +59,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
   const canSend = value.trim().length > 0
 
   return (
-    <View style={{ paddingHorizontal: 18, paddingBottom: Math.max(bottom, 10) + 16, paddingTop: 8 }}>
+    <View style={{ paddingHorizontal: compact ? 14 : 18, paddingBottom: compact ? bottom + 8 : Math.max(bottom, 10) + 16, paddingTop: compact ? 6 : 8 }}>
       {(editing || sugg.length > 0) && (
         <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
           {editing && (
@@ -81,7 +83,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
           </ScrollView>
         </Animated.View>
       )}
-      <Glass radius={29} style={{ minHeight: 58, flexDirection: "row", alignItems: "flex-end", paddingLeft: 22, paddingRight: 7, paddingVertical: 7 }}>
+      <Glass radius={compact ? 24 : 29} style={{ minHeight: compact ? 48 : 58, flexDirection: "row", alignItems: "flex-end", paddingLeft: compact ? 18 : 22, paddingRight: compact ? 5 : 7, paddingVertical: compact ? 5 : 7 }}>
         <TextInput
           ref={input}
           value={value}
@@ -101,11 +103,11 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
             e.preventDefault?.()
             if (canSend) onSend()
           }}
-          style={[cjk(300, 15, { color: C.text, lineHeight: 22 }), { flex: 1, height: h, marginBottom: 11, paddingTop: 0, paddingBottom: 0, outlineStyle: "none" } as any]}
+          style={[cjk(300, 15, { color: C.text, lineHeight: 22 }), { flex: 1, height: h, marginBottom: compact ? 8 : 11, paddingTop: 0, paddingBottom: 0, outlineStyle: "none" } as any]}
           accessibilityLabel={tr.write}
         />
         <Pressable onPress={() => canSend && onSend()} accessibilityLabel={editing ? tr.save : tr.send} hitSlop={6}
-          style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", marginLeft: 8, opacity: canSend ? 1 : 0.85, transform: [{ scale: pressed ? 0.9 : 1 }] })}>
+          style={({ pressed }) => ({ width: compact ? 38 : 44, height: compact ? 38 : 44, borderRadius: compact ? 19 : 22, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", marginLeft: 8, opacity: canSend ? 1 : 0.85, transform: [{ scale: pressed ? 0.9 : 1 }] })}>
           <Icon name={editing ? "check" : "up"} size={15} color="#fff" sw={1.7} />
         </Pressable>
       </Glass>

@@ -11,6 +11,7 @@ import { addDays, dailySeries, monthRange, notesInRange, startOfDay, tagCounts, 
 import { useStore } from "../lib/store"
 import { Glass } from "../ui/Glass"
 import { Header, RoundButton, Segmented, TitleBlock } from "../ui/Header"
+import { usePhone } from "../ui/compact"
 import { Screen } from "../ui/Screen"
 import { useToast } from "../ui/Toast"
 import { C, cjk, inter, T } from "../ui/theme"
@@ -43,7 +44,8 @@ export default function Recap() {
   const top = tagCounts(notes).slice(0, 3)
   const label = scope === "week" ? dates.range(lang, from, today) : dates.monthYear(lang, today)
 
-  const H = 210, PADT = 24, PADB = 44
+  const compact = usePhone()
+  const H = compact ? 176 : 210, PADT = compact ? 18 : 24, PADB = 44
   const max = Math.max(1, ...series.map((p) => p.count))
   const xs = (i: number) => (series.length > 1 ? (i / (series.length - 1)) * w : w / 2)
   const ys = (c: number) => PADT + (1 - c / max) * (H - PADT - PADB)
@@ -60,12 +62,14 @@ export default function Recap() {
 
   return (
     <Screen orbs={[{ right: -110, top: 170, size: 260 }, { dark: true, left: -110, top: 560, size: 220 }]}>
-      <Header section="recap" right={<RoundButton icon="square" label={tr.copyRecap} onPress={copy} />} />
+      <Header section="recap" title={tr.thoughts(notes.length)} right={<RoundButton icon="square" label={tr.copyRecap} onPress={copy} />} />
       <TitleBlock small={label} big={tr.thoughts(notes.length)} />
-      <View style={{ paddingHorizontal: 22, marginTop: 8 }}>
+      {/* phones: Week / Month + the period sit just under the bar */}
+      <View style={{ paddingHorizontal: compact ? 14 : 22, marginTop: compact ? 12 : 8, flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Segmented value={scope} onChange={(k) => { setScope(k); setPick(null) }} items={[{ key: "week", label: tr.scopes.week }, { key: "month", label: tr.scopes.month }]} />
+        {compact && <Text numberOfLines={1} style={[T.small, lang === "zh" && cjk(300, 13, { color: C.sub }), { flex: 1 }]}>{label}</Text>}
       </View>
-      <View style={{ paddingHorizontal: 18, marginTop: 26 }}>
+      <View style={{ paddingHorizontal: compact ? 14 : 18, marginTop: compact ? 14 : 26 }}>
         <Glass radius={30} style={{ height: H, overflow: "hidden" }}>
           <View style={{ flex: 1 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
             {w > 0 && (
@@ -101,12 +105,12 @@ export default function Recap() {
         {selDay && pick != null && (
           <Text style={[T.time, lang === "zh" && cjk(500, 11, { color: C.sub }), { marginTop: 8, marginLeft: 8 }]}>{`${dates.dayMonth(lang, selDay.getTime())}${lang === "zh" ? "：" : ": "}${tr.thoughts(series[sel].count)}`}</Text>
         )}
-        <View style={{ marginTop: pick != null ? 18 : 38, gap: 10 }}>
+        <View style={{ marginTop: pick != null ? (compact ? 12 : 18) : compact ? 20 : 38, gap: compact ? 8 : 10 }}>
           {top.length === 0 && <Text style={cjk(300, 14, { color: C.sub, marginLeft: 6 })}>{tr.noTagsIn(scope)}</Text>}
           {top.map((t, i) => (
             <Enter key={t.tag} delay={i * 50} dy={10} duration={240}>
               <Pressable onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: t.tag } })}>
-                <Glass dark={i === 0} radius={22} style={{ height: 58, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <Glass dark={i === 0} radius={22} style={{ height: compact ? 50 : 58, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                   <Text style={cjk(500, 15, { color: i === 0 ? "#fff" : C.text })}>{t.tag}</Text>
                   <Text style={inter(200, 26, { color: i === 0 ? "#fff" : C.text })}>{t.count}</Text>
                 </Glass>

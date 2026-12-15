@@ -42,7 +42,9 @@ function useWebHead() {
       "[role=button]:focus-visible,[role=tab]:focus-visible,[role=checkbox]:focus-visible{outline:2px solid rgba(28,31,36,0.35);outline-offset:2px}",
     ].join("")
     document.head.appendChild(css)
-    document.body.style.backgroundColor = "#C9CFD8"
+    // the page behind the app: same cool grey gradient, so nothing shows a seam under Safari's floating bars
+    document.documentElement.style.backgroundColor = "#C9CFD8"
+    document.body.style.background = "linear-gradient(170deg, #DFE3E9 0%, #C9CFD8 55%, #B9C0CA 100%)"
   }, [])
 }
 

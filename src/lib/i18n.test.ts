@@ -27,6 +27,10 @@ describe("dates", () => {
     expect(dates.daySmall("zh", tue, false)).toBe("星期二")
     expect(dates.dayMonth("en", tue)).toBe("15 Dec")
     expect(dates.dayMonth("zh", tue)).toBe("12月15日")
+    expect(dates.dayBar("en", tue, true)).toBe("Today")
+    expect(dates.dayBar("zh", tue, true)).toBe("今天")
+    expect(dates.dayBar("en", tue, false)).toBe("Tue 15 Dec")
+    expect(dates.dayBar("zh", tue, false)).toBe("12月15日 周二")
   })
   it("week ranges, month and year", () => {
     const a = new Date(2026, 11, 9).getTime(), b = new Date(2026, 10, 28).getTime(), c = new Date(2026, 11, 4).getTime()

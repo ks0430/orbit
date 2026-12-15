@@ -3,26 +3,46 @@ import { KeyboardAvoidingView, Platform, View } from "react-native"
 import { Background, type OrbSpec } from "./Background"
 import { Enter } from "./Enter"
 
-/** on the web the visible part of the page shrinks when the phone keyboard opens: keep the screen inside it */
-function useWebViewport() {
-  const [vv, setVv] = useState<{ h: number; top: number } | null>(null)
+const editable = (el: Element | null) =>
+  !!el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["button", "checkbox", "radio"].includes((el as HTMLInputElement).type)) || (el as HTMLElement).isContentEditable)
+
+/**
+ * web: the screen fills the whole page (fixed, full height: the background runs under Safari's bars, no seam).
+ * Only while the phone keyboard is open (a text field has focus and the visible part shrank a lot) does it
+ * shrink to the visible part, so the composer stays above the keyboard. iOS Safari can report a stale
+ * visualViewport after the keyboard closes, so the shrink needs a focused field, not just a small viewport.
+ */
+function useWebKeyboardBox() {
+  const [box, setBox] = useState<{ h: number; top: number } | null>(null)
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined" || !window.visualViewport) return
     const v = window.visualViewport
-    const f = () => setVv({ h: v.height, top: v.offsetTop })
+    let raf = 0
+    const f = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        const kb = editable(document.activeElement) && v.height < window.innerHeight - 120
+        setBox((b) => (kb ? (b && b.h === v.height && b.top === v.offsetTop ? b : { h: v.height, top: v.offsetTop }) : null))
+      })
+    }
     f()
     v.addEventListener("resize", f)
     v.addEventListener("scroll", f)
+    document.addEventListener("focusin", f)
+    document.addEventListener("focusout", f)
     return () => {
+      cancelAnimationFrame(raf)
       v.removeEventListener("resize", f)
       v.removeEventListener("scroll", f)
+      document.removeEventListener("focusin", f)
+      document.removeEventListener("focusout", f)
     }
   }, [])
-  return vv
+  return box
 }
 
 export function Screen({ orbs, children }: { orbs?: OrbSpec[]; children: ReactNode }) {
-  const vv = useWebViewport()
+  const kb = useWebKeyboardBox()
   const inner = (
     <View style={{ flex: 1, overflow: "hidden" }}>
       <Background orbs={orbs} />
@@ -31,7 +51,7 @@ export function Screen({ orbs, children }: { orbs?: OrbSpec[]; children: ReactNo
     </View>
   )
   if (Platform.OS === "web")
-    return <View style={vv ? { position: "absolute", left: 0, right: 0, top: vv.top, height: vv.h } : { flex: 1 }}>{inner}</View>
+    return <View style={[{ position: "fixed", left: 0, right: 0 } as any, kb ? { top: kb.top, height: kb.h } : { top: 0, bottom: 0 }]}>{inner}</View>
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       {inner}

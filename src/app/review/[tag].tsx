@@ -11,6 +11,7 @@ import { arcLine, dayKey, live, notesWithTag, stripTrailingTags, tagCounts } fro
 import { useStore } from "../../lib/store"
 import { Glass } from "../../ui/Glass"
 import { Header, RoundButton } from "../../ui/Header"
+import { usePhone } from "../../ui/compact"
 import { Screen } from "../../ui/Screen"
 import { Sheet, SheetAction, SheetTitle } from "../../ui/Sheet"
 import { useToast } from "../../ui/Toast"
@@ -23,7 +24,9 @@ export default function Review() {
   const s = useStore()
   const toast = useToast()
   const { t: tr, lang, font } = useT()
-  const bottom = useSafeAreaInsets().bottom
+  const { bottom, top } = useSafeAreaInsets()
+  const compact = usePhone()
+  const disc = compact ? 150 : 200
   const [all, setAll] = useState(false)
   const [merge, setMerge] = useState(false)
   const notes = useMemo(() => notesWithTag(live(s.notes), tag), [s.notes, tag])
@@ -42,16 +45,16 @@ export default function Review() {
 
   return (
     <Screen orbs={[{ dark: true, left: 150, top: 90, size: 220 }]}>
-      <Header left={<RoundButton icon="back" label={tr.back} onPress={back} />}
+      <Header title={tag} left={<RoundButton icon="back" label={tr.back} onPress={back} />}
         right={<RoundButton icon="more" label={all ? tr.showKey : tr.showAll} onPress={() => setAll((x) => !x)} />} />
-      <Enter scale={0.9} duration={240} style={{ position: "absolute", left: 40, top: 120 }}>
-        <Glass radius={100} style={{ width: 200, height: 200, alignItems: "center", justifyContent: "center" }}>
-          <Text style={inter(200, 56, { color: C.text, lineHeight: 58 })}>{notes.length}</Text>
+      <Enter scale={0.9} duration={240} style={{ position: "absolute", left: compact ? 30 : 40, top: compact ? top + 62 : 120 }}>
+        <Glass radius={disc / 2} style={{ width: disc, height: disc, alignItems: "center", justifyContent: "center" }}>
+          <Text style={inter(200, compact ? 44 : 56, { color: C.text, lineHeight: compact ? 46 : 58 })}>{notes.length}</Text>
           <Text numberOfLines={1} style={cjk(600, 14, { color: C.text, marginTop: 6, maxWidth: 170 })}>{tag}</Text>
           <Text style={[T.time, lang === "zh" && cjk(500, 11, { color: C.sub }), { marginTop: 4 }]}>{tr.days(days)}</Text>
         </Glass>
       </Enter>
-      <ScrollView style={{ flex: 1, marginTop: 250 }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
+      <ScrollView style={{ flex: 1, marginTop: compact ? disc + 34 : 250 }} contentContainerStyle={{ paddingHorizontal: compact ? 14 : 18, paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
         {line !== "" && (
           <Animated.View entering={FadeInDown.delay(80)}>
             <Glass radius={24} style={{ paddingVertical: 16, paddingHorizontal: 20 }}>
@@ -78,7 +81,7 @@ export default function Review() {
           </Glass>
         </Animated.View>
       </ScrollView>
-      <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 18, paddingBottom: Math.max(bottom, 10) + 20, paddingTop: 10 }}>
+      <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: compact ? 14 : 18, paddingBottom: compact ? bottom + 8 : Math.max(bottom, 10) + 20, paddingTop: compact ? 8 : 10 }}>
         <Btn dark label={tr.keep} onPress={() => act("keep")} />
         <Btn label={tr.merge} onPress={() => setMerge(true)} />
         <Btn label={tr.archive} onPress={() => act("archived")} />

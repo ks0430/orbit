@@ -15,11 +15,13 @@ import {
 } from "../lib/notes"
 import type { OrbSpec } from "../ui/Background"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { usePhone } from "../ui/compact"
 import { Composer } from "../ui/Composer"
 import { DayChat, DayList, DaySessions, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
 import { Glass } from "../ui/Glass"
 import { Header, RoundButton, Segmented, TitleBlock } from "../ui/Header"
-import { Icon } from "../ui/Icon"
+import { Icon, type IconName } from "../ui/Icon"
+import { PickMenu } from "../ui/Menu"
 import { Screen } from "../ui/Screen"
 import { Divider, Sheet, SheetAction, SheetTitle } from "../ui/Sheet"
 import { useToast } from "../ui/Toast"
@@ -55,6 +57,8 @@ export default function Timeline() {
   const [search, setSearch] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
   const scroll = useRef<ScrollViewInstance>(null)
+  const phone = usePhone() // chat-style: one slim top bar, no big title / segmented row
+  const [viewMenu, setViewMenu] = useState(false)
   const justSent = useRef(false)
   const pinUntil = useRef(0) // sessions view: keep the bottom pinned while the new row grows
 
@@ -179,19 +183,43 @@ export default function Timeline() {
   const orbs = ORBS[scope === "day" ? view : scope]
 
   const setDayView = (v: DayView) => { setView(v); prefs.set("dayView", v) }
+  const isToday = dayKey(date) === dayKey(today)
+  // phone top bar: centre = the day ("Today" / "Tue 15 Dec"), tap = week & month (what the calendar button did); in week /
+  // month the range, tap = back to the day. Right: the view button (current view's icon) opens List / Sessions / Chat · Week / Month
+  const barTitle = scope === "day" ? dates.dayBar(lang, date, isToday) : scope === "week" ? big : dates.monthYear(lang, date)
+  const VIEW_ICON: Record<DayView, IconName> = { list: "list", sessions: "sessions", chat: "chat" }
+  const pickView = (k: string) => {
+    if (k === "week" || k === "month") { setScope(k); setDate((x) => (x > today ? today : x)); return }
+    setScope("day")
+    setDayView(k as DayView)
+  }
+  const searchBtn = <RoundButton icon={search == null ? "search" : "close"} label={search == null ? t.search : t.closeSearch} onPress={() => setSearch(search == null ? "" : null)} />
   const q = search?.trim().toLowerCase() ?? ""
   const results = q ? all.filter((n) => n.body.toLowerCase().includes(q)).reverse().slice(0, 60) : []
 
   return (
     <Screen orbs={orbs}>
-      <Header section="timeline" right={<RoundButton icon={search == null ? "search" : "close"} label={search == null ? t.search : t.closeSearch} onPress={() => setSearch(search == null ? "" : null)} />} />
+      {phone ? (
+        <Header title={barTitle} titleLabel={scope === "day" ? t.weekAndMonth : t.scopes.day}
+          onTitle={search == null ? () => { setDir(0); setScope(scope === "day" ? "week" : "day") } : undefined}
+          right={<>
+            {search == null && <RoundButton icon={scope === "day" ? VIEW_ICON[view] : "zoom"} label={t.changeView} onPress={() => setViewMenu(true)} />}
+            {searchBtn}
+          </>} />
+      ) : (
+        <Header section="timeline" right={searchBtn} />
+      )}
+      <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={pickView} groups={[
+        (["list", "sessions", "chat"] as const).map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: scope === "day" && view === k })),
+        (["week", "month"] as const).map((k) => ({ key: k, label: t.scopes[k], icon: "zoom" as const, on: scope === k })),
+      ]} />
 
       {search != null ? (
         <SearchPanel q={search} setQ={setSearch} results={results} onPick={(n) => { setSearch(null); setScope("day"); setDate(startOfDay(n.created)); setView("list") }} />
       ) : (
         <>
           <TitleBlock small={small} big={big} onPressSmall={() => { setDir(1); setDate(today) }} />
-          <View style={{ paddingHorizontal: 22, marginTop: 8, flexDirection: "row", alignItems: "center", gap: 10 }}>
+          {!phone && <View style={{ paddingHorizontal: 22, marginTop: 8, flexDirection: "row", alignItems: "center", gap: 10 }}>
             {scope === "day" ? (
               <>
                 <Segmented value={view} onChange={setDayView} items={[{ key: "list", label: t.views.list }, { key: "sessions", label: t.views.sessions }, { key: "chat", label: t.views.chat }]} />
@@ -205,11 +233,11 @@ export default function Timeline() {
               <Segmented value={scope} onChange={(k) => { setScope(k); if (k === "month" || k === "week") setDate((x) => (x > today ? today : x)) }}
                 items={[{ key: "day", label: t.scopes.day }, { key: "week", label: t.scopes.week }, { key: "month", label: t.scopes.month }]} />
             )}
-          </View>
+          </View>}
 
           <GestureDetector gesture={swipe} touchAction="pan-y">
             <View style={{ flex: 1 }}>
-              <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 26, paddingBottom: 24, flexGrow: 1 }}
+              <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: phone ? 12 : 18, paddingTop: phone ? 12 : 26, paddingBottom: phone ? 10 : 24, flexGrow: 1 }}
                 keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
                 onContentSizeChange={() => {
                   if (scope !== "day" || dayKey(date) !== dayKey(today)) return
@@ -244,7 +272,7 @@ export default function Timeline() {
           <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} editing={!!editing} onCancelEdit={cancelEdit} />
         </Animated.View>
       ))}
-      {(scope === "month" || search != null) && <View style={{ height: 30 }} />}
+      {(scope === "month" || search != null) && <View style={{ height: phone ? 10 : 30 }} />}
 
       <NoteSheet note={sheet} onClose={() => setSheet(null)} recent={recentTags}
         onEdit={startEdit} onDelete={del} onSelect={startSelect}
@@ -257,7 +285,7 @@ export default function Timeline() {
 function SearchPanel({ q, setQ, results, onPick }: { q: string; setQ: (s: string) => void; results: Note[]; onPick: (n: Note) => void }) {
   const { t, lang } = useT()
   return (
-    <View style={{ flex: 1, paddingHorizontal: 18, marginTop: 22 }}>
+    <View style={{ flex: 1, paddingHorizontal: 18, marginTop: usePhone() ? 12 : 22 }}>
       <Glass radius={24} style={{ height: 48, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Icon name="search" size={15} color={C.sub} />
         <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t.searchPlaceholder} placeholderTextColor={C.faint}
@@ -285,17 +313,18 @@ function SearchPanel({ q, setQ, results, onPick }: { q: string; setQ: (s: string
 /** select mode: replaces the composer. "3 selected" · Cancel · Delete */
 function SelectBar({ count, onCancel, onDelete }: { count: number; onCancel: () => void; onDelete: () => void }) {
   const bottom = useSafeAreaInsets().bottom
+  const compact = usePhone()
   const { t, font } = useT()
   const can = count > 0
   return (
-    <View style={{ paddingHorizontal: 18, paddingBottom: Math.max(bottom, 10) + 16, paddingTop: 8 }}>
-      <Glass radius={29} style={{ height: 58, flexDirection: "row", alignItems: "center", paddingLeft: 22, paddingRight: 7 }}>
+    <View style={{ paddingHorizontal: compact ? 14 : 18, paddingBottom: compact ? bottom + 8 : Math.max(bottom, 10) + 16, paddingTop: compact ? 6 : 8 }}>
+      <Glass radius={compact ? 24 : 29} style={{ height: compact ? 48 : 58, flexDirection: "row", alignItems: "center", paddingLeft: 22, paddingRight: 7 }}>
         <Text style={font(500, 14, { color: can ? C.text : C.sub, flex: 1 })}>{can ? t.selected(count) : t.selectThoughts}</Text>
-        <Pressable onPress={onCancel} accessibilityLabel={t.cancelSelection} hitSlop={8} style={{ paddingHorizontal: 14, height: 44, justifyContent: "center" }}>
+        <Pressable onPress={onCancel} accessibilityLabel={t.cancelSelection} hitSlop={8} style={{ paddingHorizontal: 14, height: compact ? 38 : 44, justifyContent: "center" }}>
           <Text style={font(500, 14, { color: C.sub })}>{t.cancel}</Text>
         </Pressable>
         <Pressable onPress={() => can && onDelete()} accessibilityLabel={t.deleteN(count)} accessibilityState={{ disabled: !can }} hitSlop={6}
-          style={({ pressed }) => ({ height: 44, paddingHorizontal: 20, borderRadius: 22, backgroundColor: C.ink, justifyContent: "center", opacity: can ? 1 : 0.3, transform: [{ scale: pressed && can ? 0.95 : 1 }] })}>
+          style={({ pressed }) => ({ height: compact ? 38 : 44, paddingHorizontal: 20, borderRadius: compact ? 19 : 22, backgroundColor: C.ink, justifyContent: "center", opacity: can ? 1 : 0.3, transform: [{ scale: pressed && can ? 0.95 : 1 }] })}>
           <Text style={font(600, 14, { color: "#fff" })}>{t.delete}</Text>
         </Pressable>
       </Glass>

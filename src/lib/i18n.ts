@@ -44,6 +44,9 @@ export const dates = {
     const d = new Date(t)
     return l === "zh" ? `${d.getMonth() + 1}月${d.getDate()}日` : `${d.getDate()} ${MONTHS[d.getMonth()]}`
   },
+  /** phone top bar: "Today" / "今天", otherwise "Tue 15 Dec" / "12月15日 周二" */
+  dayBar: (l: Lang, t: number, isToday: boolean) =>
+    isToday ? (l === "zh" ? "今天" : "Today") : l === "zh" ? `${dates.dayMonth(l, t)} ${WD_ZH[new Date(t).getDay()]}` : `${WEEKDAYS[new Date(t).getDay()].slice(0, 3)} ${dates.dayMonth(l, t)}`,
   /** day title, small line: "Today · Tuesday" / "今天 · 星期二" (or just the weekday) */
   daySmall: (l: Lang, t: number, isToday: boolean) => (isToday ? `${l === "zh" ? "今天" : "Today"} · ${dates.weekday(l, t)}` : dates.weekday(l, t)),
   /** "December" / "12月" */
@@ -94,6 +97,7 @@ const en = {
   thisWeek: "This week",
   week: "Week",
   weekAndMonth: "Week and month",
+  changeView: "Change view",
   emptyToday: "Nothing yet today. Write a thought below.",
   emptyDay: "No thoughts on this day.",
   search: "Search",
@@ -206,6 +210,7 @@ const zh: Strings = {
   thisWeek: "本周",
   week: "一周",
   weekAndMonth: "周和月",
+  changeView: "切换视图",
   emptyToday: "今天还没有念头，在下面写下一个吧。",
   emptyDay: "这一天没有念头。",
   search: "搜索",
