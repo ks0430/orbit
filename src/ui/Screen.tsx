@@ -41,13 +41,16 @@ function useWebKeyboardBox() {
   return box
 }
 
+// wide browsers: the page reads as one centred column (like a chat / reading view); the background stays full width
+const COLUMN = { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" } as const
+
 export function Screen({ orbs, children }: { orbs?: OrbSpec[]; children: ReactNode }) {
   const kb = useWebKeyboardBox()
   const inner = (
     <View style={{ flex: 1, overflow: "hidden" }}>
       <Background orbs={orbs} />
       {/* web page switch: the new page fades in with a short rise (native uses the Stack's own fade) */}
-      {Platform.OS === "web" ? <Enter dy={12} duration={280} layer={false} style={{ flex: 1 }}>{children}</Enter> : children}
+      {Platform.OS === "web" ? <Enter dy={12} duration={280} layer={false} style={COLUMN}>{children}</Enter> : children}
     </View>
   )
   if (Platform.OS === "web")
