@@ -2,7 +2,7 @@
 import * as Clipboard from "expo-clipboard"
 import { router, useLocalSearchParams } from "expo-router"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native"
+import { Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeOut, runOnJS } from "react-native-reanimated"
 import { dates } from "../lib/i18n"
@@ -58,6 +58,10 @@ export default function Timeline() {
   const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
   const scroll = useRef<ScrollViewInstance>(null)
   const phone = usePhone() // chat-style: one slim top bar, no big title / segmented row
+  // wide web: the scroll area reaches 32px past the centred column on each side, so card / bubble shadows fade out
+  // instead of being cut in a hard line at the column edge (content stays aligned with the header and composer)
+  const winW = useWindowDimensions().width
+  const BLEED = Platform.OS === "web" && winW >= 840 ? 32 : 0
   const [viewMenu, setViewMenu] = useState(false)
   const justSent = useRef(false)
   const pinUntil = useRef(0) // sessions view: keep the bottom pinned while the new row grows
@@ -237,7 +241,7 @@ export default function Timeline() {
 
           <GestureDetector gesture={swipe} touchAction="pan-y">
             <View style={{ flex: 1 }}>
-              <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: phone ? 12 : 18, paddingTop: phone ? 12 : 26, paddingBottom: phone ? 10 : 24, flexGrow: 1 }}
+              <ScrollView ref={scroll} style={{ flex: 1, marginHorizontal: -BLEED }} contentContainerStyle={{ paddingHorizontal: (phone ? 12 : 18) + BLEED, paddingTop: phone ? 12 : 26, paddingBottom: phone ? 10 : 24, flexGrow: 1 }}
                 keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
                 onContentSizeChange={() => {
                   if (scope !== "day" || dayKey(date) !== dayKey(today)) return

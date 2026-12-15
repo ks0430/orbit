@@ -42,7 +42,10 @@ function useWebKeyboardBox() {
 }
 
 // wide browsers: the page reads as one centred column (like a chat / reading view); the background stays full width
-const COLUMN = { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" } as const
+export const COLUMN_MAX = 760
+const COLUMN = { flex: 1, width: "100%", maxWidth: COLUMN_MAX, alignSelf: "center" } as const
+/** left edge of the centred column in window coordinates (overlays such as the menu anchor to it) */
+export const columnLeft = (windowWidth: number) => Math.max(0, (windowWidth - COLUMN_MAX) / 2)
 
 export function Screen({ orbs, children }: { orbs?: OrbSpec[]; children: ReactNode }) {
   const kb = useWebKeyboardBox()
