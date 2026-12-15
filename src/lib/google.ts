@@ -1,12 +1,16 @@
 /** native: Google through Cognito's managed login, PKCE, back to orbit://auth/callback */
 import * as AuthSession from "expo-auth-session"
+import Constants from "expo-constants"
 import * as WebBrowser from "expo-web-browser"
 import { config } from "./config"
 import { exchangeCode, oauth, type Tokens } from "./tokens"
 
 WebBrowser.maybeCompleteAuthSession()
 
-export const redirectUri = () => AuthSession.makeRedirectUri({ scheme: "orbit", path: "auth/callback" })
+// "orbit", or "orbit-dev" in the hot-reload dev build (app.config.js), so both apps can be installed side by side
+const SCHEME = (Constants.expoConfig?.scheme as string | undefined) ?? "orbit"
+
+export const redirectUri = () => AuthSession.makeRedirectUri({ scheme: SCHEME, path: "auth/callback" })
 
 /** resolves with tokens, or null if the user closed the sheet */
 export async function signInWithGoogle(): Promise<Tokens | null> {

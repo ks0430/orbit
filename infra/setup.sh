@@ -93,7 +93,7 @@ GOOGLE=false
 if $AWS cognito-idp describe-identity-provider --region $R --user-pool-id $POOL --provider-name Google >/dev/null 2>&1; then
   PROVIDERS="COGNITO Google"; GOOGLE=true
 fi
-CALLBACKS="$SITE/auth/callback http://localhost:8081/auth/callback orbit://auth/callback"
+CALLBACKS="$SITE/auth/callback http://localhost:8081/auth/callback orbit://auth/callback orbit-dev://auth/callback"
 LOGOUTS="$SITE/ http://localhost:8081/ orbit://"
 CLIENT_ARGS=(--region $R --user-pool-id $POOL --client-name orbit-app
   --explicit-auth-flows ALLOW_USER_AUTH ALLOW_REFRESH_TOKEN_AUTH ALLOW_USER_PASSWORD_AUTH

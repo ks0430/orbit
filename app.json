@@ -50,6 +50,12 @@
         "projectId": "7c0b8f42-4a64-4183-98f8-30217e6b95cc"
       }
     },
-    "owner": "evelyn0430"
+    "owner": "evelyn0430",
+    "updates": {
+      "url": "https://u.expo.dev/7c0b8f42-4a64-4183-98f8-30217e6b95cc"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    }
   }
 }
