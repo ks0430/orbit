@@ -146,6 +146,7 @@ export default function Timeline() {
   const startSelect = (n: Note) => {
     setSheet(null)
     setQuickFor(null)
+    Keyboard.dismiss()
     setSelected([n.id])
   }
   const delSelected = () => {
@@ -160,7 +161,7 @@ export default function Timeline() {
     s.edit(n.id, has ? removeTag(n.body, tag) : addTag(n.body, tag))
   }
   const h: RowHandlers = {
-    onLongPress: (n) => setSheet(n),
+    onLongPress: (n) => { Keyboard.dismiss(); setSheet(n) }, // the sheet / select bar replace the composer: close the keyboard first
     onSwipe: (n) => setQuickFor((q) => (q === n.id ? null : n.id)),
     quickFor,
     quickTags: topTags,

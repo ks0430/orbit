@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { Platform, View } from "react-native"
-import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated"
+import Animated, { KeyboardState, useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Background, type OrbSpec } from "./Background"
 import { Enter } from "./Enter"
@@ -68,6 +68,7 @@ export function Screen({ orbs, children }: { orbs?: OrbSpec[]; children: ReactNo
 function NativeKeyboardBox({ children }: { children: ReactNode }) {
   const kb = useAnimatedKeyboard()
   const inset = useSafeAreaInsets().bottom
-  const st = useAnimatedStyle(() => ({ paddingBottom: Math.max(0, kb.height.value - inset) }))
+  // a keyboard reported as closed never keeps its space (Android can leave a stale height when the input unmounts)
+  const st = useAnimatedStyle(() => ({ paddingBottom: kb.state.value === KeyboardState.CLOSED ? 0 : Math.max(0, kb.height.value - inset) }))
   return <Animated.View style={[{ flex: 1 }, st]}>{children}</Animated.View>
 }
