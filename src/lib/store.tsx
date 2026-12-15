@@ -9,7 +9,7 @@ import { config } from "./config"
 import { db } from "./db"
 import type { Row } from "./db.types"
 import { demoNotes } from "./demo"
-import { newId, renameTag, type Note, type TagState } from "./notes"
+import { markDeleted, newId, renameTag, type Note, type TagState } from "./notes"
 import { prefs } from "./prefs"
 import { secure } from "./secure"
 import { refresh as refreshTokens, type Tokens } from "./tokens"
@@ -27,6 +27,8 @@ type Ctx = {
   add(body: string): Note
   edit(id: string, body: string): void
   remove(id: string): () => void
+  /** one batched soft delete; the undo restores them all */
+  removeMany(ids: string[]): () => void
   restore(n: Note): void
   setTagState(tag: string, state: TagState["state"]): () => void
   mergeTag(from: string, to: string): () => void
@@ -227,6 +229,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => write([noteRow({ ...n, deleted: false, updated: Date.now() })])
   }, [write])
 
+  const removeMany = useCallback((ids: string[]) => {
+    const before = ids.map(get).filter((n): n is Note => !!n && !n.deleted)
+    if (!before.length) return () => {}
+    write(markDeleted(before, true, Date.now()).map(noteRow))
+    return () => write(markDeleted(before, false, Date.now()).map(noteRow))
+  }, [write])
+
   const restore = useCallback((n: Note) => write([noteRow({ ...n, updated: Date.now() })]), [write])
 
   const setTagState = useCallback((tag: string, state: TagState["state"]) => {
@@ -294,7 +303,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value: Ctx = {
     mode, email: tokens?.email ?? "", notes, tags, sync, lastAdded,
-    add, edit, remove, restore, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
+    add, edit, remove, removeMany, restore, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }

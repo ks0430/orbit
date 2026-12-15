@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
-  addTag, arcLine, countsByDay, dailySeries, fallbackTitle, monthGrid, notesOnDay, parseTags, removeTag, renameTag,
-  sessions, stripTrailingTags, tagAtCursor, tagCounts, week, type Note,
+  addTag, arcLine, countsByDay, dailySeries, fallbackTitle, markDeleted, monthGrid, notesOnDay, parseTags, removeTag, renameTag,
+  sessions, stripTrailingTags, tagAtCursor, tagCounts, toggleGroup, week, type Note,
 } from "./notes"
 
 const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).getTime()
@@ -93,5 +93,22 @@ describe("days, weeks, months", () => {
   it("arc line", () => {
     expect(arcLine([n(at(1, 1, 0), "看完 luk 访谈"), n(at(2, 1, 0), "B点 = 突破")])).toBe("从 “看完 luk 访谈” 到 “B点 = 突破”")
     expect(arcLine([])).toBe("")
+  })
+})
+
+describe("bulk select + delete", () => {
+  it("toggles a group: selects all, or clears all when all are on", () => {
+    expect(toggleGroup([], ["a", "b"])).toEqual(["a", "b"])
+    expect(toggleGroup(["a"], ["a", "b"])).toEqual(["a", "b"])
+    expect(toggleGroup(["x", "a", "b"], ["a", "b"])).toEqual(["x"])
+    expect(toggleGroup(["x"], [])).toEqual(["x"])
+  })
+  it("soft deletes a batch with one stamp and restores it", () => {
+    const a = n(at(1, 9, 0)), b = n(at(1, 9, 5)), gone = { ...n(at(1, 9, 9)), deleted: true }
+    const del = markDeleted([a, b, gone], true, 500)
+    expect(del.map((x) => x.id)).toEqual([a.id, b.id])
+    expect(del.every((x) => x.deleted && x.updated === 500 && x.body === "note")).toBe(true)
+    const back = markDeleted([a, b], false, 600)
+    expect(back.every((x) => x.deleted === false && x.updated === 600)).toBe(true)
   })
 })

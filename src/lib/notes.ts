@@ -123,6 +123,17 @@ export function sortNotes(notes: Note[]): Note[] {
 }
 export const live = (notes: Note[]) => notes.filter((n) => !n.deleted)
 
+/** soft delete (or restore) a batch in one go: the same `updated` stamp for all; already-deleted notes are skipped when deleting */
+export const markDeleted = (notes: Note[], deleted: boolean, t: number): Note[] =>
+  notes.filter((n) => !deleted || !n.deleted).map((n) => ({ ...n, deleted, updated: t }))
+
+/** select mode: toggle a group (a session) — all selected → unselect them, otherwise select all of them */
+export function toggleGroup(selected: string[], ids: string[]): string[] {
+  const has = new Set(selected)
+  if (ids.length && ids.every((id) => has.has(id))) return selected.filter((id) => !ids.includes(id))
+  return [...selected, ...ids.filter((id) => !has.has(id))]
+}
+
 // ---- sessions ----
 export type Session = { id: string; start: number; end: number; notes: Note[]; title: string }
 

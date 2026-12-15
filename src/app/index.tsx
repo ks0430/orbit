@@ -2,16 +2,17 @@
 import * as Clipboard from "expo-clipboard"
 import { router, useLocalSearchParams } from "expo-router"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native"
+import { Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
-import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, runOnJS } from "react-native-reanimated"
+import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeOut, runOnJS } from "react-native-reanimated"
 import { prefs } from "../lib/prefs"
 import { useStore } from "../lib/store"
 import {
   addDays, addTag, dayKey, hhmm, live, MONTHS, MONTHS_LONG, notesOnDay, parseDayKey, parseTags, rangeLabel, removeTag, sessions as toSessions,
-  sortNotes, startOfDay, stripTrailingTags, tagCounts, week, WEEKDAYS, type Note,
+  sortNotes, startOfDay, stripTrailingTags, tagCounts, toggleGroup, week, WEEKDAYS, type Note,
 } from "../lib/notes"
 import type { OrbSpec } from "../ui/Background"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Composer } from "../ui/Composer"
 import { DayChat, DayList, DaySessions, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
 import { Glass } from "../ui/Glass"
@@ -49,6 +50,7 @@ export default function Timeline() {
   const [sheet, setSheet] = useState<Note | null>(null)
   const [quickFor, setQuickFor] = useState<string | null>(null)
   const [search, setSearch] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
   const scroll = useRef<ScrollViewInstance>(null)
   const justSent = useRef(false)
   const pinUntil = useRef(0) // sessions view: keep the bottom pinned while the new row grows
@@ -57,6 +59,15 @@ export default function Timeline() {
   useEffect(() => { prefs.get("draft").then((d) => d && setDraft(d)) }, [])
   useEffect(() => { if (!editing) prefs.set("draft", draft || null) }, [draft, editing])
   useEffect(() => { prefs.get("dayView").then((v) => !params.view && v && setView(v as DayView)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // leaving the day / view / scope (or opening search) ends select mode; Esc cancels it on web
+  useEffect(() => setSelected(null), [date, view, scope, search != null])
+  useEffect(() => {
+    if (Platform.OS !== "web" || !selected) return
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSelected(null)
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [selected != null]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = useMemo(() => sortNotes(live(s.notes)), [s.notes])
   const dayNotes = useMemo(() => notesOnDay(all, date), [all, date])
@@ -121,6 +132,18 @@ export default function Timeline() {
     const undo = s.remove(n.id)
     toast("Note deleted", undo)
   }
+  const startSelect = (n: Note) => {
+    setSheet(null)
+    setQuickFor(null)
+    setSelected([n.id])
+  }
+  const delSelected = () => {
+    if (!selected?.length) return
+    const undo = s.removeMany(selected)
+    toast(`Deleted ${selected.length}`, undo)
+    setSelected(null)
+  }
+  const selSet = useMemo(() => (selected ? new Set(selected) : null), [selected])
   const toggleTag = (n: Note, tag: string) => {
     const has = parseTags(n.body).some((t) => t.toLowerCase() === tag.toLowerCase())
     s.edit(n.id, has ? removeTag(n.body, tag) : addTag(n.body, tag))
@@ -132,6 +155,9 @@ export default function Timeline() {
     quickTags: topTags,
     onQuickTag: (n, t) => { toggleTag(n, t); setQuickFor(null) },
     lastAdded: s.lastAdded,
+    selected: selSet,
+    onToggle: (n) => setSelected((x) => (x ? toggleGroup(x, [n.id]) : x)),
+    onToggleSession: (ss) => setSelected((x) => (x ? toggleGroup(x, ss.notes.map((n) => n.id)) : x)),
   }
 
   // ---- titles ----
@@ -179,7 +205,7 @@ export default function Timeline() {
             )}
           </View>
 
-          <GestureDetector gesture={swipe}>
+          <GestureDetector gesture={swipe} touchAction="pan-y">
             <View style={{ flex: 1 }}>
               <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 26, paddingBottom: 24, flexGrow: 1 }}
                 keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
@@ -207,13 +233,19 @@ export default function Timeline() {
         </>
       )}
 
-      {scope !== "month" && search == null && (
-        <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} editing={!!editing} onCancelEdit={cancelEdit} />
-      )}
+      {scope !== "month" && search == null && (selected ? (
+        <Animated.View key="select" entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
+          <SelectBar count={selected.length} onCancel={() => setSelected(null)} onDelete={delSelected} />
+        </Animated.View>
+      ) : (
+        <Animated.View key="compose" entering={FadeIn.duration(160)}>
+          <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} editing={!!editing} onCancelEdit={cancelEdit} />
+        </Animated.View>
+      ))}
       {(scope === "month" || search != null) && <View style={{ height: 30 }} />}
 
       <NoteSheet note={sheet} onClose={() => setSheet(null)} recent={recentTags}
-        onEdit={startEdit} onDelete={del}
+        onEdit={startEdit} onDelete={del} onSelect={startSelect}
         onCopy={(n) => { Clipboard.setStringAsync(n.body); setSheet(null); toast("Copied") }}
         onToggleTag={(n, t) => { toggleTag(n, t); setSheet((x) => (x ? { ...x, body: parseTags(x.body).some((y) => y.toLowerCase() === t.toLowerCase()) ? removeTag(x.body, t) : addTag(x.body, t) } : x)) }} />
     </Screen>
@@ -248,9 +280,29 @@ function SearchPanel({ q, setQ, results, onPick }: { q: string; setQ: (s: string
   )
 }
 
-function NoteSheet({ note, onClose, recent, onEdit, onDelete, onCopy, onToggleTag }: {
+/** select mode: replaces the composer. "3 selected" · Cancel · Delete */
+function SelectBar({ count, onCancel, onDelete }: { count: number; onCancel: () => void; onDelete: () => void }) {
+  const bottom = useSafeAreaInsets().bottom
+  const can = count > 0
+  return (
+    <View style={{ paddingHorizontal: 18, paddingBottom: Math.max(bottom, 10) + 16, paddingTop: 8 }}>
+      <Glass radius={29} style={{ height: 58, flexDirection: "row", alignItems: "center", paddingLeft: 22, paddingRight: 7 }}>
+        <Text style={inter(500, 14, { color: can ? C.text : C.sub, flex: 1 })}>{can ? `${count} selected` : "Select thoughts"}</Text>
+        <Pressable onPress={onCancel} accessibilityLabel="Cancel selection" hitSlop={8} style={{ paddingHorizontal: 14, height: 44, justifyContent: "center" }}>
+          <Text style={inter(500, 14, { color: C.sub })}>Cancel</Text>
+        </Pressable>
+        <Pressable onPress={() => can && onDelete()} accessibilityLabel={`Delete ${count}`} accessibilityState={{ disabled: !can }} hitSlop={6}
+          style={({ pressed }) => ({ height: 44, paddingHorizontal: 20, borderRadius: 22, backgroundColor: C.ink, justifyContent: "center", opacity: can ? 1 : 0.3, transform: [{ scale: pressed && can ? 0.95 : 1 }] })}>
+          <Text style={inter(600, 14, { color: "#fff" })}>Delete</Text>
+        </Pressable>
+      </Glass>
+    </View>
+  )
+}
+
+function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, onToggleTag }: {
   note: Note | null; onClose: () => void; recent: string[]
-  onEdit: (n: Note) => void; onDelete: (n: Note) => void; onCopy: (n: Note) => void; onToggleTag: (n: Note, t: string) => void
+  onEdit: (n: Note) => void; onSelect: (n: Note) => void; onDelete: (n: Note) => void; onCopy: (n: Note) => void; onToggleTag: (n: Note, t: string) => void
 }) {
   const [newTag, setNewTag] = useState("")
   if (!note) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
@@ -286,6 +338,7 @@ function NoteSheet({ note, onClose, recent, onEdit, onDelete, onCopy, onToggleTa
       <Divider />
       <SheetAction label="Edit" onPress={() => onEdit(note)} />
       <SheetAction label="Copy" onPress={() => onCopy(note)} />
+      <SheetAction label="Select" onPress={() => onSelect(note)} />
       <SheetAction label="Delete" danger onPress={() => onDelete(note)} />
     </Sheet>
   )

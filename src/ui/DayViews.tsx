@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Pressable, Text, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
-  Easing, FadeIn, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, ZoomIn,
+  Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, ZoomIn,
 } from "react-native-reanimated"
 import { hhmm, parseTags, stripTrailingTags, type Note, type Session } from "../lib/notes"
 import { DarkVeil, Glass } from "./Glass"
@@ -34,7 +34,29 @@ export type RowHandlers = {
   quickTags: string[]
   onQuickTag: (n: Note, tag: string) => void
   lastAdded: string | null
+  /** select mode (bulk delete): null = off */
+  selected: Set<string> | null
+  onToggle: (n: Note) => void
+  onToggleSession: (s: Session) => void
 }
+
+/** select mode: an empty ring, or a filled circle with a tick (dark on light panels, white on dark ones) */
+function Check({ on, dark }: { on: boolean; dark?: boolean }) {
+  const o = useSharedValue(on ? 1 : 0)
+  useEffect(() => { o.value = withTiming(on ? 1 : 0, { duration: 120, easing: Easing.out(Easing.quad) }) }, [on, o])
+  const st = useAnimatedStyle(() => ({ opacity: o.value }))
+  const fill = dark ? "#fff" : C.ink
+  return (
+    <Animated.View entering={FadeIn.duration(150)} style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: dark ? "rgba(255,255,255,0.45)" : "rgba(28,31,36,0.28)", backgroundColor: dark ? "transparent" : "rgba(255,255,255,0.6)" }}>
+      <Animated.View style={[{ position: "absolute", left: -1.5, top: -1.5, width: 20, height: 20, borderRadius: 10, backgroundColor: fill, alignItems: "center", justifyContent: "center" }, st]}>
+        <Icon name="check" size={12} color={dark ? C.ink : "#fff"} sw={1.9} />
+      </Animated.View>
+    </Animated.View>
+  )
+}
+
+/** a row leaves with a short fade (delete, bulk delete) */
+const OUT = FadeOut.duration(160)
 
 export function Chip({ label, dark }: { label: string; dark?: boolean }) {
   return (
@@ -60,7 +82,24 @@ function Glow({ on }: { on: boolean }) {
 }
 
 /** long press: the note sheet; swipe right: the 3 most used tags */
-function Swipeable({ note, h, children }: { note: Note; h: RowHandlers; children: ReactNode }) {
+function Swipeable({ note, h, children, check = "left", dark }: { note: Note; h: RowHandlers; children: ReactNode; check?: "left" | "none"; dark?: boolean }) {
+  if (h.selected) {
+    const on = h.selected.has(note.id)
+    return (
+      <Pressable onPress={() => h.onToggle(note)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={stripTrailingTags(note.body).slice(0, 60)}>
+        {check === "none" ? children : (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Check on={on} dark={dark} />
+            <View style={{ flexShrink: 1 }}>{children}</View>
+          </View>
+        )}
+      </Pressable>
+    )
+  }
+  return <SwipeRow note={note} h={h}>{children}</SwipeRow>
+}
+
+function SwipeRow({ note, h, children }: { note: Note; h: RowHandlers; children: ReactNode }) {
   const x = useSharedValue(0)
   const pan = Gesture.Pan()
     .activeOffsetX([-1000, 16])
@@ -75,7 +114,7 @@ function Swipeable({ note, h, children }: { note: Note; h: RowHandlers; children
   const long = Gesture.LongPress().minDuration(420).onStart(() => runOnJS(h.onLongPress)(note))
   const st = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }))
   return (
-    <GestureDetector gesture={Gesture.Race(pan, long)}>
+    <GestureDetector gesture={Gesture.Race(pan, long)} touchAction="pan-y">
       <Animated.View style={st}>{children}</Animated.View>
     </GestureDetector>
   )
@@ -124,12 +163,16 @@ export function DayList({ notes, sessions, h, empty }: { notes: Note[]; sessions
       {notes.map((n, i) => {
         const last = n.id === lastId
         return (
-          <View key={n.id} style={{ marginTop: i > 0 && firstOfSession.has(n.id) ? 10 : 0 }}>
+          <Animated.View key={n.id} exiting={OUT} style={{ marginTop: i > 0 && firstOfSession.has(n.id) ? 10 : 0 }}>
           <SlideIn on={n.id === h.lastAdded}>
             <Glow on={n.id === h.lastAdded} />
-            <Swipeable note={n} h={h}>
+            <Swipeable note={n} h={h} check="none">
               <View style={{ flexDirection: "row", gap: 16, paddingVertical: 12 }}>
-                <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 7, backgroundColor: last ? C.ink : "rgba(28,31,36,0.35)", ...(last ? { boxShadow: "0px 0px 0px 4px rgba(28,31,36,0.12)" } : {}) }} />
+                {h.selected ? (
+                  <View style={{ width: 8, alignItems: "center", marginTop: 2 }}><View style={{ position: "absolute" }}><Check on={h.selected.has(n.id)} /></View></View>
+                ) : (
+                  <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 7, backgroundColor: last ? C.ink : "rgba(28,31,36,0.35)", ...(last ? { boxShadow: "0px 0px 0px 4px rgba(28,31,36,0.12)" } : {}) }} />
+                )}
                 <Text style={[T.time, { width: 34, paddingTop: 3 }]}>{hhmm(n.created)}</Text>
                 <View style={{ flex: 1 }}>
                   <Body note={n} strong={last} />
@@ -138,7 +181,7 @@ export function DayList({ notes, sessions, h, empty }: { notes: Note[]; sessions
               </View>
             </Swipeable>
           </SlideIn>
-          </View>
+          </Animated.View>
         )
       })}
     </Glass>
@@ -196,7 +239,8 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
         const isOpen = s.id === open
         return (
           <View key={s.id}>
-            <Pressable onPress={() => setOpen(isOpen ? null : s.id)} accessibilityRole="button" accessibilityState={{ expanded: isOpen }}>
+            <Pressable onPress={() => { if (h.selected) { h.onToggleSession(s); setOpen(s.id) } else setOpen(isOpen ? null : s.id) }}
+              accessibilityRole="button" accessibilityState={{ expanded: isOpen }}>
               <Glass radius={26} style={{ paddingVertical: 18, paddingHorizontal: 20 }}>
                 <DarkVeil on={isOpen} radius={26} />
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -209,9 +253,10 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
                 <Reveal open={isOpen}>
                   <View>
                     <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.12)", marginTop: 14, marginBottom: 4 }} />
-                    {s.notes.map((n, i) => (
-                      <NewRow key={n.id} on={n.id === h.lastAdded}>
-                      <Swipeable note={n} h={h}>
+                    {s.notes.map((n) => (
+                      <Animated.View key={n.id} exiting={OUT}>
+                      <NewRow on={n.id === h.lastAdded}>
+                      <Swipeable note={n} h={h} dark>
                         <View style={{ flexDirection: "row", gap: 14, paddingVertical: 8 }}>
                           <Text style={[T.time, { color: C.darkSub, paddingTop: 3 }]}>{hhmm(n.created)}</Text>
                           <View style={{ flex: 1 }}>
@@ -221,6 +266,7 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
                         </View>
                       </Swipeable>
                       </NewRow>
+                      </Animated.View>
                     ))}
                   </View>
                 </Reveal>
@@ -245,7 +291,8 @@ export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHan
           {s.notes.map((n) => {
             const dark = n.id === last
             return (
-              <SlideIn key={n.id} on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: dark ? "flex-end" : "flex-start" }}>
+              <Animated.View key={n.id} exiting={OUT}>
+              <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: dark ? "flex-end" : "flex-start" }}>
                 <Swipeable note={n} h={h}>
                   <Glass dark={dark} radius={20} style={{ maxWidth: 270, paddingVertical: 10, paddingHorizontal: 16 }}>
                     <Body note={n} dark={dark} size={14.5} />
@@ -253,6 +300,7 @@ export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHan
                   </Glass>
                 </Swipeable>
               </SlideIn>
+              </Animated.View>
             )
           })}
         </View>
