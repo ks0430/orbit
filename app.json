@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Orbit",
+    "slug": "orbit",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.ks0430.orbit"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#C9CFD8",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.ks0430.orbit"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro",
+      "name": "Orbit \u00b7 \u5ff5\u73af",
+      "shortName": "Orbit",
+      "themeColor": "#DFE3E9",
+      "backgroundColor": "#DFE3E9"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-font",
+      "expo-secure-store",
+      "expo-web-browser"
+    ],
+    "scheme": "orbit",
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

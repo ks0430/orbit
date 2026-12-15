@@ -1,0 +1,109 @@
+/** Bubble review: the tag's bubble, one summary line, its notes in order; Keep / Merge / Archive */
+import { router, useLocalSearchParams } from "expo-router"
+import { useMemo, useState } from "react"
+import { Pressable, ScrollView, Text, View } from "react-native"
+import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { arcLine, dayKey, hhmm, live, MONTHS, notesWithTag, stripTrailingTags, tagCounts, WEEKDAYS } from "../../lib/notes"
+import { useStore } from "../../lib/store"
+import { Glass } from "../../ui/Glass"
+import { Header, RoundButton } from "../../ui/Header"
+import { Screen } from "../../ui/Screen"
+import { Sheet, SheetAction, SheetTitle } from "../../ui/Sheet"
+import { useToast } from "../../ui/Toast"
+import { C, cjk, inter, T } from "../../ui/theme"
+
+const back = () => (router.canGoBack() ? router.back() : router.replace("/board"))
+
+export default function Review() {
+  const { tag = "" } = useLocalSearchParams<{ tag: string }>()
+  const s = useStore()
+  const toast = useToast()
+  const bottom = useSafeAreaInsets().bottom
+  const [all, setAll] = useState(false)
+  const [merge, setMerge] = useState(false)
+  const notes = useMemo(() => notesWithTag(live(s.notes), tag), [s.notes, tag])
+  const days = new Set(notes.map((n) => dayKey(n.created))).size
+  const others = useMemo(() => tagCounts(live(s.notes)).filter((t) => t.tag.toLowerCase() !== tag.toLowerCase()), [s.notes, tag])
+  // three notes that show how the idea grew: the first, one from the middle, the latest
+  const key = notes.length <= 3 ? notes : [notes[0], notes[Math.floor(notes.length / 2)], notes[notes.length - 1]]
+  const shown = all ? notes : key
+  const line = arcLine(notes)
+
+  const act = (what: "keep" | "archived") => {
+    const undo = s.setTagState(tag, what)
+    toast(what === "keep" ? `Kept ${tag}` : `Archived ${tag}`, undo)
+    back()
+  }
+
+  return (
+    <Screen orbs={[{ dark: true, left: 150, top: 90, size: 220 }]}>
+      <Header left={<RoundButton icon="back" label="Back" onPress={back} />}
+        right={<RoundButton icon="more" label={all ? "Show key notes" : "Show all notes"} onPress={() => setAll((x) => !x)} />} />
+      <Animated.View entering={ZoomIn.springify().damping(13)} style={{ position: "absolute", left: 40, top: 120 }}>
+        <Glass radius={100} style={{ width: 200, height: 200, alignItems: "center", justifyContent: "center" }}>
+          <Text style={inter(200, 56, { color: C.text, lineHeight: 58 })}>{notes.length}</Text>
+          <Text numberOfLines={1} style={cjk(600, 14, { color: C.text, marginTop: 6, maxWidth: 170 })}>{tag}</Text>
+          <Text style={[T.time, { marginTop: 4 }]}>{days} {days === 1 ? "day" : "days"}</Text>
+        </Glass>
+      </Animated.View>
+      <ScrollView style={{ flex: 1, marginTop: 250 }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
+        {line !== "" && (
+          <Animated.View entering={FadeInDown.delay(80)}>
+            <Glass radius={24} style={{ paddingVertical: 16, paddingHorizontal: 20 }}>
+              <Text style={cjk(300, 14, { color: C.text, lineHeight: 22 })}>✦ {line}</Text>
+            </Glass>
+          </Animated.View>
+        )}
+        <Animated.View entering={FadeInDown.delay(140)}>
+          <Glass radius={28} style={{ paddingVertical: 8, paddingHorizontal: 20, marginTop: 20 }}>
+            {shown.length === 0 && <Text style={cjk(300, 14, { color: C.sub, paddingVertical: 14 })}>No notes with this tag.</Text>}
+            {shown.map((n, i) => {
+              const d = new Date(n.created)
+              return (
+                <View key={n.id} style={{ paddingVertical: 13, borderTopWidth: i ? 1 : 0, borderTopColor: "rgba(255,255,255,0.7)" }}>
+                  <Text style={T.time}>{`${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}${d.getMonth() !== new Date().getMonth() ? ` ${MONTHS[d.getMonth()]}` : ""} · ${hhmm(n.created)}`}</Text>
+                  <Text numberOfLines={all ? undefined : 2} style={cjk(i === shown.length - 1 ? 500 : 400, 14.5, { color: C.text, marginTop: 3, lineHeight: 21.75 })}>{stripTrailingTags(n.body)}</Text>
+                </View>
+              )
+            })}
+            {!all && notes.length > 3 && (
+              <Pressable onPress={() => setAll(true)} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.7)" }}>
+                <Text style={inter(500, 12, { color: C.sub })}>Show all {notes.length}</Text>
+              </Pressable>
+            )}
+          </Glass>
+        </Animated.View>
+      </ScrollView>
+      <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 18, paddingBottom: Math.max(bottom, 10) + 20, paddingTop: 10 }}>
+        <Btn dark label="Keep" onPress={() => act("keep")} />
+        <Btn label="Merge" onPress={() => setMerge(true)} />
+        <Btn label="Archive" onPress={() => act("archived")} />
+      </View>
+      <Sheet open={merge} onClose={() => setMerge(false)}>
+        <SheetTitle>{`Merge ${tag} into…`}</SheetTitle>
+        <ScrollView style={{ maxHeight: 320 }}>
+          {others.length === 0 && <Text style={cjk(300, 14, { color: C.sub, padding: 6 })}>No other tags yet.</Text>}
+          {others.map((t) => (
+            <SheetAction key={t.tag} label={`${t.tag}  ·  ${t.count}`} onPress={() => {
+              setMerge(false)
+              const undo = s.mergeTag(tag, t.tag)
+              toast(`Merged into ${t.tag}`, undo)
+              router.replace({ pathname: "/review/[tag]", params: { tag: t.tag } })
+            }} />
+          ))}
+        </ScrollView>
+      </Sheet>
+    </Screen>
+  )
+}
+
+function Btn({ label, onPress, dark }: { label: string; onPress: () => void; dark?: boolean }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => ({ flex: 1, transform: [{ scale: pressed ? 0.96 : 1 }] })}>
+      <Glass dark={dark} radius={23} style={{ height: 46, alignItems: "center", justifyContent: "center" }}>
+        <Text style={inter(500, 14, { color: dark ? "#fff" : C.text })}>{label}</Text>
+      </Glass>
+    </Pressable>
+  )
+}

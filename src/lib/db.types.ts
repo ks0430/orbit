@@ -1,0 +1,11 @@
+import type { Note, TagState } from "./notes"
+
+export type Row = { kind: "note"; id: string; data: Note; dirty: boolean } | { kind: "tag"; id: string; data: TagState; dirty: boolean }
+
+/** local store, one namespace per account ("local", "demo", "u:<sub>") */
+export interface DB {
+  load(ns: string): Promise<{ rows: Row[]; meta: Record<string, string> }>
+  put(ns: string, rows: Row[]): Promise<void>
+  setMeta(ns: string, key: string, value: string): Promise<void>
+  clear(ns: string): Promise<void>
+}

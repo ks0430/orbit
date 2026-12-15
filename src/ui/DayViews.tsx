@@ -1,0 +1,232 @@
+/** Timeline · Day: List (thin line + dots), Sessions (glass cards that spring open), Chat (bubbles) */
+import { useEffect, useState } from "react"
+import { Pressable, Text, View } from "react-native"
+import { Gesture, GestureDetector } from "react-native-gesture-handler"
+import Animated, {
+  FadeIn, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, ZoomIn,
+} from "react-native-reanimated"
+import { hhmm, parseTags, stripTrailingTags, type Note, type Session } from "../lib/notes"
+import { Glass } from "./Glass"
+import { Icon } from "./Icon"
+import { C, cjk, inter, T } from "./theme"
+
+/** a new note slides up from the composer into place (shared values: steady on web and phones) */
+function SlideIn({ on, children, style }: { on: boolean; children: React.ReactNode; style?: any }) {
+  const y = useSharedValue(on ? 140 : 0), o = useSharedValue(on ? 0 : 1)
+  useEffect(() => {
+    if (!on) return
+    y.value = withSpring(0, { damping: 15, stiffness: 140 })
+    o.value = withTiming(1, { duration: 260 })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const st = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }] }))
+  return <Animated.View style={[style, st]}>{children}</Animated.View>
+}
+
+export type RowHandlers = {
+  onLongPress: (n: Note) => void
+  onSwipe: (n: Note) => void
+  quickFor: string | null
+  quickTags: string[]
+  onQuickTag: (n: Note, tag: string) => void
+  lastAdded: string | null
+}
+
+export function Chip({ label, dark }: { label: string; dark?: boolean }) {
+  return (
+    <Animated.View entering={ZoomIn.springify().damping(12)} style={{ marginLeft: 6 }}>
+      <Glass dark={dark} radius={14} shadow={!dark} style={{ paddingVertical: dark ? 4 : 3, paddingHorizontal: dark ? 11 : 10 }}>
+        <Text style={inter(500, 11, { color: dark ? "#fff" : C.text })}>{label}</Text>
+      </Glass>
+    </Animated.View>
+  )
+}
+
+/** a short white glow behind a note that was just written */
+function Glow({ on }: { on: boolean }) {
+  const o = useSharedValue(on ? 1 : 0)
+  useEffect(() => {
+    if (on) o.value = withDelay(350, withTiming(0, { duration: 1400 }))
+  }, [on, o])
+  const st = useAnimatedStyle(() => ({ opacity: o.value }))
+  if (!on) return null
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: "absolute", left: -10, right: -10, top: 2, bottom: 2, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.9)", boxShadow: "0px 0px 24px rgba(255,255,255,0.95)" }, st]} />
+  )
+}
+
+/** long press: the note sheet; swipe right: the 3 most used tags */
+function Swipeable({ note, h, children }: { note: Note; h: RowHandlers; children: React.ReactNode }) {
+  const x = useSharedValue(0)
+  const pan = Gesture.Pan()
+    .activeOffsetX([-1000, 16])
+    .failOffsetY([-12, 12])
+    .onUpdate((e) => {
+      x.value = Math.max(0, Math.min(90, e.translationX * 0.6))
+    })
+    .onEnd((e) => {
+      if (e.translationX > 70) runOnJS(h.onSwipe)(note)
+      x.value = withSpring(0, { damping: 16 })
+    })
+  const long = Gesture.LongPress().minDuration(420).onStart(() => runOnJS(h.onLongPress)(note))
+  const st = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }))
+  return (
+    <GestureDetector gesture={Gesture.Race(pan, long)}>
+      <Animated.View style={st}>{children}</Animated.View>
+    </GestureDetector>
+  )
+}
+
+function QuickTags({ note, h, dark }: { note: Note; h: RowHandlers; dark?: boolean }) {
+  if (h.quickFor !== note.id) return null
+  const have = parseTags(note.body).map((t) => t.toLowerCase())
+  const tags = h.quickTags.filter((t) => !have.includes(t.toLowerCase())).slice(0, 3)
+  return (
+    <Animated.View entering={FadeIn.duration(150)} style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
+      {tags.length === 0 && <Text style={inter(400, 12, { color: dark ? C.darkSub : C.sub })}>No tags yet: type #tag in a note</Text>}
+      {tags.map((t, i) => (
+        <Animated.View key={t} entering={ZoomIn.delay(i * 50).springify().damping(12)}>
+          <Pressable onPress={() => h.onQuickTag(note, t)} accessibilityLabel={`Add tag ${t}`}>
+            <Glass dark={dark} radius={14} style={{ paddingVertical: 5, paddingHorizontal: 12 }}>
+              <Text style={cjk(500, 12, { color: dark ? "#fff" : C.text })}>+ {t}</Text>
+            </Glass>
+          </Pressable>
+        </Animated.View>
+      ))}
+    </Animated.View>
+  )
+}
+
+function Body({ note, strong, dark, size = 15 }: { note: Note; strong?: boolean; dark?: boolean; size?: number }) {
+  const tags = parseTags(note.body)
+  const text = stripTrailingTags(note.body)
+  const trailing = tags.filter((t) => !text.includes(`#${t}`))
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", flex: 1 }}>
+      <Text selectable style={cjk(strong ? 500 : dark ? 300 : 400, size, { lineHeight: size * 1.5, color: dark ? "#fff" : C.text, flexShrink: 1 })}>{text}</Text>
+      {trailing.map((t) => <Chip key={t} label={t} dark={strong && !dark} />)}
+    </View>
+  )
+}
+
+// ---- List ----
+export function DayList({ notes, sessions, h, empty }: { notes: Note[]; sessions: Session[]; h: RowHandlers; empty: string }) {
+  if (!notes.length) return <EmptyPanel text={empty} />
+  const firstOfSession = new Set(sessions.map((s) => s.notes[0].id))
+  const lastId = notes[notes.length - 1].id
+  return (
+    <Glass radius={30} style={{ paddingVertical: 12, paddingHorizontal: 22 }}>
+      <View style={{ position: "absolute", left: 25, top: 34, bottom: 34, width: 1, backgroundColor: C.line }} />
+      {notes.map((n, i) => {
+        const last = n.id === lastId
+        return (
+          <View key={n.id} style={{ marginTop: i > 0 && firstOfSession.has(n.id) ? 10 : 0 }}>
+          <SlideIn on={n.id === h.lastAdded}>
+            <Glow on={n.id === h.lastAdded} />
+            <Swipeable note={n} h={h}>
+              <View style={{ flexDirection: "row", gap: 16, paddingVertical: 12 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 7, backgroundColor: last ? C.ink : "rgba(28,31,36,0.35)", ...(last ? { boxShadow: "0px 0px 0px 4px rgba(28,31,36,0.12)" } : {}) }} />
+                <Text style={[T.time, { width: 34, paddingTop: 3 }]}>{hhmm(n.created)}</Text>
+                <View style={{ flex: 1 }}>
+                  <Body note={n} strong={last} />
+                  <QuickTags note={n} h={h} />
+                </View>
+              </View>
+            </Swipeable>
+          </SlideIn>
+          </View>
+        )
+      })}
+    </Glass>
+  )
+}
+
+export function EmptyPanel({ text }: { text: string }) {
+  return (
+    <Glass radius={30} style={{ paddingVertical: 26, paddingHorizontal: 24 }}>
+      <Text style={cjk(300, 14.5, { color: C.sub, lineHeight: 22 })}>{text}</Text>
+    </Glass>
+  )
+}
+
+// ---- Sessions ----
+const range = (s: Session) => `${hhmm(s.start)} – ${hhmm(s.end)} · ${s.notes.length}`
+
+export function DaySessions({ sessions, h, open, setOpen, empty }: {
+  sessions: Session[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
+}) {
+  if (!sessions.length) return <EmptyPanel text={empty} />
+  return (
+    <View style={{ gap: 12 }}>
+      {sessions.map((s) => {
+        const isOpen = s.id === open
+        return (
+          <Animated.View key={s.id} layout={LinearTransition.springify().damping(16).stiffness(170)}>
+            <Pressable onPress={() => setOpen(isOpen ? null : s.id)} accessibilityRole="button" accessibilityState={{ expanded: isOpen }}>
+              <Glass dark={isOpen} radius={26} style={{ paddingVertical: 18, paddingHorizontal: 20 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={cjk(600, 15, { color: isOpen ? "#fff" : C.text })}>{s.title}</Text>
+                    <Text style={[T.time, { marginTop: 4, color: isOpen ? C.darkSub : C.sub }]}>{range(s)}</Text>
+                  </View>
+                  <Icon name={isOpen ? "down" : "chev"} size={14} color={isOpen ? C.darkSub : C.sub} />
+                </View>
+                {isOpen && (
+                  <Animated.View entering={FadeIn.duration(220).delay(80)}>
+                    <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.12)", marginTop: 14, marginBottom: 4 }} />
+                    {s.notes.map((n, i) => (
+                      <Swipeable key={n.id} note={n} h={h}>
+                        <View style={{ flexDirection: "row", gap: 14, paddingVertical: 8 }}>
+                          <Text style={[T.time, { color: C.darkSub, paddingTop: 3 }]}>{hhmm(n.created)}</Text>
+                          <View style={{ flex: 1 }}>
+                            <Body note={n} dark size={14.5} strong={false} />
+                            <QuickTags note={n} h={h} dark />
+                          </View>
+                        </View>
+                      </Swipeable>
+                    ))}
+                  </Animated.View>
+                )}
+              </Glass>
+            </Pressable>
+          </Animated.View>
+        )
+      })}
+    </View>
+  )
+}
+
+// ---- Chat ----
+export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHandlers; empty: string }) {
+  if (!sessions.length) return <EmptyPanel text={empty} />
+  const last = sessions[sessions.length - 1].notes.at(-1)!.id
+  return (
+    <View style={{ paddingHorizontal: 2 }}>
+      {sessions.map((s) => (
+        <View key={s.id}>
+          <Text style={[T.time, { textAlign: "center", marginTop: 14, marginBottom: 6 }]}>{hhmm(s.start)}</Text>
+          {s.notes.map((n) => {
+            const dark = n.id === last
+            return (
+              <SlideIn key={n.id} on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: dark ? "flex-end" : "flex-start" }}>
+                <Swipeable note={n} h={h}>
+                  <Glass dark={dark} radius={20} style={{ maxWidth: 270, paddingVertical: 10, paddingHorizontal: 16 }}>
+                    <Body note={n} dark={dark} size={14.5} />
+                    <QuickTags note={n} h={h} dark={dark} />
+                  </Glass>
+                </Swipeable>
+              </SlideIn>
+            )
+          })}
+        </View>
+      ))}
+    </View>
+  )
+}
+
+export function useDaySessionOpen(sessions: Session[], wanted?: string | null) {
+  const [open, setOpen] = useState<string | null>(null)
+  const latest = sessions.at(-1)?.id ?? null
+  const key = sessions.map((s) => s.id).join(",")
+  useEffect(() => setOpen(wanted && sessions.some((s) => s.id === wanted) ? wanted : latest), [key, wanted]) // eslint-disable-line react-hooks/exhaustive-deps
+  return [open, setOpen] as const
+}

@@ -1,0 +1,96 @@
+/**
+ * Sample notes for the demo (web ?demo=1) and screenshots: trading-learning thoughts like the mockups,
+ * 6 – 15 Dec 2026. Never synced (the "demo" namespace has no account).
+ */
+import type { Note } from "./notes"
+
+type K = [day: number, time: string, body: string]
+const KEY: K[] = [
+  [14, "10:31", "开始执行严格的纪律"],
+  [14, "10:38", "这个日记是现在最有用的感觉！"],
+  [14, "10:46", "怎么样才算一个完整的突破图形"],
+  [14, "22:35", "今日功课：先看 scanners #scanner"],
+  [14, "22:36", "跟踪学习了三个 scanner"],
+  [14, "22:40", "找附近有B点的股票跟踪 #B点"],
+  [14, "23:14", "墨尔本时间 1:30 开盘，盯盘 TAT"],
+  [14, "23:31", "我的B有时候和突破重合了！ #insight #B点"],
+  [13, "15:12", "那我的b点是不是也可以按照这个逻辑来看… #B点"],
+  [13, "23:15", "我们的b点不是突破点，很多都回踩b了 #B点"],
+  [15, "00:31", "睡前再看一眼 watchlist"],
+  [15, "10:36", "早上复盘：昨晚的 B点 两只都没破 #B点"],
+  [15, "10:41", "止损放在 B点 下面一点 #Risk"],
+  [15, "10:44", "今天不追高 #心态"],
+]
+
+const POOL: [string, string?][] = [
+  ["看完 luk 访谈，最重要的是耐心", "Luk访谈"],
+  ["Luk 说只做最强的板块", "Luk访谈"],
+  ["访谈里提到的 VCP 收缩要看成交量", "Luk访谈"],
+  ["Luk: 先保住本金，再谈收益", "Luk访谈"],
+  ["Luk 每天只看 20 只票", "Luk访谈"],
+  ["仓位不要超过 25%", "Risk"],
+  ["连续亏三次就停一天", "Risk"],
+  ["止损要在下单前就定好", "Risk"],
+  ["别因为错过了就乱买", "心态"],
+  ["今天心很急，先不下单", "心态"],
+  ["接受小亏，才能等到大赚", "心态"],
+  ["potent 找出前一天涨的最好的票", "scanner"],
+  ["scanner 加了一个成交量放大的条件", "scanner"],
+  ["突破当天量要至少 1.5 倍", "B点"],
+  ["B点 前面要有一段整理", "B点"],
+  ["回踩 B点 不破就是好信号", "B点"],
+  ["记得更新 watchlist", "todo"],
+  ["周末把这周的交易都复盘一遍", "todo"],
+  ["整理一下 Minervini 第三章的笔记", "todo"],
+  ["看了一下大盘，还在 50 日线上面"],
+  ["这周的成交量整体偏小"],
+  ["半导体板块又强了"],
+  ["突破失败的票都有一个共同点：量不够"],
+  ["要多看周线，不要只盯日线"],
+  ["记录一下今天的情绪：平静"],
+  ["相对强度高的票回调也浅"],
+  ["财报前不要重仓"],
+]
+
+/** day -> sessions as [start hour, notes in the session] */
+const FILL: Record<number, [number, number][]> = {
+  6: [[20.5, 5], [22.8, 4]],
+  7: [[9.4, 6], [13.2, 12], [21.5, 10], [23.1, 6]],
+  8: [[22.4, 6]],
+  10: [[22.9, 8], [23.8, 7]],
+  11: [[22.6, 3], [23.2, 10]],
+  12: [[23.7, 2]],
+  13: [[11.7, 7], [14.8, 32], [16.3, 28], [23.2, 4]],
+}
+
+/** a small deterministic random, so the screenshots are stable */
+function rng(seed: number) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296
+    return seed / 4294967296
+  }
+}
+
+export function demoNotes(): Note[] {
+  const out: Note[] = []
+  const at = (day: number, h: number, m: number) => new Date(2026, 11, day, h, m).getTime()
+  for (const [day, t, body] of KEY) {
+    const [h, m] = t.split(":").map(Number)
+    out.push({ id: `k${day}${t.replace(":", "")}`, body, created: at(day, h, m), updated: at(day, h, m) })
+  }
+  const r = rng(7)
+  for (const [d, ss] of Object.entries(FILL)) {
+    const day = Number(d)
+    for (const [start, count] of ss) {
+      let t = at(day, Math.floor(start), Math.round((start % 1) * 60))
+      for (let i = 0; i < count; i++) {
+        const [text, tag] = POOL[Math.floor(r() * POOL.length)]
+        const body = tag && !text.includes("#") ? `${text} #${tag}` : text
+        out.push({ id: `f${day}-${start}-${i}`, body, created: t, updated: t })
+        t += Math.round(30 + r() * 150) * 1000
+      }
+    }
+  }
+  // the 13th's two key notes sit inside its sessions
+  return out
+}

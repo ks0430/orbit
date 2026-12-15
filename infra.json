@@ -1,0 +1,13 @@
+{
+  "region": "ap-southeast-2",
+  "table": "orbit",
+  "bucket": "orbit-web-241533137574",
+  "distribution": "E1WH6IQN5HTW00",
+  "site": "https://dzj6fe118c8z4.cloudfront.net",
+  "api": "https://4kankzlsyukulttwevciutzevi0svfsv.lambda-url.ap-southeast-2.on.aws",
+  "lambda": "orbit-api",
+  "userPoolId": "ap-southeast-2_bdl0iMTfA",
+  "clientId": "5viues2l33u2u1fh9cdod1o9s3",
+  "authDomain": "https://orbit-ks0430.auth.ap-southeast-2.amazoncognito.com",
+  "google": false
+}

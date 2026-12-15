@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest"
+import {
+  addTag, arcLine, countsByDay, dailySeries, fallbackTitle, monthGrid, notesOnDay, parseTags, removeTag, renameTag,
+  sessions, stripTrailingTags, tagAtCursor, tagCounts, week, type Note,
+} from "./notes"
+
+const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).getTime()
+let seq = 0
+const n = (t: number, body = "note"): Note => ({ id: `n${seq++}`, body, created: t, updated: t })
+
+describe("tags", () => {
+  it("parses #tags in any script, without duplicates", () => {
+    expect(parseTags("找附近有B点的股票 #B点 #scanner #b点")).toEqual(["B点", "scanner"])
+    expect(parseTags("risk #risk-mgmt. and #todo")).toEqual(["risk-mgmt", "todo"])
+    expect(parseTags("no tags here, C# is a language, a#b")).toEqual([])
+    expect(parseTags("#心态 开头")).toEqual(["心态"])
+  })
+  it("strips trailing tags only", () => {
+    expect(stripTrailingTags("我的B有时候和突破重合了！ #insight #B点")).toBe("我的B有时候和突破重合了！")
+    expect(stripTrailingTags("look at #scanner today")).toBe("look at #scanner today")
+  })
+  it("adds, removes and renames", () => {
+    expect(addTag("hello", "todo")).toBe("hello #todo")
+    expect(addTag("hello #todo", "TODO")).toBe("hello #todo")
+    expect(removeTag("a #x b #xy", "x")).toBe("a b #xy")
+    expect(renameTag("a #old", "old", "new")).toBe("a #new")
+    expect(renameTag("a #old #new", "old", "new")).toBe("a #new")
+    expect(renameTag("a #other", "old", "new")).toBe("a #other")
+  })
+  it("finds the tag being typed", () => {
+    expect(tagAtCursor("hello #sca", 10)).toEqual({ query: "sca", start: 6 })
+    expect(tagAtCursor("hello #", 7)).toEqual({ query: "", start: 6 })
+    expect(tagAtCursor("hello sca", 9)).toBeNull()
+    expect(tagAtCursor("中文，#B", 5)).toEqual({ query: "B", start: 3 })
+  })
+  it("counts tags by use", () => {
+    const c = tagCounts([n(at(13, 10, 0), "a #x"), n(at(14, 10, 0), "b #x #y"), n(at(14, 11, 0), "c #X")])
+    expect(c.map((t) => [t.tag, t.count, t.days])).toEqual([["x", 3, 2], ["y", 1, 1]])
+  })
+})
+
+describe("sessions", () => {
+  it("splits at a gap of 20 minutes or more", () => {
+    const ss = sessions([n(at(14, 10, 31)), n(at(14, 10, 46)), n(at(14, 11, 5)), n(at(14, 11, 25)), n(at(14, 22, 36))])
+    // 10:31, 10:46 (15), 11:05 (19) -> one session; 11:25 is exactly 20 later -> new; 22:36 new
+    expect(ss.map((s) => s.notes.length)).toEqual([3, 1, 1])
+    expect(ss[0].start).toBe(at(14, 10, 31))
+    expect(ss[0].end).toBe(at(14, 11, 5))
+  })
+  it("chains: each gap is measured from the previous note", () => {
+    const ss = sessions([n(at(14, 9, 0)), n(at(14, 9, 15)), n(at(14, 9, 30)), n(at(14, 9, 45))])
+    expect(ss.length).toBe(1)
+  })
+  it("ignores deleted notes and sorts input", () => {
+    const a = n(at(14, 12, 0)), b = { ...n(at(14, 11, 50)), deleted: true }, c = n(at(14, 11, 0))
+    const ss = sessions([a, b, c])
+    expect(ss.map((s) => s.notes.map((x) => x.id))).toEqual([[c.id], [a.id]])
+  })
+  it("titles from the first words, or the given title", () => {
+    expect(fallbackTitle([n(0, "开始执行严格的纪律和规则，然后再说 #纪律")])).toBe("开始执行严格的纪律和规则…")
+    expect(fallbackTitle([n(0, "tracked three scanners today with potent")])).toBe("tracked three scanners today…")
+    expect(fallbackTitle([n(0, "short one")])).toBe("short one")
+    const a = n(at(14, 1, 0), "x")
+    expect(sessions([a], { [a.id]: "AI title" })[0].title).toBe("AI title")
+  })
+})
+
+describe("days, weeks, months", () => {
+  const notes = [n(at(13, 23, 50)), n(at(14, 0, 5)), n(at(14, 10, 0)), n(at(15, 9, 0)), n(at(9, 8, 0)), n(at(8, 8, 0))]
+  it("puts notes on their local day (a session can cross midnight but days split)", () => {
+    expect(notesOnDay(notes, at(14, 12, 0)).length).toBe(2)
+    expect(countsByDay(notes).get("2026-12-13")).toBe(1)
+  })
+  it("week: 7 days ending on the given day, newest first", () => {
+    const w = week(notes, at(15, 12, 0))
+    expect(w.length).toBe(7)
+    expect(new Date(w[0].day).getDate()).toBe(15)
+    expect(new Date(w[6].day).getDate()).toBe(9)
+    expect(w.map((d) => d.count)).toEqual([1, 2, 1, 0, 0, 0, 1])
+    expect(w.reduce((a, d) => a + d.count, 0)).toBe(5) // the 8th is outside
+  })
+  it("month grid starts on Monday", () => {
+    const g = monthGrid(at(15, 0, 0)) // Dec 2026 starts on a Tuesday
+    expect(g[0][0]).toBeNull()
+    expect(new Date(g[0][1]!).getDate()).toBe(1)
+    expect(g.flat().filter(Boolean).length).toBe(31)
+    expect(g.every((r) => r.length === 7)).toBe(true)
+  })
+  it("daily series covers each day", () => {
+    const s = dailySeries(notes, at(9, 0, 0), at(16, 0, 0))
+    expect(s.map((x) => x.count)).toEqual([1, 0, 0, 0, 1, 2, 1])
+  })
+  it("arc line", () => {
+    expect(arcLine([n(at(1, 1, 0), "看完 luk 访谈"), n(at(2, 1, 0), "B点 = 突破")])).toBe("从 “看完 luk 访谈” 到 “B点 = 突破”")
+    expect(arcLine([])).toBe("")
+  })
+})

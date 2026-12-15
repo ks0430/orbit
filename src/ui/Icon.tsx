@@ -1,0 +1,31 @@
+import Svg, { Circle, Path, Rect } from "react-native-svg"
+
+export type IconName = "search" | "shuffle" | "back" | "more" | "square" | "up" | "chev" | "down" | "close" | "zoom" | "google" | "mail" | "check"
+
+export function Icon({ name, size = 16, color = "#1c1f24", sw = 1.5 }: { name: IconName; size?: number; color?: string; sw?: number }) {
+  const p = { stroke: color, strokeWidth: sw, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const }
+  return (
+    <Svg width={size} height={size} viewBox="0 0 16 16">
+      {name === "search" && (<><Circle cx="7" cy="7" r="4.3" {...p} /><Path d="M10.2 10.2 13.5 13.5" {...p} /></>)}
+      {name === "shuffle" && (<><Path d="M12.8 8a4.8 4.8 0 1 1-1.6-3.6" {...p} /><Path d="M11.6 1.8 11.4 4.6 8.6 4.4" {...p} /></>)}
+      {name === "back" && <Path d="M10 3 5 8l5 5" {...p} />}
+      {name === "more" && (<><Circle cx="3.5" cy="8" r="0.9" fill={color} /><Circle cx="8" cy="8" r="0.9" fill={color} /><Circle cx="12.5" cy="8" r="0.9" fill={color} /></>)}
+      {name === "square" && <Rect x="3.5" y="3.5" width="9" height="9" rx="1.6" {...p} />}
+      {name === "up" && <Path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" {...p} />}
+      {name === "chev" && <Path d="M6 3.5 10.5 8 6 12.5" {...p} />}
+      {name === "down" && <Path d="M4 6.5 8 10.5l4-4" {...p} />}
+      {name === "close" && <Path d="M4 4l8 8M12 4l-8 8" {...p} />}
+      {name === "zoom" && (<><Rect x="2.5" y="3" width="11" height="10.5" rx="2" {...p} /><Path d="M2.5 6.5h11M5.5 1.8v2.4M10.5 1.8v2.4" {...p} /></>)}
+      {name === "mail" && (<><Rect x="2" y="3.5" width="12" height="9" rx="1.6" {...p} /><Path d="m2.5 4.5 5.5 4 5.5-4" {...p} /></>)}
+      {name === "check" && <Path d="M3.5 8.5 6.5 11.5 12.5 4.5" {...p} />}
+      {name === "google" && (
+        <>
+          <Path d="M15.2 8.2c0-.6-.1-1.1-.2-1.6H8v3h4a3.5 3.5 0 0 1-1.5 2.3v1.9h2.4c1.5-1.3 2.3-3.3 2.3-5.6Z" fill="#4285F4" />
+          <Path d="M8 15.5c2 0 3.7-.7 4.9-1.8l-2.4-1.9c-.7.5-1.5.7-2.5.7-1.9 0-3.6-1.3-4.2-3.1H1.3v1.9A7.4 7.4 0 0 0 8 15.5Z" fill="#34A853" />
+          <Path d="M3.8 9.4a4.4 4.4 0 0 1 0-2.8V4.7H1.3a7.4 7.4 0 0 0 0 6.6l2.5-1.9Z" fill="#FBBC05" />
+          <Path d="M8 3.5c1.1 0 2.1.4 2.9 1.1l2.1-2.1A7.4 7.4 0 0 0 1.3 4.7l2.5 1.9C4.4 4.8 6.1 3.5 8 3.5Z" fill="#EA4335" />
+        </>
+      )}
+    </Svg>
+  )
+}

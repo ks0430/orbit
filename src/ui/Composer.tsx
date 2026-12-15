@@ -1,0 +1,93 @@
+import { useRef, useState } from "react"
+import { Platform, Pressable, ScrollView, Text, TextInput, View, type TextInputInstance } from "react-native"
+import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { tagAtCursor } from "../lib/notes"
+import { Glass } from "./Glass"
+import { Icon } from "./Icon"
+import { C, cjk, inter } from "./theme"
+
+/** the glass pill at the bottom: "Write a thought…", #tag suggestions, round dark send button */
+export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit }: {
+  value: string
+  onChange: (s: string) => void
+  onSend: () => void
+  tags: string[]
+  editing?: boolean
+  onCancelEdit?: () => void
+}) {
+  const bottom = useSafeAreaInsets().bottom
+  const [sel, setSel] = useState({ start: value.length, end: value.length })
+  const [h, setH] = useState(22)
+  const input = useRef<TextInputInstance>(null)
+  // the selection event can lag one keystroke behind the text: typing at the end counts as the end
+  const cursor = sel.start >= value.length - 1 ? value.length : sel.start
+  const typing = tagAtCursor(value, cursor)
+  const q = typing?.query.toLowerCase() ?? ""
+  const sugg = typing ? tags.filter((t) => t.toLowerCase().startsWith(q) && t.toLowerCase() !== q).slice(0, 6) : []
+
+  const pick = (t: string) => {
+    if (!typing) return
+    const before = value.slice(0, typing.start)
+    const after = value.slice(cursor).replace(/^[^\s]*/, "")
+    const next = `${before}#${t} ${after.trimStart()}`
+    onChange(next)
+    const c = before.length + t.length + 2
+    setSel({ start: c, end: c })
+    input.current?.focus()
+  }
+  const canSend = value.trim().length > 0
+
+  return (
+    <View style={{ paddingHorizontal: 18, paddingBottom: Math.max(bottom, 10) + 16, paddingTop: 8 }}>
+      {(editing || sugg.length > 0) && (
+        <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
+          {editing && (
+            <Glass dark radius={14} style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, paddingRight: 4, height: 28 }}>
+              <Text style={inter(500, 11.5, { color: "#fff" })}>Editing</Text>
+              <Pressable onPress={onCancelEdit} accessibilityLabel="Cancel edit" hitSlop={8} style={{ marginLeft: 6, padding: 4 }}>
+                <Icon name="close" size={11} color="#fff" />
+              </Pressable>
+            </Glass>
+          )}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, paddingRight: 8 }}>
+            {sugg.map((t) => (
+              <Animated.View key={t} entering={ZoomIn.springify().damping(14)}>
+                <Pressable onPress={() => pick(t)}>
+                  <Glass radius={14} style={{ height: 28, paddingHorizontal: 11, justifyContent: "center" }}>
+                    <Text style={cjk(500, 12, { color: C.text })}>#{t}</Text>
+                  </Glass>
+                </Pressable>
+              </Animated.View>
+            ))}
+          </ScrollView>
+        </Animated.View>
+      )}
+      <Glass radius={29} style={{ minHeight: 58, flexDirection: "row", alignItems: "flex-end", paddingLeft: 22, paddingRight: 7, paddingVertical: 7 }}>
+        <TextInput
+          ref={input}
+          value={value}
+          onChangeText={onChange}
+          onSelectionChange={(e) => setSel(e.nativeEvent.selection)}
+          placeholder="Write a thought…"
+          placeholderTextColor={C.faint}
+          multiline
+          onContentSizeChange={(e) => setH(Math.min(132, Math.max(22, e.nativeEvent.contentSize.height)))}
+          onKeyPress={(e: any) => {
+            // ⌘/Ctrl + Enter sends on a keyboard
+            if (Platform.OS === "web" && e.nativeEvent.key === "Enter" && (e.metaKey || e.ctrlKey || e.nativeEvent.metaKey || e.nativeEvent.ctrlKey)) {
+              e.preventDefault?.()
+              if (canSend) onSend()
+            }
+          }}
+          style={[cjk(300, 15, { color: C.text, lineHeight: 22 }), { flex: 1, height: h, marginBottom: 11, paddingTop: 0, paddingBottom: 0, outlineStyle: "none" } as any]}
+          accessibilityLabel="Write a thought"
+        />
+        <Pressable onPress={() => canSend && onSend()} accessibilityLabel={editing ? "Save" : "Send"} hitSlop={6}
+          style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", marginLeft: 8, opacity: canSend ? 1 : 0.85, transform: [{ scale: pressed ? 0.9 : 1 }] })}>
+          <Icon name={editing ? "check" : "up"} size={15} color="#fff" sw={1.7} />
+        </Pressable>
+      </Glass>
+    </View>
+  )
+}
