@@ -210,7 +210,7 @@ function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
     if (open) { setMounted(true); return }
     if (!mounted) return
     op.value = withTiming(0, { duration: 140 })
-    hv.value = withTiming(0, { duration: 220, easing: EASE }, (f) => { if (f) runOnJS(setMounted)(false) })
+    hv.value = withTiming(0, { duration: 220, easing: EASE }) // rows stay mounted: unmounting fires each row's exit fade, drawn outside the card on the web
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open || ch <= 0) return
@@ -221,7 +221,7 @@ function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
   const st = useAnimatedStyle(() => (hv.value < 0 ? { opacity: op.value } : { height: hv.value, opacity: op.value }))
   if (!mounted) return null
   return (
-    <Animated.View style={[{ overflow: "hidden" }, st]}>
+    <Animated.View style={[{ overflow: "hidden" }, st]} pointerEvents={open ? "auto" : "none"} aria-hidden={!open}>
       <View onLayout={(e) => setCh(e.nativeEvent.layout.height)}>{children}</View>
     </Animated.View>
   )
