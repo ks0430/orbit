@@ -1,6 +1,7 @@
 import { BlurView } from "expo-blur"
 import { LinearGradient } from "expo-linear-gradient"
-import type { ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import { DK_SHADOW, G_SHADOW } from "./theme"
 
@@ -30,5 +31,17 @@ export function Glass({ dark, radius = 30, style, children, blur = true, shadow 
       </View>
       {children}
     </View>
+  )
+}
+
+/** smoky layer that fades in over a light panel (an open session) instead of swapping white → black in one frame */
+export function DarkVeil({ on, radius = 30 }: { on: boolean; radius?: number }) {
+  const o = useSharedValue(on ? 1 : 0)
+  useEffect(() => { o.value = withTiming(on ? 1 : 0, { duration: 220, easing: Easing.out(Easing.quad) }) }, [on])
+  const st = useAnimatedStyle(() => ({ opacity: o.value }))
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden", zIndex: -1 }, st]}>
+      <LinearGradient colors={DARK_SOLID} {...G135} style={StyleSheet.absoluteFill} />
+    </Animated.View>
   )
 }

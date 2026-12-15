@@ -1,12 +1,12 @@
 /** Timeline · Day: List (thin line + dots), Sessions (glass cards that spring open), Chat (bubbles) */
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { Pressable, Text, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
-  Easing, FadeIn, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, ZoomIn,
+  Easing, FadeIn, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, ZoomIn,
 } from "react-native-reanimated"
 import { hhmm, parseTags, stripTrailingTags, type Note, type Session } from "../lib/notes"
-import { Glass } from "./Glass"
+import { DarkVeil, Glass } from "./Glass"
 import { Icon } from "./Icon"
 import { C, cjk, inter, T } from "./theme"
 
@@ -55,7 +55,7 @@ function Glow({ on }: { on: boolean }) {
 }
 
 /** long press: the note sheet; swipe right: the 3 most used tags */
-function Swipeable({ note, h, children }: { note: Note; h: RowHandlers; children: React.ReactNode }) {
+function Swipeable({ note, h, children }: { note: Note; h: RowHandlers; children: ReactNode }) {
   const x = useSharedValue(0)
   const pan = Gesture.Pan()
     .activeOffsetX([-1000, 16])
@@ -149,6 +149,36 @@ export function EmptyPanel({ text }: { text: string }) {
 }
 
 // ---- Sessions ----
+const EASE = Easing.out(Easing.cubic)
+/** opens/closes by animating height (content is measured, never scaled) with a soft fade; stays mounted while closing */
+function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
+  const [mounted, setMounted] = useState(open)
+  const [ch, setCh] = useState(0)
+  const hv = useSharedValue(open ? -1 : 0) // -1 = natural height (first render open: no animation)
+  const op = useSharedValue(open ? 1 : 0)
+  useEffect(() => {
+    if (open) setMounted(true)
+    else if (mounted) {
+      op.value = withTiming(0, { duration: 140 })
+      if (hv.value < 0) hv.value = ch
+      hv.value = withTiming(0, { duration: 220, easing: EASE }, (f) => { if (f) runOnJS(setMounted)(false) })
+    }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (open && ch > 0 && hv.value !== -1) {
+      hv.value = withTiming(ch, { duration: 260, easing: EASE }, (f) => { if (f) hv.value = -1 })
+      op.value = withDelay(60, withTiming(1, { duration: 220 }))
+    }
+  }, [open, ch]) // eslint-disable-line react-hooks/exhaustive-deps
+  const st = useAnimatedStyle(() => (hv.value < 0 ? { opacity: op.value } : { height: hv.value, opacity: op.value }))
+  if (!mounted) return null
+  return (
+    <Animated.View style={[{ overflow: "hidden" }, st]}>
+      <View onLayout={(e) => setCh(e.nativeEvent.layout.height)}>{children}</View>
+    </Animated.View>
+  )
+}
+
 const range = (s: Session) => `${hhmm(s.start)} – ${hhmm(s.end)} · ${s.notes.length}`
 
 export function DaySessions({ sessions, h, open, setOpen, empty }: {
@@ -160,9 +190,10 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
       {sessions.map((s) => {
         const isOpen = s.id === open
         return (
-          <Animated.View key={s.id} layout={LinearTransition.springify().damping(16).stiffness(170)}>
+          <View key={s.id}>
             <Pressable onPress={() => setOpen(isOpen ? null : s.id)} accessibilityRole="button" accessibilityState={{ expanded: isOpen }}>
-              <Glass dark={isOpen} radius={26} style={{ paddingVertical: 18, paddingHorizontal: 20 }}>
+              <Glass radius={26} style={{ paddingVertical: 18, paddingHorizontal: 20 }}>
+                <DarkVeil on={isOpen} radius={26} />
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={cjk(600, 15, { color: isOpen ? "#fff" : C.text })}>{s.title}</Text>
@@ -170,8 +201,8 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
                   </View>
                   <Icon name={isOpen ? "down" : "chev"} size={14} color={isOpen ? C.darkSub : C.sub} />
                 </View>
-                {isOpen && (
-                  <Animated.View entering={FadeIn.duration(220).delay(80)}>
+                <Reveal open={isOpen}>
+                  <View>
                     <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.12)", marginTop: 14, marginBottom: 4 }} />
                     {s.notes.map((n, i) => (
                       <Swipeable key={n.id} note={n} h={h}>
@@ -184,11 +215,11 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
                         </View>
                       </Swipeable>
                     ))}
-                  </Animated.View>
-                )}
+                  </View>
+                </Reveal>
               </Glass>
             </Pressable>
-          </Animated.View>
+          </View>
         )
       })}
     </View>
