@@ -1,5 +1,5 @@
 /** Timeline · Day: List (thin line + dots), Sessions (glass cards that spring open), Chat (bubbles) */
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Pressable, Text, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
@@ -20,6 +20,11 @@ function SlideIn({ on, children, style }: { on: boolean; children: React.ReactNo
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const st = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }] }))
   return <Animated.View style={[style, st]}>{children}</Animated.View>
+}
+
+/** a note just added to an open session fades in while the session grows to fit it (see Reveal) */
+function NewRow({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? <Animated.View entering={FadeIn.duration(220).delay(60)}>{children}</Animated.View> : <>{children}</>
 }
 
 export type RowHandlers = {
@@ -150,25 +155,25 @@ export function EmptyPanel({ text }: { text: string }) {
 
 // ---- Sessions ----
 const EASE = Easing.out(Easing.cubic)
-/** opens/closes by animating height (content is measured, never scaled) with a soft fade; stays mounted while closing */
+/** opens/closes by animating height (content is measured, never scaled) with a soft fade; while open it also glides
+ *  to the new height when a note is added. Stays mounted while closing. */
 function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
   const [mounted, setMounted] = useState(open)
   const [ch, setCh] = useState(0)
-  const hv = useSharedValue(open ? -1 : 0) // -1 = natural height (first render open: no animation)
+  const first = useRef(open) // mounted already open (page load): show at full height, no animation
+  const hv = useSharedValue(open ? -1 : 0) // -1 = not measured yet: natural height
   const op = useSharedValue(open ? 1 : 0)
   useEffect(() => {
-    if (open) setMounted(true)
-    else if (mounted) {
-      op.value = withTiming(0, { duration: 140 })
-      if (hv.value < 0) hv.value = ch
-      hv.value = withTiming(0, { duration: 220, easing: EASE }, (f) => { if (f) runOnJS(setMounted)(false) })
-    }
+    if (open) { setMounted(true); return }
+    if (!mounted) return
+    op.value = withTiming(0, { duration: 140 })
+    hv.value = withTiming(0, { duration: 220, easing: EASE }, (f) => { if (f) runOnJS(setMounted)(false) })
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (open && ch > 0 && hv.value !== -1) {
-      hv.value = withTiming(ch, { duration: 260, easing: EASE }, (f) => { if (f) hv.value = -1 })
-      op.value = withDelay(60, withTiming(1, { duration: 220 }))
-    }
+    if (!open || ch <= 0) return
+    if (first.current) { first.current = false; hv.value = ch; return }
+    hv.value = withTiming(ch, { duration: 240, easing: EASE })
+    op.value = withDelay(40, withTiming(1, { duration: 220 }))
   }, [open, ch]) // eslint-disable-line react-hooks/exhaustive-deps
   const st = useAnimatedStyle(() => (hv.value < 0 ? { opacity: op.value } : { height: hv.value, opacity: op.value }))
   if (!mounted) return null
@@ -205,7 +210,8 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
                   <View>
                     <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.12)", marginTop: 14, marginBottom: 4 }} />
                     {s.notes.map((n, i) => (
-                      <Swipeable key={n.id} note={n} h={h}>
+                      <NewRow key={n.id} on={n.id === h.lastAdded}>
+                      <Swipeable note={n} h={h}>
                         <View style={{ flexDirection: "row", gap: 14, paddingVertical: 8 }}>
                           <Text style={[T.time, { color: C.darkSub, paddingTop: 3 }]}>{hhmm(n.created)}</Text>
                           <View style={{ flex: 1 }}>
@@ -214,6 +220,7 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
                           </View>
                         </View>
                       </Swipeable>
+                      </NewRow>
                     ))}
                   </View>
                 </Reveal>

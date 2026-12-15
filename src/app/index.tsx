@@ -51,6 +51,7 @@ export default function Timeline() {
   const [search, setSearch] = useState<string | null>(null)
   const scroll = useRef<ScrollViewInstance>(null)
   const justSent = useRef(false)
+  const pinUntil = useRef(0) // sessions view: keep the bottom pinned while the new row grows
 
   // the draft survives closing the app
   useEffect(() => { prefs.get("draft").then((d) => d && setDraft(d)) }, [])
@@ -102,7 +103,8 @@ export default function Timeline() {
       setScope("day")
       setDate(today)
     }
-    justSent.current = true // one smooth scroll when the new note lands (see onContentSizeChange)
+    if (view === "sessions") pinUntil.current = Date.now() + 600
+    else justSent.current = true // one smooth scroll when the new note lands (see onContentSizeChange)
   }
   const startEdit = (n: Note) => {
     setSheet(null)
@@ -184,6 +186,7 @@ export default function Timeline() {
                 onContentSizeChange={() => {
                   if (scope !== "day" || dayKey(date) !== dayKey(today)) return
                   // after sending: one smooth scroll; otherwise (first load, day switch) jump straight to the newest
+                  if (Date.now() < pinUntil.current) return scroll.current?.scrollToEnd({ animated: false })
                   scroll.current?.scrollToEnd({ animated: justSent.current })
                   justSent.current = false
                 }}>
