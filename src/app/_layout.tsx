@@ -36,7 +36,18 @@ function useWebHead() {
   }, [])
 }
 
+// web: each page is its own code chunk, loaded on first visit (that was a blank ~0.3 s on the first switch).
+// Fetch them quietly once the app is up so switching pages is instant.
+function usePreloadPages() {
+  useEffect(() => {
+    if (Platform.OS !== "web") return
+    const t = setTimeout(() => { import("./board"); import("./recap"); import("./review/[tag]") }, 1200)
+    return () => clearTimeout(t)
+  }, [])
+}
+
 function Gate() {
+  usePreloadPages()
   const { mode } = useStore()
   const path = usePathname()
   if (mode === "loading") return <View style={{ flex: 1 }}><Background /></View>

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { KeyboardAvoidingView, Platform, View } from "react-native"
 import { Background, type OrbSpec } from "./Background"
+import { Enter } from "./Enter"
 
 /** on the web the visible part of the page shrinks when the phone keyboard opens: keep the screen inside it */
 function useWebViewport() {
@@ -25,7 +26,8 @@ export function Screen({ orbs, children }: { orbs?: OrbSpec[]; children: ReactNo
   const inner = (
     <View style={{ flex: 1, overflow: "hidden" }}>
       <Background orbs={orbs} />
-      {children}
+      {/* web page switch: the new page fades in with a short rise (native uses the Stack's own fade) */}
+      {Platform.OS === "web" ? <Enter dy={12} duration={280} layer={false} style={{ flex: 1 }}>{children}</Enter> : children}
     </View>
   )
   if (Platform.OS === "web")

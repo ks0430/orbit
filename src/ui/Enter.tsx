@@ -7,8 +7,10 @@ const WEB_LAYER = Platform.OS === "web" ? ({ willChange: "transform, opacity" } 
 /** calm entrance for overlays (sheet, menu, toast): fade + a short ease-out glide/scale.
  *  Replaces Reanimated's spring presets, which on the web flash at the end position for a frame and then slide
  *  linearly from off-screen. */
-export function Enter({ children, style, dy = 0, scale = 1, duration = 220, delay = 0 }: {
+export function Enter({ children, style, dy = 0, scale = 1, duration = 220, delay = 0, layer = true }: {
   children?: ReactNode; style?: StyleProp<ViewStyle>; dy?: number; scale?: number; duration?: number; delay?: number
+  /** keep a GPU layer hint (small overlays); off for whole pages so text stays crisp */
+  layer?: boolean
 }) {
   const p = useSharedValue(0)
   useEffect(() => { p.value = withDelay(delay, withTiming(1, { duration, easing: Easing.out(Easing.cubic) })) }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -16,5 +18,5 @@ export function Enter({ children, style, dy = 0, scale = 1, duration = 220, dela
     opacity: Math.min(1, p.value * 1.6),
     transform: [{ translateY: (1 - p.value) * dy }, { scale: scale + (1 - scale) * p.value }],
   }))
-  return <Animated.View style={[style, WEB_LAYER, st]}>{children}</Animated.View>
+  return <Animated.View style={[style, layer && WEB_LAYER, st]}>{children}</Animated.View>
 }
