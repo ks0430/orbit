@@ -83,7 +83,7 @@ function Glow({ on }: { on: boolean }) {
   )
 }
 
-/** long press: the note sheet; swipe right: the 3 most used tags */
+/** long press: the note sheet */
 function Swipeable({ note, h, children, check = "left", dark }: { note: Note; h: RowHandlers; children: ReactNode; check?: "left" | "none"; dark?: boolean }) {
   if (h.selected) {
     const on = h.selected.has(note.id)
@@ -102,22 +102,12 @@ function Swipeable({ note, h, children, check = "left", dark }: { note: Note; h:
 }
 
 function SwipeRow({ note, h, children }: { note: Note; h: RowHandlers; children: ReactNode }) {
-  const x = useSharedValue(0)
-  const pan = Gesture.Pan()
-    .activeOffsetX([-1000, 16])
-    .failOffsetY([-12, 12])
-    .onUpdate((e) => {
-      x.value = Math.max(0, Math.min(90, e.translationX * 0.6))
-    })
-    .onEnd((e) => {
-      if (e.translationX > 70) runOnJS(h.onSwipe)(note)
-      x.value = withSpring(0, { damping: 16 })
-    })
+  // only long press here: a horizontal swipe always changes the day (a row swipe for quick tags fought with it).
+  // Tags are added from the long-press sheet.
   const long = Gesture.LongPress().minDuration(420).onStart(() => runOnJS(h.onLongPress)(note))
-  const st = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }))
   return (
-    <GestureDetector gesture={Gesture.Race(pan, long)} touchAction="pan-y">
-      <Animated.View style={st}>{children}</Animated.View>
+    <GestureDetector gesture={long} touchAction="pan-y">
+      <View>{children}</View>
     </GestureDetector>
   )
 }
