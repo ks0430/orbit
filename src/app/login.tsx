@@ -57,7 +57,7 @@ export default function Login() {
   })
 
   return (
-    <Screen orbs={[{ dark: true, right: -90, top: 120, size: 280 }, { left: -100, top: 470, size: 260 }]}>
+    <Screen orbs={[{ dark: true, right: -120, top: -70, size: 280 }, { left: -100, top: 470, size: 260 }]}>
       <View style={{ flex: 1, paddingHorizontal: 26, paddingTop: insets.top + 120, paddingBottom: insets.bottom + 30 }}>
         <Animated.View entering={FadeInDown.springify().damping(16)}>
           <Text style={cjk(700, 14, { color: C.text, letterSpacing: 0.3 })}>念环</Text>

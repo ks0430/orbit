@@ -30,8 +30,9 @@ export function pack(items: { tag: string; count: number }[], w: number, h: numb
   const area = items.reduce((a, it) => a + (Math.PI / 4) * size(it.count) ** 2, 0)
   const shrink = Math.min(1, Math.sqrt((0.46 * w * h) / Math.max(1, area)))
   const r = rng(seed)
-  const placed: B[] = []
   const cx = w * 0.5, cy = h * 0.42
+  // the dark orb's middle stays clear so it shows between the bubbles
+  const placed: B[] = [{ tag: "", count: 0, d: 150, x: cx, y: cy }]
   for (const it of [...items].sort((a, b) => b.count - a.count)) {
     const d = size(it.count) * shrink
     const a0 = r() * Math.PI * 2
@@ -46,7 +47,7 @@ export function pack(items: { tag: string; count: number }[], w: number, h: numb
     }
     placed.push(best ?? { ...it, d, x: d / 2 + r() * Math.max(1, w - d), y: d / 2 + r() * Math.max(1, h - d) })
   }
-  return placed
+  return placed.slice(1)
 }
 
 function Bubble({ b, i }: { b: B; i: number }) {
