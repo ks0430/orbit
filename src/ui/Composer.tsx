@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { Platform, Pressable, ScrollView, Text, TextInput, View, type TextInputInstance } from "react-native"
 import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -20,6 +20,18 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
   const [sel, setSel] = useState({ start: value.length, end: value.length })
   const [h, setH] = useState(22)
   const input = useRef<TextInputInstance>(null)
+  // web: the browser's scrollHeight never drops below the current height, so measure at 0px each time
+  // (otherwise the field grows with Enter but never shrinks back when lines are deleted)
+  useLayoutEffect(() => {
+    if (Platform.OS !== "web") return
+    const el = input.current as unknown as HTMLTextAreaElement | null
+    if (!el || !el.style) return
+    const prev = el.style.height
+    el.style.height = "0px"
+    const sh = el.scrollHeight
+    el.style.height = prev
+    setH(Math.min(132, Math.max(22, sh)))
+  }, [value])
   // the selection event can lag one keystroke behind the text: typing at the end counts as the end
   const cursor = sel.start >= value.length - 1 ? value.length : sel.start
   const typing = tagAtCursor(value, cursor)
@@ -72,7 +84,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
           placeholder="Write a thought…"
           placeholderTextColor={C.faint}
           multiline
-          onContentSizeChange={(e) => setH(Math.min(132, Math.max(22, e.nativeEvent.contentSize.height)))}
+          onContentSizeChange={(e) => Platform.OS !== "web" && setH(Math.min(132, Math.max(22, e.nativeEvent.contentSize.height)))}
           onKeyPress={(e: any) => {
             // ⌘/Ctrl + Enter sends on a keyboard
             if (Platform.OS === "web" && e.nativeEvent.key === "Enter" && (e.metaKey || e.ctrlKey || e.nativeEvent.metaKey || e.nativeEvent.ctrlKey)) {
