@@ -7,6 +7,9 @@ import { Glass } from "./Glass"
 import { Icon } from "./Icon"
 import { C, cjk, inter } from "./theme"
 
+// a fine pointer (mouse/trackpad) = desktop browser with a keyboard
+const KEYBOARD_ENTER_SENDS = Platform.OS === "web" && typeof window !== "undefined" && !!window.matchMedia?.("(pointer: fine)").matches
+
 /** the glass pill at the bottom: "Write a thought…", #tag suggestions, round dark send button */
 export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit }: {
   value: string
@@ -86,11 +89,14 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
           multiline
           onContentSizeChange={(e) => Platform.OS !== "web" && setH(Math.min(132, Math.max(22, e.nativeEvent.contentSize.height)))}
           onKeyPress={(e: any) => {
-            // ⌘/Ctrl + Enter sends on a keyboard
-            if (Platform.OS === "web" && e.nativeEvent.key === "Enter" && (e.metaKey || e.ctrlKey || e.nativeEvent.metaKey || e.nativeEvent.ctrlKey)) {
-              e.preventDefault?.()
-              if (canSend) onSend()
-            }
+            // web with a real keyboard: Enter sends, Shift+Enter = new line. Never while an IME (pinyin…) is composing:
+            // that Enter picks the candidate. Touch phones keep Enter = new line (no Shift key there).
+            if (Platform.OS !== "web" || e.nativeEvent.key !== "Enter") return
+            const ne = e.nativeEvent
+            if (ne.isComposing || ne.keyCode === 229 || ne.shiftKey || e.shiftKey) return
+            if (!KEYBOARD_ENTER_SENDS && !(ne.metaKey || ne.ctrlKey || e.metaKey || e.ctrlKey)) return
+            e.preventDefault?.()
+            if (canSend) onSend()
           }}
           style={[cjk(300, 15, { color: C.text, lineHeight: 22 }), { flex: 1, height: h, marginBottom: 11, paddingTop: 0, paddingBottom: 0, outlineStyle: "none" } as any]}
           accessibilityLabel="Write a thought"
