@@ -1,6 +1,6 @@
 /** Timeline · Day: List (thin line + dots), Sessions (glass cards that spring open), Chat (bubbles) */
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { Pressable, Text, View } from "react-native"
+import { Platform, Pressable, Text, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
   Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, ZoomIn,
@@ -19,7 +19,7 @@ function SlideIn({ on, children, style }: { on: boolean; children: React.ReactNo
     o.value = withTiming(1, { duration: 360, easing: Easing.out(Easing.quad) })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const st = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }] }))
-  return <Animated.View style={[style, st]}>{children}</Animated.View>
+  return <Animated.View style={[style, on && Platform.OS === "web" && ({ willChange: "transform, opacity" } as any), st]}>{children}</Animated.View>
 }
 
 /** a note just added to an open session fades in while the session grows to fit it (see Reveal) */
@@ -221,7 +221,7 @@ function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
   const st = useAnimatedStyle(() => (hv.value < 0 ? { opacity: op.value } : { height: hv.value, opacity: op.value }))
   if (!mounted) return null
   return (
-    <Animated.View style={[{ overflow: "hidden" }, st]} pointerEvents={open ? "auto" : "none"} aria-hidden={!open}>
+    <Animated.View style={[{ overflow: "hidden" }, Platform.OS === "web" && ({ willChange: "height, opacity" } as any), st]} pointerEvents={open ? "auto" : "none"} aria-hidden={!open}>
       <View onLayout={(e) => setCh(e.nativeEvent.layout.height)}>{children}</View>
     </Animated.View>
   )

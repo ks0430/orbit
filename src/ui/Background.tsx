@@ -1,5 +1,8 @@
 import { LinearGradient } from "expo-linear-gradient"
-import { StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, View } from "react-native"
+
+// web: paint the gradient + orbs once on their own GPU layer, so animating panels on top never re-paints them
+const OWN_LAYER = Platform.OS === "web" ? ({ willChange: "transform", transform: [{ translateZ: 0 }] } as any) : null
 import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg"
 
 export type OrbSpec = { dark?: boolean; left?: number; right?: number; top: number; size: number }
@@ -31,7 +34,7 @@ export function Orb({ dark, size }: { dark?: boolean; size: number }) {
 /** the cool grey gradient with the orbs behind the content */
 export function Background({ orbs = [] }: { orbs?: OrbSpec[] }) {
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, OWN_LAYER]}>
       <LinearGradient colors={["#DFE3E9", "#C9CFD8", "#B9C0CA"]} locations={[0, 0.55, 1]} start={{ x: 0.33, y: 0 }} end={{ x: 0.67, y: 1 }} style={StyleSheet.absoluteFill} />
       {orbs.map((o, i) => (
         <View key={i} style={{ position: "absolute", top: o.top, left: o.left, right: o.right }}>
