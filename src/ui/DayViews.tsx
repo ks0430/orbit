@@ -202,6 +202,7 @@ function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
   const first = useRef(open) // mounted already open (page load): show at full height, no animation
   const hv = useSharedValue(open ? -1 : 0) // -1 = not measured yet: natural height
   const op = useSharedValue(open ? 1 : 0)
+  const natural = first.current && ch === 0 // opened at mount and not measured yet: plain layout
   useEffect(() => {
     if (open) { setMounted(true); return }
     if (!mounted) return
@@ -218,7 +219,9 @@ function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
   if (!mounted) return null
   return (
     <Animated.View style={[{ overflow: "hidden" }, Platform.OS === "web" && ({ willChange: "height, opacity" } as any), st]} pointerEvents={open ? "auto" : "none"} aria-hidden={!open}>
-      <View onLayout={(e) => setCh(e.nativeEvent.layout.height)}>{children}</View>
+      {/* the content is measured as an absolute layer (except when shown open at mount, before it is measured): a normal child of a
+          0-height clipped box was sometimes never measured on Android, so a session opened to nothing */}
+      <View style={natural ? null : { position: "absolute", left: 0, right: 0, top: 0 }} onLayout={(e) => setCh(e.nativeEvent.layout.height)}>{children}</View>
     </Animated.View>
   )
 }
