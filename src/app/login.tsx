@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { config } from "../lib/config"
 import { sendCode, verifyCode, type EmailStep } from "../lib/email"
 import { signInWithGoogle } from "../lib/google"
+import { translateError } from "../lib/i18n"
+import { useT } from "../lib/lang"
 import { useStore } from "../lib/store"
 import { Glass } from "../ui/Glass"
 import { Icon } from "../ui/Icon"
@@ -17,6 +19,7 @@ import { C, cjk, inter, T } from "../ui/theme"
 export default function Login() {
   const s = useStore()
   const insets = useSafeAreaInsets()
+  const { t, lang, font } = useT()
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [step, setStep] = useState<EmailStep | null>(null)
@@ -30,19 +33,19 @@ export default function Login() {
     try {
       await f()
     } catch (e: any) {
-      setErr(e?.message || "Something went wrong")
+      setErr(translateError(lang, e?.message || t.errors.generic))
     } finally {
       setBusy(false)
     }
   }
   const done = () => router.replace("/")
   const google = () => run(async () => {
-    if (!config.google) throw new Error("Google sign-in is being set up. Use an email code for now.")
-    const t = await signInWithGoogle()
-    if (t) { await s.signedIn(t); done() }
+    if (!config.google) throw new Error(t.errors.googleSetup)
+    const tok = await signInWithGoogle()
+    if (tok) { await s.signedIn(tok); done() }
   })
   const send = () => run(async () => {
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) throw new Error("Enter your email address")
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) throw new Error(t.errors.enterEmail)
     setStep(await sendCode(email))
   })
   const verify = () => run(async () => {
@@ -52,7 +55,7 @@ export default function Login() {
       await s.signedIn(t)
       done()
     } catch (e: any) {
-      if (e.code === "Confirmed") { setCode(""); setStep(await sendCode(step.email)); throw new Error("Email confirmed. We sent a new code to sign in.") }
+      if (e.code === "Confirmed") { setCode(""); setStep(await sendCode(step.email)); throw new Error(t.errors.confirmedNewCode) }
       throw e
     }
   })
@@ -61,9 +64,8 @@ export default function Login() {
     <Screen orbs={[{ dark: true, right: -120, top: -70, size: 280 }, { left: -100, top: 470, size: 260 }]}>
       <View style={{ flex: 1, paddingHorizontal: 26, paddingTop: insets.top + 120, paddingBottom: insets.bottom + 30 }}>
         <Enter dy={10} duration={260}>
-          <Text style={cjk(700, 14, { color: C.text, letterSpacing: 0.3 })}>念环</Text>
-          <Text style={T.big}>Orbit</Text>
-          <Text style={inter(300, 14, { color: C.sub, marginTop: 6 })}>Little thoughts, gathered by time.</Text>
+          <Text style={lang === "zh" ? [T.big, cjk(300, 42, { letterSpacing: 1 })] : T.big}>{t.appName}</Text>
+          <Text style={font(300, 14, { color: C.sub, marginTop: 6 })}>{t.tagline}</Text>
         </Enter>
         <View style={{ flex: 1 }} />
         <Enter delay={100} dy={10} duration={260} style={{ gap: 12 }}>
@@ -71,18 +73,18 @@ export default function Login() {
             <>
               <Pill dark onPress={google} disabled={busy}>
                 <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }}><Icon name="google" size={14} /></View>
-                <Text style={inter(500, 15, { color: "#fff" })}>Continue with Google</Text>
+                <Text style={font(500, 15, { color: "#fff" })}>{t.google}</Text>
               </Pill>
               <Pill onPress={() => setShowEmail(true)} disabled={busy}>
                 <Icon name="mail" size={16} color={C.text} />
-                <Text style={inter(500, 15, { color: C.text })}>Email me a code</Text>
+                <Text style={font(500, 15, { color: C.text })}>{t.emailCode}</Text>
               </Pill>
             </>
           ) : (
             <Animated.View entering={FadeIn} style={{ gap: 12 }}>
               <Glass radius={29} style={{ height: 58, paddingHorizontal: 22, justifyContent: "center" }}>
                 {step ? (
-                  <TextInput value={code} onChangeText={setCode} placeholder={`Code sent to ${step.email}`} placeholderTextColor={C.faint} keyboardType="number-pad"
+                  <TextInput value={code} onChangeText={setCode} placeholder={t.codeSentTo(step.email)} placeholderTextColor={C.faint} keyboardType="number-pad"
                     autoComplete="one-time-code" textContentType="oneTimeCode" autoFocus onSubmitEditing={verify}
                     style={[inter(400, 16, { color: C.text, letterSpacing: 2 }), { outlineStyle: "none" } as any]} />
                 ) : (
@@ -92,15 +94,15 @@ export default function Login() {
                 )}
               </Glass>
               <Pill dark onPress={step ? verify : send} disabled={busy}>
-                {busy ? <ActivityIndicator color="#fff" /> : <Text style={inter(500, 15, { color: "#fff" })}>{step ? "Sign in" : "Send code"}</Text>}
+                {busy ? <ActivityIndicator color="#fff" /> : <Text style={font(500, 15, { color: "#fff" })}>{step ? t.signIn : t.sendCode}</Text>}
               </Pill>
-              <Text onPress={() => { setShowEmail(false); setStep(null); setCode(""); setErr("") }} style={inter(400, 13, { color: C.sub, textAlign: "center", padding: 6 })}>Back</Text>
+              <Text onPress={() => { setShowEmail(false); setStep(null); setCode(""); setErr("") }} style={font(400, 13, { color: C.sub, textAlign: "center", padding: 6 })}>{t.back}</Text>
             </Animated.View>
           )}
-          {err !== "" && <Text style={inter(400, 13, { color: "#8a2a33", textAlign: "center" })}>{err}</Text>}
+          {err !== "" && <Text style={font(400, 13, { color: "#8a2a33", textAlign: "center" })}>{err}</Text>}
           {!showEmail && (
-            <Text onPress={async () => { await s.useLocal(); done() }} style={inter(400, 13, { color: C.sub, textAlign: "center", padding: 8 })}>
-              Use on this device only
+            <Text onPress={async () => { await s.useLocal(); done() }} style={font(400, 13, { color: C.sub, textAlign: "center", padding: 8 })}>
+              {t.deviceOnly}
             </Text>
           )}
         </Enter>

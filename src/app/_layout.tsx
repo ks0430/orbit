@@ -1,3 +1,4 @@
+import "../lib/passiveWheel"
 import { Inter_200ExtraLight } from "@expo-google-fonts/inter/200ExtraLight"
 import { Inter_300Light } from "@expo-google-fonts/inter/300Light"
 import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular"
@@ -11,6 +12,7 @@ import { useEffect } from "react"
 import { Platform, View } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { SafeAreaProvider } from "react-native-safe-area-context"
+import { LangProvider } from "../lib/lang"
 import { StoreProvider, useStore } from "../lib/store"
 import { Background } from "../ui/Background"
 import { ToastProvider } from "../ui/Toast"
@@ -31,7 +33,15 @@ function useWebHead() {
     add("meta", { name: "theme-color", content: "#DFE3E9" })
     const vp = document.querySelector('meta[name="viewport"]')
     vp?.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content")
-    document.title = "Orbit · 念环"
+    // no browser focus ring on tap / click (backdrops, rows, buttons); keyboard focus keeps a subtle one
+    const css = document.createElement("style")
+    css.textContent = [
+      "[role=button]:focus:not(:focus-visible),[role=tab]:focus:not(:focus-visible),[role=checkbox]:focus:not(:focus-visible),[tabindex]:focus:not(:focus-visible){outline:none}",
+      // no rubber-band overscroll (Mac Chrome): scrolling near the top / bottom stays steady
+      "html,body,*{overscroll-behavior:none}",
+      "[role=button]:focus-visible,[role=tab]:focus-visible,[role=checkbox]:focus-visible{outline:2px solid rgba(28,31,36,0.35);outline-offset:2px}",
+    ].join("")
+    document.head.appendChild(css)
     document.body.style.backgroundColor = "#C9CFD8"
   }, [])
 }
@@ -62,12 +72,14 @@ export default function Layout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <StoreProvider>
-          <ToastProvider>
-            <StatusBar style="dark" />
-            <Gate />
-          </ToastProvider>
-        </StoreProvider>
+        <LangProvider>
+          <StoreProvider>
+            <ToastProvider>
+              <StatusBar style="dark" />
+              <Gate />
+            </ToastProvider>
+          </StoreProvider>
+        </LangProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   )

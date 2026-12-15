@@ -5,7 +5,9 @@ import { router } from "expo-router"
 import { useMemo, useState } from "react"
 import { Pressable, Text, View } from "react-native"
 import Svg, { Circle, Line, Path } from "react-native-svg"
-import { addDays, dailySeries, monthRange, MONTHS_LONG, notesInRange, rangeLabel, startOfDay, tagCounts, weekRange } from "../lib/notes"
+import { dates } from "../lib/i18n"
+import { useT } from "../lib/lang"
+import { addDays, dailySeries, monthRange, notesInRange, startOfDay, tagCounts, weekRange } from "../lib/notes"
 import { useStore } from "../lib/store"
 import { Glass } from "../ui/Glass"
 import { Header, RoundButton, Segmented, TitleBlock } from "../ui/Header"
@@ -13,7 +15,6 @@ import { Screen } from "../ui/Screen"
 import { useToast } from "../ui/Toast"
 import { C, cjk, inter, T } from "../ui/theme"
 
-const WD = ["S", "M", "T", "W", "T", "F", "S"]
 
 /** a smooth line through the points (Catmull-Rom as cubic Béziers), kept above the floor */
 function wave(pts: [number, number][], floor: number) {
@@ -30,6 +31,8 @@ function wave(pts: [number, number][], floor: number) {
 export default function Recap() {
   const s = useStore()
   const toast = useToast()
+  const { t: tr, lang, font } = useT()
+  const WD = dates.letters(lang)
   const [scope, setScope] = useState<"week" | "month">("week")
   const [w, setW] = useState(0)
   const [pick, setPick] = useState<number | null>(null)
@@ -38,7 +41,7 @@ export default function Recap() {
   const notes = useMemo(() => notesInRange(s.notes, from, to), [s.notes, from, to])
   const series = useMemo(() => dailySeries(s.notes, from, Math.min(to, addDays(today, 1))), [s.notes, from, to, today])
   const top = tagCounts(notes).slice(0, 3)
-  const label = scope === "week" ? rangeLabel(from, today) : `${MONTHS_LONG[new Date(today).getMonth()]} ${new Date(today).getFullYear()}`
+  const label = scope === "week" ? dates.range(lang, from, today) : dates.monthYear(lang, today)
 
   const H = 210, PADT = 24, PADB = 44
   const max = Math.max(1, ...series.map((p) => p.count))
@@ -50,23 +53,23 @@ export default function Recap() {
   const selDay = series[sel] ? new Date(series[sel].day) : null
 
   const copy = () => {
-    const text = `${label}: ${notes.length} thoughts. Top tags: ${top.map((t) => `${t.tag} ${t.count}`).join(", ") || "none"}.`
+    const text = tr.recapText(label, notes.length, top.map((t) => tr.tagCount(t.tag, t.count)))
     Clipboard.setStringAsync(text)
-    toast("Recap copied")
+    toast(tr.recapCopied)
   }
 
   return (
     <Screen orbs={[{ right: -110, top: 170, size: 260 }, { dark: true, left: -110, top: 560, size: 220 }]}>
-      <Header section="RECAP" right={<RoundButton icon="square" label="Copy recap" onPress={copy} />} />
-      <TitleBlock small={label} big={`${notes.length} thoughts`} />
+      <Header section="recap" right={<RoundButton icon="square" label={tr.copyRecap} onPress={copy} />} />
+      <TitleBlock small={label} big={tr.thoughts(notes.length)} />
       <View style={{ paddingHorizontal: 22, marginTop: 8 }}>
-        <Segmented value={scope} onChange={(k) => { setScope(k); setPick(null) }} items={[{ key: "week", label: "Week" }, { key: "month", label: "Month" }]} />
+        <Segmented value={scope} onChange={(k) => { setScope(k); setPick(null) }} items={[{ key: "week", label: tr.scopes.week }, { key: "month", label: tr.scopes.month }]} />
       </View>
       <View style={{ paddingHorizontal: 18, marginTop: 26 }}>
         <Glass radius={30} style={{ height: H, overflow: "hidden" }}>
           <View style={{ flex: 1 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
             {w > 0 && (
-              <Pressable style={{ flex: 1 }} accessibilityLabel="Notes per day"
+              <Pressable style={{ flex: 1 }} accessibilityLabel={tr.notesPerDay}
                 onPress={(e) => setPick(Math.max(0, Math.min(series.length - 1, Math.round((e.nativeEvent.locationX / w) * (series.length - 1)))))}>
                 <Svg width={w} height={H}>
                   <Path d={wave(pts, H - PADB)} stroke={C.ink} strokeWidth={2} fill="none" strokeLinecap="round" />
@@ -85,7 +88,7 @@ export default function Recap() {
                     if (!show) return null
                     const text = isSel ? `${scope === "week" ? WD[d.getDay()] : d.getDate()} · ${p.count}` : scope === "week" ? WD[d.getDay()] : String(d.getDate())
                     return (
-                      <Text key={p.day} style={[T.time, { position: "absolute", left: Math.max(4, Math.min(w - 44, xs(i) - 22)), width: 44, textAlign: "center", color: isSel ? C.text : C.sub, fontWeight: isSel ? "700" : "500" }]}>
+                      <Text key={p.day} style={[T.time, lang === "zh" && cjk(500, 11), { position: "absolute", left: Math.max(4, Math.min(w - 44, xs(i) - 22)), width: 44, textAlign: "center", color: isSel ? C.text : C.sub, fontWeight: isSel ? "700" : "500" }]}>
                         {text}
                       </Text>
                     )
@@ -96,10 +99,10 @@ export default function Recap() {
           </View>
         </Glass>
         {selDay && pick != null && (
-          <Text style={[T.time, { marginTop: 8, marginLeft: 8 }]}>{`${selDay.getDate()} ${MONTHS_LONG[selDay.getMonth()].slice(0, 3)}: ${series[sel].count} thoughts`}</Text>
+          <Text style={[T.time, lang === "zh" && cjk(500, 11, { color: C.sub }), { marginTop: 8, marginLeft: 8 }]}>{`${dates.dayMonth(lang, selDay.getTime())}${lang === "zh" ? "：" : ": "}${tr.thoughts(series[sel].count)}`}</Text>
         )}
         <View style={{ marginTop: pick != null ? 18 : 38, gap: 10 }}>
-          {top.length === 0 && <Text style={cjk(300, 14, { color: C.sub, marginLeft: 6 })}>No #tags in this {scope} yet.</Text>}
+          {top.length === 0 && <Text style={cjk(300, 14, { color: C.sub, marginLeft: 6 })}>{tr.noTagsIn(scope)}</Text>}
           {top.map((t, i) => (
             <Enter key={t.tag} delay={i * 50} dy={10} duration={240}>
               <Pressable onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: t.tag } })}>

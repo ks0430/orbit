@@ -3,6 +3,7 @@ import { router } from "expo-router"
 import { useEffect, useState } from "react"
 import { Text, View } from "react-native"
 import { finishRedirect } from "../../lib/google"
+import { useT } from "../../lib/lang"
 import { useStore } from "../../lib/store"
 import { Background } from "../../ui/Background"
 import { C, inter } from "../../ui/theme"
@@ -10,6 +11,7 @@ import { C, inter } from "../../ui/theme"
 export default function Callback() {
   const s = useStore()
   const [err, setErr] = useState("")
+  const { t, font } = useT()
   useEffect(() => {
     if (s.mode === "loading") return
     finishRedirect()
@@ -22,8 +24,8 @@ export default function Callback() {
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
       <Background />
-      <Text style={inter(300, 15, { color: C.sub, padding: 30, textAlign: "center" })}>{err ? `Sign-in failed: ${err}` : "Signing in…"}</Text>
-      {err !== "" && <Text onPress={() => router.replace("/login")} style={inter(500, 14, { color: C.text })}>Back</Text>}
+      <Text style={font(300, 15, { color: C.sub, padding: 30, textAlign: "center" })}>{err ? t.signInFailed(err) : t.signingIn}</Text>
+      {err !== "" && <Text onPress={() => router.replace("/login")} style={font(500, 14, { color: C.text })}>{t.back}</Text>}
     </View>
   )
 }

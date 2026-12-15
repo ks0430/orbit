@@ -1,0 +1,300 @@
+/**
+ * UI language: English or 中文, one at a time. All UI strings + date labels per language.
+ * Pure (no React / storage): unit-tested in i18n.test.ts. The provider + useT() live in lang.tsx.
+ * Never used for the user's own text (notes, tag names).
+ */
+
+export type Lang = "en" | "zh"
+
+/** zh* (zh-CN, zh-Hans, zh-TW…) → "zh", anything else → "en" (first preferred language wins) */
+export function detectLang(locales: readonly (string | undefined | null)[]): Lang {
+  const first = locales.find((l) => !!l)
+  return first && /^zh\b/i.test(first) ? "zh" : "en"
+}
+
+/** the device's / browser's languages, best first */
+export function deviceLocales(): string[] {
+  const out: string[] = []
+  if (typeof navigator !== "undefined") {
+    if (Array.isArray(navigator.languages)) out.push(...navigator.languages)
+    if (navigator.language) out.push(navigator.language)
+  }
+  try { out.push(Intl.DateTimeFormat().resolvedOptions().locale) } catch {}
+  return out
+}
+
+export const htmlLang = (l: Lang) => (l === "zh" ? "zh-Hans" : "en")
+
+// ---- dates ----
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+const WEEKDAYS_ZH = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"]
+const WD_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+
+const hm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+
+export const dates = {
+  /** "Tuesday" / "星期二" */
+  weekday: (l: Lang, t: number) => (l === "zh" ? WEEKDAYS_ZH : WEEKDAYS)[new Date(t).getDay()],
+  /** one letter per weekday, Sunday first: S M T W T F S / 日 一 二 … */
+  letters: (l: Lang) => (l === "zh" ? ["日", "一", "二", "三", "四", "五", "六"] : ["S", "M", "T", "W", "T", "F", "S"]),
+  /** "15 Dec" / "12月15日" */
+  dayMonth: (l: Lang, t: number) => {
+    const d = new Date(t)
+    return l === "zh" ? `${d.getMonth() + 1}月${d.getDate()}日` : `${d.getDate()} ${MONTHS[d.getMonth()]}`
+  },
+  /** day title, small line: "Today · Tuesday" / "今天 · 星期二" (or just the weekday) */
+  daySmall: (l: Lang, t: number, isToday: boolean) => (isToday ? `${l === "zh" ? "今天" : "Today"} · ${dates.weekday(l, t)}` : dates.weekday(l, t)),
+  /** "December" / "12月" */
+  month: (l: Lang, t: number) => (l === "zh" ? `${new Date(t).getMonth() + 1}月` : MONTHS_LONG[new Date(t).getMonth()]),
+  /** "2026" / "2026年" */
+  year: (l: Lang, t: number) => (l === "zh" ? `${new Date(t).getFullYear()}年` : String(new Date(t).getFullYear())),
+  /** "December 2026" / "2026年12月" */
+  monthYear: (l: Lang, t: number) => (l === "zh" ? `${dates.year(l, t)}${dates.month(l, t)}` : `${dates.month(l, t)} ${dates.year(l, t)}`),
+  /** "9 – 15 Dec", "28 Nov – 4 Dec" / "12月9日 – 15日", "11月28日 – 12月4日" */
+  range: (l: Lang, from: number, toInclusive: number) => {
+    const a = new Date(from), b = new Date(toInclusive)
+    const same = a.getMonth() === b.getMonth()
+    if (l === "zh") return same ? `${dates.dayMonth(l, from)} – ${b.getDate()}日` : `${dates.dayMonth(l, from)} – ${dates.dayMonth(l, toInclusive)}`
+    return same ? `${a.getDate()} – ${b.getDate()} ${MONTHS[b.getMonth()]}` : `${dates.dayMonth(l, from)} – ${dates.dayMonth(l, toInclusive)}`
+  },
+  /** note sheet title: "Tue 15 Dec · 21:33" / "12月15日 周二 · 21:33" */
+  stamp: (l: Lang, t: number) => {
+    const d = new Date(t)
+    return l === "zh" ? `${dates.dayMonth(l, t)} ${WD_ZH[d.getDay()]} · ${hm(d)}` : `${WEEKDAYS[d.getDay()].slice(0, 3)} ${dates.dayMonth(l, t)} · ${hm(d)}`
+  },
+  /** review list: the month only when it isn't the current one. "Tue 15 · 21:33" / "15日 周二 · 21:33" */
+  stampShort: (l: Lang, t: number, now: number) => {
+    const d = new Date(t)
+    if (d.getMonth() !== new Date(now).getMonth()) return dates.stamp(l, t)
+    return l === "zh" ? `${d.getDate()}日 ${WD_ZH[d.getDay()]} · ${hm(d)}` : `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()} · ${hm(d)}`
+  },
+  /** search results: "15 Dec · 21:33" / "12月15日 · 21:33" */
+  dayTime: (l: Lang, t: number) => `${dates.dayMonth(l, t)} · ${hm(new Date(t))}`,
+}
+
+// ---- strings ----
+const en = {
+  brand: "ORBIT",
+  appName: "Orbit",
+  sections: { timeline: "TIMELINE", board: "BOARD", recap: "RECAP" },
+  menuItems: { timeline: "Timeline", board: "Board", recap: "Recap" },
+  menu: "Menu",
+  signedIn: "Signed in",
+  sync: { syncing: "syncing…", offline: "offline", error: "sign in again", synced: "synced" },
+  signOut: "Sign out",
+  signOutBlocked: "Some notes haven't synced yet. Try again when online.",
+  demo: "Demo data · not saved",
+  signInToSync: "Sign in to sync",
+  localOnly: "Notes are on this device only",
+  // timeline
+  views: { list: "List", sessions: "Sessions", chat: "Chat" },
+  scopes: { day: "Day", week: "Week", month: "Month" },
+  thisWeek: "This week",
+  week: "Week",
+  weekAndMonth: "Week and month",
+  emptyToday: "Nothing yet today. Write a thought below.",
+  emptyDay: "No thoughts on this day.",
+  search: "Search",
+  closeSearch: "Close search",
+  searchPlaceholder: "Search thoughts",
+  nothingFound: "Nothing found",
+  selected: (n: number) => `${n} selected`,
+  selectThoughts: "Select thoughts",
+  cancel: "Cancel",
+  cancelSelection: "Cancel selection",
+  delete: "Delete",
+  deleteN: (n: number) => `Delete ${n}`,
+  edit: "Edit",
+  copy: "Copy",
+  select: "Select",
+  newTag: "new tag",
+  close: "Close",
+  noteEdited: "Note edited",
+  noteDeleted: "Note deleted",
+  deletedN: (n: number) => `Deleted ${n}`,
+  copied: "Copied",
+  undo: "Undo",
+  // composer
+  writePlaceholder: "Write a thought…",
+  write: "Write a thought",
+  editing: "Editing",
+  cancelEdit: "Cancel edit",
+  save: "Save",
+  send: "Send",
+  // rows
+  noTagsHint: "No tags yet: type #tag in a note",
+  addTag: (t: string) => `Add tag ${t}`,
+  hours: ["0h", "12", "24"],
+  openDay: (label: string) => `Open ${label}`,
+  notesAt: (n: number, time: string) => `${n} notes at ${time}`,
+  dayNotes: (day: number, n: number) => `${day}: ${n} notes`,
+  thoughtsUnit: "thoughts",
+  nothingThisMonth: "Nothing written this month yet.",
+  untitled: "Untitled",
+  // recap
+  thoughts: (n: number) => `${n} thoughts`,
+  copyRecap: "Copy recap",
+  recapCopied: "Recap copied",
+  notesPerDay: "Notes per day",
+  noTagsIn: (scope: "week" | "month") => `No #tags in this ${scope} yet.`,
+  recapText: (label: string, n: number, tags: string[]) => `${label}: ${n} thoughts. Top tags: ${tags.join(", ") || "none"}.`,
+  tagCount: (t: string, n: number) => `${t} ${n}`,
+  // board
+  last7: "Last 7 days",
+  allTime: "All time",
+  tags: (n: number) => `${n} ${n === 1 ? "tag" : "tags"}`,
+  shuffle: "Shuffle",
+  boardEmpty: "Add #tags to your thoughts (or swipe a note right) and they gather here as bubbles.",
+  bubble: (t: string, n: number) => `${t}: ${n} notes`,
+  // review
+  back: "Back",
+  days: (n: number) => `${n} ${n === 1 ? "day" : "days"}`,
+  showKey: "Show key notes",
+  showAll: "Show all notes",
+  showAllN: (n: number) => `Show all ${n}`,
+  noNotesWithTag: "No notes with this tag.",
+  keep: "Keep",
+  merge: "Merge",
+  archive: "Archive",
+  mergeInto: (t: string) => `Merge ${t} into…`,
+  noOtherTags: "No other tags yet.",
+  kept: (t: string) => `Kept ${t}`,
+  archived: (t: string) => `Archived ${t}`,
+  mergedInto: (t: string) => `Merged into ${t}`,
+  // about-line (a local summary of a tag / month)
+  about: (a: string) => `About “${a}”`,
+  fromTo: (a: string, b: string) => `From “${a}” to “${b}”`,
+  // login
+  tagline: "Little thoughts, gathered by time.",
+  google: "Continue with Google",
+  emailCode: "Email me a code",
+  codeSentTo: (e: string) => `Code sent to ${e}`,
+  signIn: "Sign in",
+  sendCode: "Send code",
+  deviceOnly: "Use on this device only",
+  signingIn: "Signing in…",
+  signInFailed: (e: string) => `Sign-in failed: ${e}`,
+  errors: {
+    generic: "Something went wrong",
+    googleSetup: "Google sign-in is being set up. Use an email code for now.",
+    enterEmail: "Enter your email address",
+    confirmedNewCode: "Email confirmed. We sent a new code to sign in.",
+    noEmailCodes: "Email codes are not available for this account",
+    badCode: "That code didn't work",
+  },
+}
+
+export type Strings = typeof en
+
+const zh: Strings = {
+  brand: "念环",
+  appName: "念环",
+  sections: { timeline: "时间线", board: "泡泡", recap: "回顾" },
+  menuItems: { timeline: "时间线", board: "泡泡", recap: "回顾" },
+  menu: "菜单",
+  signedIn: "已登录",
+  sync: { syncing: "同步中…", offline: "离线", error: "请重新登录", synced: "已同步" },
+  signOut: "退出登录",
+  signOutBlocked: "还有念头没同步，联网后再试。",
+  demo: "演示数据 · 不会保存",
+  signInToSync: "登录以同步",
+  localOnly: "念头只保存在这台设备上",
+  views: { list: "列表", sessions: "分段", chat: "对话" },
+  scopes: { day: "日", week: "周", month: "月" },
+  thisWeek: "本周",
+  week: "一周",
+  weekAndMonth: "周和月",
+  emptyToday: "今天还没有念头，在下面写下一个吧。",
+  emptyDay: "这一天没有念头。",
+  search: "搜索",
+  closeSearch: "关闭搜索",
+  searchPlaceholder: "搜索念头",
+  nothingFound: "没有找到",
+  selected: (n) => `已选 ${n} 条`,
+  selectThoughts: "选择念头",
+  cancel: "取消",
+  cancelSelection: "取消选择",
+  delete: "删除",
+  deleteN: (n) => `删除 ${n} 条`,
+  edit: "编辑",
+  copy: "复制",
+  select: "多选",
+  newTag: "新标签",
+  close: "关闭",
+  noteEdited: "已修改",
+  noteDeleted: "已删除",
+  deletedN: (n) => `已删除 ${n} 条`,
+  copied: "已复制",
+  undo: "撤销",
+  writePlaceholder: "写下一个念头…",
+  write: "写下一个念头",
+  editing: "编辑中",
+  cancelEdit: "取消编辑",
+  save: "保存",
+  send: "发送",
+  noTagsHint: "还没有标签：在念头里写 #标签",
+  addTag: (t) => `添加标签 ${t}`,
+  hours: ["0时", "12", "24"],
+  openDay: (label) => `打开 ${label}`,
+  notesAt: (n, time) => `${time} 的 ${n} 条`,
+  dayNotes: (day, n) => `${day}日：${n} 条`,
+  thoughtsUnit: "条念头",
+  nothingThisMonth: "这个月还没有写东西。",
+  untitled: "未命名",
+  thoughts: (n) => `${n} 条念头`,
+  copyRecap: "复制回顾",
+  recapCopied: "回顾已复制",
+  notesPerDay: "每天的念头",
+  noTagsIn: (scope) => (scope === "week" ? "这周还没有 #标签。" : "这个月还没有 #标签。"),
+  recapText: (label, n, tags) => `${label}：${n} 条念头。常用标签：${tags.join("、") || "无"}。`,
+  tagCount: (t, n) => `${t} ${n}`,
+  last7: "最近 7 天",
+  allTime: "全部",
+  tags: (n) => `${n} 个标签`,
+  shuffle: "重新排列",
+  boardEmpty: "给念头加上 #标签（或把一条念头向右滑），它们就会在这里聚成泡泡。",
+  bubble: (t, n) => `${t}：${n} 条`,
+  back: "返回",
+  days: (n) => `${n} 天`,
+  showKey: "只看关键念头",
+  showAll: "显示全部念头",
+  showAllN: (n) => `显示全部 ${n} 条`,
+  noNotesWithTag: "这个标签下没有念头。",
+  keep: "保留",
+  merge: "合并",
+  archive: "归档",
+  mergeInto: (t) => `把 ${t} 合并到…`,
+  noOtherTags: "还没有其他标签。",
+  kept: (t) => `已保留 ${t}`,
+  archived: (t) => `已归档 ${t}`,
+  mergedInto: (t) => `已合并到 ${t}`,
+  about: (a) => `关于 “${a}”`,
+  fromTo: (a, b) => `从 “${a}” 到 “${b}”`,
+  tagline: "零碎的念头，按时间收拢。",
+  google: "使用 Google 继续",
+  emailCode: "用邮箱收验证码",
+  codeSentTo: (e) => `验证码已发送至 ${e}`,
+  signIn: "登录",
+  sendCode: "发送验证码",
+  deviceOnly: "只在这台设备上使用",
+  signingIn: "正在登录…",
+  signInFailed: (e) => `登录失败：${e}`,
+  errors: {
+    generic: "出了点问题",
+    googleSetup: "Google 登录还在设置中，请先用邮箱验证码。",
+    enterEmail: "请输入邮箱地址",
+    confirmedNewCode: "邮箱已确认，我们发送了新的登录验证码。",
+    noEmailCodes: "这个账号不能使用邮箱验证码",
+    badCode: "验证码不对",
+  },
+}
+
+export const STRINGS: Record<Lang, Strings> = { en, zh }
+
+/** an English error message from the auth code → the same message in the current language (unknown ones stay as they are) */
+export function translateError(l: Lang, msg: string): string {
+  const k = (Object.keys(en.errors) as (keyof Strings["errors"])[]).find((x) => en.errors[x] === msg)
+  return k ? STRINGS[l].errors[k] : msg
+}

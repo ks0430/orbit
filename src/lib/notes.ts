@@ -230,10 +230,11 @@ export function rangeLabel(from: number, toInclusive: number): string {
 }
 
 /** a one-line local summary: from the first session's title to the last one's */
-export function arcLine(notes: Note[]): string {
+export function arcLine(notes: Note[], lang?: "en" | "zh"): string {
   const ss = sessions(notes)
   if (!ss.length) return ""
-  const cjk = notes.some((n) => /[㐀-鿿]/.test(n.body))
+  // the UI language when given; otherwise guessed from the notes
+  const cjk = lang ? lang === "zh" : notes.some((n) => /[㐀-鿿]/.test(n.body))
   const a = ss[0].title, b = ss[ss.length - 1].title
   if (ss.length === 1 || a === b) return cjk ? `关于 “${a}”` : `About “${a}”`
   return cjk ? `从 “${a}” 到 “${b}”` : `From “${a}” to “${b}”`

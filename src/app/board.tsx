@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Pressable, Text, View } from "react-native"
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated"
 import { live, notesInRange, startOfDay, addDays, tagCounts } from "../lib/notes"
+import { useT } from "../lib/lang"
 import { useStore } from "../lib/store"
 import { Orb } from "../ui/Background"
 import { Glass } from "../ui/Glass"
@@ -52,6 +53,7 @@ export function pack(items: { tag: string; count: number }[], w: number, h: numb
 }
 
 function Bubble({ b, i }: { b: B; i: number }) {
+  const { t } = useT()
   const x = useSharedValue(b.x), y = useSharedValue(b.y), f = useSharedValue(0)
   useEffect(() => {
     x.value = withSpring(b.x, { damping: 14, stiffness: 90 })
@@ -65,7 +67,7 @@ function Bubble({ b, i }: { b: B; i: number }) {
   return (
     <Animated.View style={[{ position: "absolute", left: 0, top: 0 }, st]}>
       <Enter delay={i * 50} scale={0.85} duration={260}>
-        <Pressable onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: b.tag } })} accessibilityLabel={`${b.tag}: ${b.count} notes`}
+        <Pressable onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: b.tag } })} accessibilityLabel={t.bubble(b.tag, b.count)}
           style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.95 : 1 }] })}>
           <Glass radius={b.d / 2} style={{ width: b.d, height: b.d, alignItems: "center", justifyContent: "center" }}>
             <Text style={inter(200, Math.max(22, b.d / 3.6), { color: C.text, lineHeight: Math.max(22, b.d / 3.6) * 1.05 })}>{b.count}</Text>
@@ -79,22 +81,23 @@ function Bubble({ b, i }: { b: B; i: number }) {
 
 export default function Board() {
   const s = useStore()
+  const { t } = useT()
   const [seed, setSeed] = useState(3)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const today = startOfDay(Date.now())
   const { label, tags } = useMemo(() => {
     const hidden = new Set(Object.values(s.tags).filter((t) => t.state === "archived").map((t) => t.name))
     const week = tagCounts(notesInRange(s.notes, addDays(today, -6), addDays(today, 1))).filter((t) => !hidden.has(t.tag.toLowerCase()))
-    if (week.length) return { label: "Last 7 days", tags: week }
-    return { label: "All time", tags: tagCounts(live(s.notes)).filter((t) => !hidden.has(t.tag.toLowerCase())) }
-  }, [s.notes, s.tags, today])
+    if (week.length) return { label: t.last7, tags: week }
+    return { label: t.allTime, tags: tagCounts(live(s.notes)).filter((t) => !hidden.has(t.tag.toLowerCase())) }
+  }, [s.notes, s.tags, today, t])
   const shown = tags.slice(0, 12)
   const bubbles = useMemo(() => pack(shown, size.w, size.h, seed), [shown, size, seed]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Screen>
-      <Header section="BOARD" right={<RoundButton icon="shuffle" label="Shuffle" onPress={() => setSeed((x) => x + 1)} />} />
-      <TitleBlock small={label} big={`${tags.length} ${tags.length === 1 ? "tag" : "tags"}`} />
+      <Header section="board" right={<RoundButton icon="shuffle" label={t.shuffle} onPress={() => setSeed((x) => x + 1)} />} />
+      <TitleBlock small={label} big={t.tags(tags.length)} />
       <View style={{ flex: 1, marginHorizontal: 18, marginTop: -40, marginBottom: 40 }} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {size.w > 0 && (
           <View pointerEvents="none" style={{ position: "absolute", left: size.w / 2 - 105, top: size.h * 0.42 - 105 }}>
@@ -104,7 +107,7 @@ export default function Board() {
         {bubbles.map((b, i) => <Bubble key={b.tag} b={b} i={i} />)}
         {tags.length === 0 && (
           <Glass radius={26} style={{ marginTop: 120, padding: 22 }}>
-            <Text style={cjk(300, 14.5, { color: C.sub, lineHeight: 22 })}>Add #tags to your thoughts (or swipe a note right) and they gather here as bubbles.</Text>
+            <Text style={cjk(300, 14.5, { color: C.sub, lineHeight: 22 })}>{t.boardEmpty}</Text>
           </Glass>
         )}
       </View>

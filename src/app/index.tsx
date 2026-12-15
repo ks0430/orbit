@@ -5,11 +5,13 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeOut, runOnJS } from "react-native-reanimated"
+import { dates } from "../lib/i18n"
+import { useT } from "../lib/lang"
 import { prefs } from "../lib/prefs"
 import { useStore } from "../lib/store"
 import {
-  addDays, addTag, dayKey, hhmm, live, MONTHS, MONTHS_LONG, notesOnDay, parseDayKey, parseTags, rangeLabel, removeTag, sessions as toSessions,
-  sortNotes, startOfDay, stripTrailingTags, tagCounts, toggleGroup, week, WEEKDAYS, type Note,
+  addDays, addTag, dayKey, live, notesOnDay, parseDayKey, parseTags, removeTag, sessions as toSessions,
+  sortNotes, startOfDay, stripTrailingTags, tagCounts, toggleGroup, week, type Note,
 } from "../lib/notes"
 import type { OrbSpec } from "../ui/Background"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -38,6 +40,7 @@ const ORBS: Record<string, OrbSpec[]> = {
 export default function Timeline() {
   const s = useStore()
   const toast = useToast()
+  const { t, lang } = useT()
   const params = useLocalSearchParams<{ date?: string; view?: string; scope?: string; session?: string }>()
   const today = startOfDay(Date.now())
   const [date, setDate] = useState(() => (params.date && parseDayKey(params.date)) || today)
@@ -105,7 +108,7 @@ export default function Timeline() {
       setEditing(null)
       setDraft("")
       prefs.get("draftBeforeEdit").then((d) => { setDraft(d ?? ""); prefs.set("draftBeforeEdit", null) })
-      toast("Note edited", () => s.restore(before))
+      toast(t.noteEdited, () => s.restore(before))
       return
     }
     s.add(body)
@@ -130,7 +133,7 @@ export default function Timeline() {
   const del = (n: Note) => {
     setSheet(null)
     const undo = s.remove(n.id)
-    toast("Note deleted", undo)
+    toast(t.noteDeleted, undo)
   }
   const startSelect = (n: Note) => {
     setSheet(null)
@@ -140,7 +143,7 @@ export default function Timeline() {
   const delSelected = () => {
     if (!selected?.length) return
     const undo = s.removeMany(selected)
-    toast(`Deleted ${selected.length}`, undo)
+    toast(t.deletedN(selected.length), undo)
     setSelected(null)
   }
   const selSet = useMemo(() => (selected ? new Set(selected) : null), [selected])
@@ -161,19 +164,18 @@ export default function Timeline() {
   }
 
   // ---- titles ----
-  const d = new Date(date)
   let small = "", big = ""
   if (scope === "day") {
-    small = dayKey(date) === dayKey(today) ? `Today · ${WEEKDAYS[d.getDay()]}` : WEEKDAYS[d.getDay()]
-    big = `${d.getDate()} ${MONTHS[d.getMonth()]}`
+    small = dates.daySmall(lang, date, dayKey(date) === dayKey(today))
+    big = dates.dayMonth(lang, date)
   } else if (scope === "week") {
-    small = dayKey(date) === dayKey(today) ? "This week" : "Week"
-    big = rangeLabel(addDays(date, -6), date)
+    small = dayKey(date) === dayKey(today) ? t.thisWeek : t.week
+    big = dates.range(lang, addDays(date, -6), date)
   } else {
-    small = String(d.getFullYear())
-    big = MONTHS_LONG[d.getMonth()]
+    small = dates.year(lang, date)
+    big = dates.month(lang, date)
   }
-  const empty = dayKey(date) === dayKey(today) ? "Nothing yet today. Write a thought below." : "No thoughts on this day."
+  const empty = dayKey(date) === dayKey(today) ? t.emptyToday : t.emptyDay
   const orbs = ORBS[scope === "day" ? view : scope]
 
   const setDayView = (v: DayView) => { setView(v); prefs.set("dayView", v) }
@@ -182,7 +184,7 @@ export default function Timeline() {
 
   return (
     <Screen orbs={orbs}>
-      <Header section="TIMELINE" right={<RoundButton icon={search == null ? "search" : "close"} label={search == null ? "Search" : "Close search"} onPress={() => setSearch(search == null ? "" : null)} />} />
+      <Header section="timeline" right={<RoundButton icon={search == null ? "search" : "close"} label={search == null ? t.search : t.closeSearch} onPress={() => setSearch(search == null ? "" : null)} />} />
 
       {search != null ? (
         <SearchPanel q={search} setQ={setSearch} results={results} onPick={(n) => { setSearch(null); setScope("day"); setDate(startOfDay(n.created)); setView("list") }} />
@@ -192,8 +194,8 @@ export default function Timeline() {
           <View style={{ paddingHorizontal: 22, marginTop: 8, flexDirection: "row", alignItems: "center", gap: 10 }}>
             {scope === "day" ? (
               <>
-                <Segmented value={view} onChange={setDayView} items={[{ key: "list", label: "List" }, { key: "sessions", label: "Sessions" }, { key: "chat", label: "Chat" }]} />
-                <Pressable onPress={() => setScope("week")} accessibilityLabel="Week and month" hitSlop={6}>
+                <Segmented value={view} onChange={setDayView} items={[{ key: "list", label: t.views.list }, { key: "sessions", label: t.views.sessions }, { key: "chat", label: t.views.chat }]} />
+                <Pressable onPress={() => setScope("week")} accessibilityLabel={t.weekAndMonth} hitSlop={6}>
                   <Glass radius={17} style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center" }}>
                     <Icon name="zoom" size={14} color={C.sub} />
                   </Glass>
@@ -201,7 +203,7 @@ export default function Timeline() {
               </>
             ) : (
               <Segmented value={scope} onChange={(k) => { setScope(k); if (k === "month" || k === "week") setDate((x) => (x > today ? today : x)) }}
-                items={[{ key: "day", label: "Day" }, { key: "week", label: "Week" }, { key: "month", label: "Month" }]} />
+                items={[{ key: "day", label: t.scopes.day }, { key: "week", label: t.scopes.week }, { key: "month", label: t.scopes.month }]} />
             )}
           </View>
 
@@ -246,29 +248,29 @@ export default function Timeline() {
 
       <NoteSheet note={sheet} onClose={() => setSheet(null)} recent={recentTags}
         onEdit={startEdit} onDelete={del} onSelect={startSelect}
-        onCopy={(n) => { Clipboard.setStringAsync(n.body); setSheet(null); toast("Copied") }}
+        onCopy={(n) => { Clipboard.setStringAsync(n.body); setSheet(null); toast(t.copied) }}
         onToggleTag={(n, t) => { toggleTag(n, t); setSheet((x) => (x ? { ...x, body: parseTags(x.body).some((y) => y.toLowerCase() === t.toLowerCase()) ? removeTag(x.body, t) : addTag(x.body, t) } : x)) }} />
     </Screen>
   )
 }
 
 function SearchPanel({ q, setQ, results, onPick }: { q: string; setQ: (s: string) => void; results: Note[]; onPick: (n: Note) => void }) {
+  const { t, lang } = useT()
   return (
     <View style={{ flex: 1, paddingHorizontal: 18, marginTop: 22 }}>
       <Glass radius={24} style={{ height: 48, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Icon name="search" size={15} color={C.sub} />
-        <TextInput autoFocus value={q} onChangeText={setQ} placeholder="Search thoughts" placeholderTextColor={C.faint}
+        <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t.searchPlaceholder} placeholderTextColor={C.faint}
           style={[cjk(300, 15, { color: C.text }), { flex: 1, outlineStyle: "none" } as any]} />
       </Glass>
       <ScrollView style={{ flex: 1, marginTop: 14 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 30 }}>
         {q.trim() !== "" && (
           <Glass radius={26} style={{ paddingHorizontal: 20, paddingVertical: 6 }}>
-            {results.length === 0 && <Text style={cjk(300, 14, { color: C.sub, paddingVertical: 14 })}>Nothing found</Text>}
+            {results.length === 0 && <Text style={cjk(300, 14, { color: C.sub, paddingVertical: 14 })}>{t.nothingFound}</Text>}
             {results.map((n, i) => {
-              const d = new Date(n.created)
               return (
                 <Pressable key={n.id} onPress={() => onPick(n)} style={{ paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: "rgba(255,255,255,0.7)" }}>
-                  <Text style={T.time}>{`${d.getDate()} ${MONTHS[d.getMonth()]} · ${hhmm(n.created)}`}</Text>
+                  <Text style={lang === "zh" ? [T.time, cjk(500, 11, { color: C.sub })] : T.time}>{dates.dayTime(lang, n.created)}</Text>
                   <Text numberOfLines={2} style={cjk(400, 14.5, { color: C.text, marginTop: 3, lineHeight: 21 })}>{n.body}</Text>
                 </Pressable>
               )
@@ -283,17 +285,18 @@ function SearchPanel({ q, setQ, results, onPick }: { q: string; setQ: (s: string
 /** select mode: replaces the composer. "3 selected" · Cancel · Delete */
 function SelectBar({ count, onCancel, onDelete }: { count: number; onCancel: () => void; onDelete: () => void }) {
   const bottom = useSafeAreaInsets().bottom
+  const { t, font } = useT()
   const can = count > 0
   return (
     <View style={{ paddingHorizontal: 18, paddingBottom: Math.max(bottom, 10) + 16, paddingTop: 8 }}>
       <Glass radius={29} style={{ height: 58, flexDirection: "row", alignItems: "center", paddingLeft: 22, paddingRight: 7 }}>
-        <Text style={inter(500, 14, { color: can ? C.text : C.sub, flex: 1 })}>{can ? `${count} selected` : "Select thoughts"}</Text>
-        <Pressable onPress={onCancel} accessibilityLabel="Cancel selection" hitSlop={8} style={{ paddingHorizontal: 14, height: 44, justifyContent: "center" }}>
-          <Text style={inter(500, 14, { color: C.sub })}>Cancel</Text>
+        <Text style={font(500, 14, { color: can ? C.text : C.sub, flex: 1 })}>{can ? t.selected(count) : t.selectThoughts}</Text>
+        <Pressable onPress={onCancel} accessibilityLabel={t.cancelSelection} hitSlop={8} style={{ paddingHorizontal: 14, height: 44, justifyContent: "center" }}>
+          <Text style={font(500, 14, { color: C.sub })}>{t.cancel}</Text>
         </Pressable>
-        <Pressable onPress={() => can && onDelete()} accessibilityLabel={`Delete ${count}`} accessibilityState={{ disabled: !can }} hitSlop={6}
+        <Pressable onPress={() => can && onDelete()} accessibilityLabel={t.deleteN(count)} accessibilityState={{ disabled: !can }} hitSlop={6}
           style={({ pressed }) => ({ height: 44, paddingHorizontal: 20, borderRadius: 22, backgroundColor: C.ink, justifyContent: "center", opacity: can ? 1 : 0.3, transform: [{ scale: pressed && can ? 0.95 : 1 }] })}>
-          <Text style={inter(600, 14, { color: "#fff" })}>Delete</Text>
+          <Text style={font(600, 14, { color: "#fff" })}>{t.delete}</Text>
         </Pressable>
       </Glass>
     </View>
@@ -305,9 +308,9 @@ function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, 
   onEdit: (n: Note) => void; onSelect: (n: Note) => void; onDelete: (n: Note) => void; onCopy: (n: Note) => void; onToggleTag: (n: Note, t: string) => void
 }) {
   const [newTag, setNewTag] = useState("")
+  const { t: tr, lang } = useT()
   if (!note) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
   const has = parseTags(note.body).map((t) => t.toLowerCase())
-  const d = new Date(note.created)
   const shown = [...new Set([...parseTags(note.body), ...recent])].slice(0, 10)
   const addNew = () => {
     const t = newTag.trim().replace(/^#/, "").replace(/\s+/g, "")
@@ -316,7 +319,7 @@ function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, 
   }
   return (
     <Sheet open onClose={onClose}>
-      <SheetTitle>{`${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()]} · ${hhmm(note.created)}`}</SheetTitle>
+      <SheetTitle>{dates.stamp(lang, note.created)}</SheetTitle>
       <Text numberOfLines={3} style={cjk(400, 14.5, { color: C.text, marginHorizontal: 6, marginBottom: 10, lineHeight: 21 })}>{stripTrailingTags(note.body)}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginHorizontal: 2, marginBottom: 8 }}>
         {shown.map((t) => {
@@ -331,15 +334,15 @@ function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, 
         })}
         <Glass radius={14} style={{ paddingHorizontal: 10, flexDirection: "row", alignItems: "center", height: 30, minWidth: 110 }}>
           <Text style={inter(500, 12, { color: C.sub })}>#</Text>
-          <TextInput value={newTag} onChangeText={setNewTag} onSubmitEditing={addNew} placeholder="new tag" placeholderTextColor={C.faint} returnKeyType="done"
+          <TextInput value={newTag} onChangeText={setNewTag} onSubmitEditing={addNew} placeholder={tr.newTag} placeholderTextColor={C.faint} returnKeyType="done"
             style={[cjk(400, 12, { color: C.text }), { width: 80, marginLeft: 2, outlineStyle: "none", paddingVertical: 0 } as any]} />
         </Glass>
       </View>
       <Divider />
-      <SheetAction label="Edit" onPress={() => onEdit(note)} />
-      <SheetAction label="Copy" onPress={() => onCopy(note)} />
-      <SheetAction label="Select" onPress={() => onSelect(note)} />
-      <SheetAction label="Delete" danger onPress={() => onDelete(note)} />
+      <SheetAction label={tr.edit} onPress={() => onEdit(note)} />
+      <SheetAction label={tr.copy} onPress={() => onCopy(note)} />
+      <SheetAction label={tr.select} onPress={() => onSelect(note)} />
+      <SheetAction label={tr.delete} danger onPress={() => onDelete(note)} />
     </Sheet>
   )
 }

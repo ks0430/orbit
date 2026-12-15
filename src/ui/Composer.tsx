@@ -3,6 +3,7 @@ import { Enter } from "./Enter"
 import { Platform, Pressable, ScrollView, Text, TextInput, View, type TextInputInstance } from "react-native"
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { useT } from "../lib/lang"
 import { tagAtCursor } from "../lib/notes"
 import { Glass } from "./Glass"
 import { Icon } from "./Icon"
@@ -21,6 +22,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
   onCancelEdit?: () => void
 }) {
   const bottom = useSafeAreaInsets().bottom
+  const { t: tr, font } = useT()
   const [sel, setSel] = useState({ start: value.length, end: value.length })
   const [h, setH] = useState(22)
   const input = useRef<TextInputInstance>(null)
@@ -60,8 +62,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
         <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
           {editing && (
             <Glass dark radius={14} style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, paddingRight: 4, height: 28 }}>
-              <Text style={inter(500, 11.5, { color: "#fff" })}>Editing</Text>
-              <Pressable onPress={onCancelEdit} accessibilityLabel="Cancel edit" hitSlop={8} style={{ marginLeft: 6, padding: 4 }}>
+              <Text style={font(500, 11.5, { color: "#fff" })}>{tr.editing}</Text>
+              <Pressable onPress={onCancelEdit} accessibilityLabel={tr.cancelEdit} hitSlop={8} style={{ marginLeft: 6, padding: 4 }}>
                 <Icon name="close" size={11} color="#fff" />
               </Pressable>
             </Glass>
@@ -85,7 +87,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
           value={value}
           onChangeText={onChange}
           onSelectionChange={(e) => setSel(e.nativeEvent.selection)}
-          placeholder="Write a thought…"
+          placeholder={tr.writePlaceholder}
           placeholderTextColor={C.faint}
           multiline
           onContentSizeChange={(e) => Platform.OS !== "web" && setH(Math.min(132, Math.max(22, e.nativeEvent.contentSize.height)))}
@@ -100,9 +102,9 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
             if (canSend) onSend()
           }}
           style={[cjk(300, 15, { color: C.text, lineHeight: 22 }), { flex: 1, height: h, marginBottom: 11, paddingTop: 0, paddingBottom: 0, outlineStyle: "none" } as any]}
-          accessibilityLabel="Write a thought"
+          accessibilityLabel={tr.write}
         />
-        <Pressable onPress={() => canSend && onSend()} accessibilityLabel={editing ? "Save" : "Send"} hitSlop={6}
+        <Pressable onPress={() => canSend && onSend()} accessibilityLabel={editing ? tr.save : tr.send} hitSlop={6}
           style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", marginLeft: 8, opacity: canSend ? 1 : 0.85, transform: [{ scale: pressed ? 0.9 : 1 }] })}>
           <Icon name={editing ? "check" : "up"} size={15} color="#fff" sw={1.7} />
         </Pressable>

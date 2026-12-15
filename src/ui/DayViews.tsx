@@ -6,6 +6,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
   Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming,
 } from "react-native-reanimated"
+import { useT } from "../lib/lang"
 import { hhmm, parseTags, stripTrailingTags, type Note, type Session } from "../lib/notes"
 import { DarkVeil, Glass } from "./Glass"
 import { Icon } from "./Icon"
@@ -122,15 +123,16 @@ function SwipeRow({ note, h, children }: { note: Note; h: RowHandlers; children:
 }
 
 function QuickTags({ note, h, dark }: { note: Note; h: RowHandlers; dark?: boolean }) {
+  const { t: tr, font } = useT()
   if (h.quickFor !== note.id) return null
   const have = parseTags(note.body).map((t) => t.toLowerCase())
   const tags = h.quickTags.filter((t) => !have.includes(t.toLowerCase())).slice(0, 3)
   return (
     <Animated.View entering={FadeIn.duration(150)} style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-      {tags.length === 0 && <Text style={inter(400, 12, { color: dark ? C.darkSub : C.sub })}>No tags yet: type #tag in a note</Text>}
+      {tags.length === 0 && <Text style={font(400, 12, { color: dark ? C.darkSub : C.sub })}>{tr.noTagsHint}</Text>}
       {tags.map((t, i) => (
         <Enter key={t} delay={i * 40} scale={0.9} duration={160}>
-          <Pressable onPress={() => h.onQuickTag(note, t)} accessibilityLabel={`Add tag ${t}`}>
+          <Pressable onPress={() => h.onQuickTag(note, t)} accessibilityLabel={tr.addTag(t)}>
             <Glass dark={dark} radius={14} style={{ paddingVertical: 5, paddingHorizontal: 12 }}>
               <Text style={cjk(500, 12, { color: dark ? "#fff" : C.text })}>+ {t}</Text>
             </Glass>
@@ -233,6 +235,7 @@ const range = (s: Session) => `${hhmm(s.start)} – ${hhmm(s.end)} · ${s.notes.
 export function DaySessions({ sessions, h, open, setOpen, empty }: {
   sessions: Session[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
 }) {
+  const { t } = useT()
   if (!sessions.length) return <EmptyPanel text={empty} />
   return (
     <View style={{ gap: 12 }}>
@@ -246,7 +249,7 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
                 <DarkVeil on={isOpen} radius={26} />
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                   <View style={{ flex: 1 }}>
-                    <Text numberOfLines={1} style={cjk(600, 15, { color: isOpen ? "#fff" : C.text })}>{s.title}</Text>
+                    <Text numberOfLines={1} style={cjk(600, 15, { color: isOpen ? "#fff" : C.text })}>{s.title === "Untitled" ? t.untitled : s.title}</Text>
                     <Text style={[T.time, { marginTop: 4, color: isOpen ? C.darkSub : C.sub }]}>{range(s)}</Text>
                   </View>
                   <Icon name={isOpen ? "down" : "chev"} size={14} color={isOpen ? C.darkSub : C.sub} />
@@ -293,7 +296,7 @@ export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHan
             const dark = n.id === last
             return (
               <Animated.View key={n.id} exiting={OUT}>
-              <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: dark ? "flex-end" : "flex-start" }}>
+              <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: "flex-end" }}>
                 <Swipeable note={n} h={h}>
                   <Glass dark={dark} radius={20} style={{ maxWidth: 270, paddingVertical: 10, paddingHorizontal: 16 }}>
                     <Body note={n} dark={dark} size={14.5} />
