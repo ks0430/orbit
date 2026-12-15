@@ -13,6 +13,10 @@ import { C, cjk, inter } from "./theme"
 // a fine pointer (mouse/trackpad) = desktop browser with a keyboard
 const KEYBOARD_ENTER_SENDS = Platform.OS === "web" && typeof window !== "undefined" && !!window.matchMedia?.("(pointer: fine)").matches
 
+// iOS/Android: a multiline input sizes itself to its text between these bounds (grows and shrinks back). Driving
+// height from onContentSizeChange never shrank: the reported content size stays at the input's current height.
+const NATIVE_H = { minHeight: 22, maxHeight: 132 }
+
 /** the glass pill at the bottom: "Write a thought…", #tag suggestions, round dark send button */
 export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit }: {
   value: string
@@ -92,7 +96,6 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
           placeholder={tr.writePlaceholder}
           placeholderTextColor={C.faint}
           multiline
-          onContentSizeChange={(e) => Platform.OS !== "web" && setH(Math.min(132, Math.max(22, e.nativeEvent.contentSize.height)))}
           onKeyPress={(e: any) => {
             // web with a real keyboard: Enter sends, Shift+Enter = new line. Never while an IME (pinyin…) is composing:
             // that Enter picks the candidate. Touch phones keep Enter = new line (no Shift key there).
@@ -103,7 +106,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
             e.preventDefault?.()
             if (canSend) onSend()
           }}
-          style={[cjk(300, 15, { color: C.text, lineHeight: 22 }), { flex: 1, height: h, marginBottom: compact ? 8 : 11, paddingTop: 0, paddingBottom: 0, outlineStyle: "none" } as any]}
+          style={[cjk(300, 15, { color: C.text, lineHeight: 22 }), { flex: 1, ...(Platform.OS === "web" ? { height: h } : NATIVE_H), marginBottom: compact ? 8 : 11, paddingTop: 0, paddingBottom: 0, outlineStyle: "none" } as any]}
           accessibilityLabel={tr.write}
         />
         <Pressable onPress={() => canSend && onSend()} accessibilityLabel={editing ? tr.save : tr.send} hitSlop={6}
