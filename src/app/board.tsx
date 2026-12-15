@@ -1,8 +1,9 @@
 /** Board: one glass bubble per tag (size = notes), floating over the dark orb. Tap to review, shuffle to rearrange. */
 import { router } from "expo-router"
+import { Enter } from "../ui/Enter"
 import { useEffect, useMemo, useState } from "react"
 import { Pressable, Text, View } from "react-native"
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming, ZoomIn } from "react-native-reanimated"
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated"
 import { live, notesInRange, startOfDay, addDays, tagCounts } from "../lib/notes"
 import { useStore } from "../lib/store"
 import { Orb } from "../ui/Background"
@@ -63,7 +64,7 @@ function Bubble({ b, i }: { b: B; i: number }) {
   const st = useAnimatedStyle(() => ({ transform: [{ translateX: x.value - b.d / 2 }, { translateY: y.value - b.d / 2 + f.value * 5 }] }))
   return (
     <Animated.View style={[{ position: "absolute", left: 0, top: 0 }, st]}>
-      <Animated.View entering={ZoomIn.delay(i * 60).springify().damping(12)}>
+      <Enter delay={i * 50} scale={0.85} duration={260}>
         <Pressable onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: b.tag } })} accessibilityLabel={`${b.tag}: ${b.count} notes`}
           style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.95 : 1 }] })}>
           <Glass radius={b.d / 2} style={{ width: b.d, height: b.d, alignItems: "center", justifyContent: "center" }}>
@@ -71,7 +72,7 @@ function Bubble({ b, i }: { b: B; i: number }) {
             <Text numberOfLines={1} style={cjk(600, b.d > 100 ? 12 : 10.5, { color: C.text, marginTop: 5, maxWidth: b.d - 18 })}>{b.tag}</Text>
           </Glass>
         </Pressable>
-      </Animated.View>
+      </Enter>
     </Animated.View>
   )
 }

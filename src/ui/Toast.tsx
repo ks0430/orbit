@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react"
 import { Pressable, Text, View } from "react-native"
-import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated"
+import { Enter } from "./Enter"
 import { Glass } from "./Glass"
 import { inter } from "./theme"
 
@@ -22,7 +22,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {t && (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 104, alignItems: "center", zIndex: 50 }}>
-          <Animated.View key={t.id} entering={FadeInDown.springify().damping(18)} exiting={FadeOutDown}>
+          <Enter key={t.id} dy={14} duration={220}>
             <Glass dark radius={22} style={{ flexDirection: "row", alignItems: "center", paddingLeft: 18, paddingRight: t.undo ? 6 : 18, height: 44 }}>
               <Text style={inter(400, 13.5, { color: "#fff" })}>{t.label}</Text>
               {t.undo && (
@@ -31,7 +31,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 </Pressable>
               )}
             </Glass>
-          </Animated.View>
+          </Enter>
         </View>
       )}
     </Ctx.Provider>

@@ -1,8 +1,9 @@
 /** sign in: Google first (Cognito managed login), an email code second, or this device only */
 import { router } from "expo-router"
+import { Enter } from "../ui/Enter"
 import { useState } from "react"
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native"
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated"
+import Animated, { FadeIn } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { config } from "../lib/config"
 import { sendCode, verifyCode, type EmailStep } from "../lib/email"
@@ -59,13 +60,13 @@ export default function Login() {
   return (
     <Screen orbs={[{ dark: true, right: -120, top: -70, size: 280 }, { left: -100, top: 470, size: 260 }]}>
       <View style={{ flex: 1, paddingHorizontal: 26, paddingTop: insets.top + 120, paddingBottom: insets.bottom + 30 }}>
-        <Animated.View entering={FadeInDown.springify().damping(16)}>
+        <Enter dy={10} duration={260}>
           <Text style={cjk(700, 14, { color: C.text, letterSpacing: 0.3 })}>念环</Text>
           <Text style={T.big}>Orbit</Text>
           <Text style={inter(300, 14, { color: C.sub, marginTop: 6 })}>Little thoughts, gathered by time.</Text>
-        </Animated.View>
+        </Enter>
         <View style={{ flex: 1 }} />
-        <Animated.View entering={FadeInDown.delay(120).springify().damping(16)} style={{ gap: 12 }}>
+        <Enter delay={100} dy={10} duration={260} style={{ gap: 12 }}>
           {!showEmail ? (
             <>
               <Pill dark onPress={google} disabled={busy}>
@@ -102,7 +103,7 @@ export default function Login() {
               Use on this device only
             </Text>
           )}
-        </Animated.View>
+        </Enter>
       </View>
     </Screen>
   )

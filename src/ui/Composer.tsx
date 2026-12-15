@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react"
+import { Enter } from "./Enter"
 import { Platform, Pressable, ScrollView, Text, TextInput, View, type TextInputInstance } from "react-native"
-import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated"
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { tagAtCursor } from "../lib/notes"
 import { Glass } from "./Glass"
@@ -67,13 +68,13 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
           )}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, paddingRight: 8 }}>
             {sugg.map((t) => (
-              <Animated.View key={t} entering={ZoomIn.springify().damping(14)}>
+              <Enter key={t} scale={0.9} duration={160}>
                 <Pressable onPress={() => pick(t)}>
                   <Glass radius={14} style={{ height: 28, paddingHorizontal: 11, justifyContent: "center" }}>
                     <Text style={cjk(500, 12, { color: C.text })}>#{t}</Text>
                   </Glass>
                 </Pressable>
-              </Animated.View>
+              </Enter>
             ))}
           </ScrollView>
         </Animated.View>

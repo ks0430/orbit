@@ -1,9 +1,10 @@
 /** Timeline · Day: List (thin line + dots), Sessions (glass cards that spring open), Chat (bubbles) */
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Enter } from "./Enter"
 import { Platform, Pressable, Text, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
-  Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, ZoomIn,
+  Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming,
 } from "react-native-reanimated"
 import { hhmm, parseTags, stripTrailingTags, type Note, type Session } from "../lib/notes"
 import { DarkVeil, Glass } from "./Glass"
@@ -128,13 +129,13 @@ function QuickTags({ note, h, dark }: { note: Note; h: RowHandlers; dark?: boole
     <Animated.View entering={FadeIn.duration(150)} style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
       {tags.length === 0 && <Text style={inter(400, 12, { color: dark ? C.darkSub : C.sub })}>No tags yet: type #tag in a note</Text>}
       {tags.map((t, i) => (
-        <Animated.View key={t} entering={ZoomIn.delay(i * 50).springify().damping(12)}>
+        <Enter key={t} delay={i * 40} scale={0.9} duration={160}>
           <Pressable onPress={() => h.onQuickTag(note, t)} accessibilityLabel={`Add tag ${t}`}>
             <Glass dark={dark} radius={14} style={{ paddingVertical: 5, paddingHorizontal: 12 }}>
               <Text style={cjk(500, 12, { color: dark ? "#fff" : C.text })}>+ {t}</Text>
             </Glass>
           </Pressable>
-        </Animated.View>
+        </Enter>
       ))}
     </Animated.View>
   )

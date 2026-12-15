@@ -1,6 +1,6 @@
 import { router, usePathname } from "expo-router"
 import { Modal, Pressable, Text, View } from "react-native"
-import Animated, { FadeIn, ZoomIn } from "react-native-reanimated"
+import { Enter } from "./Enter"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useStore } from "../lib/store"
 import { Glass } from "./Glass"
@@ -30,9 +30,9 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
   return (
     <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
       <Pressable style={{ flex: 1 }} onPress={onClose}>
-        <Animated.View entering={FadeIn.duration(120)} style={{ flex: 1, backgroundColor: "rgba(20,22,26,0.10)" }} />
+        <Enter duration={140} style={{ flex: 1, backgroundColor: "rgba(20,22,26,0.10)" }} />
       </Pressable>
-      <Animated.View entering={ZoomIn.springify().damping(18).withInitialValues({ transform: [{ scale: 0.9 }] })}
+      <Enter scale={0.96} dy={-6} duration={200}
         style={{ position: "absolute", top: top + 62, left: 16, width: 230, transformOrigin: "top left" }}>
         <Glass radius={24} style={{ paddingVertical: 8 }}>
           <Text style={inter(500, 10.5, { letterSpacing: 1.9, color: C.sub, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 4 })}>ORBIT · 念环</Text>
@@ -64,7 +64,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
             </Pressable>
           )}
         </Glass>
-      </Animated.View>
+      </Enter>
     </Modal>
   )
 }

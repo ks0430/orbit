@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { Modal, Pressable, Text, View } from "react-native"
-import Animated, { FadeIn, SlideInDown } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { Enter } from "./Enter"
 import { Glass } from "./Glass"
 import { C, cjk, inter } from "./theme"
 
@@ -10,14 +10,14 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   const bottom = useSafeAreaInsets().bottom
   return (
     <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
-      <Animated.View entering={FadeIn.duration(160)} style={{ flex: 1, backgroundColor: "rgba(20,22,26,0.22)", justifyContent: "flex-end" }}>
+      <Enter duration={180} style={{ flex: 1, backgroundColor: "rgba(20,22,26,0.22)", justifyContent: "flex-end" }}>
         <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" />
-        <Animated.View entering={SlideInDown.springify().damping(20)}>
+        <Enter dy={36} duration={240}>
           <Glass radius={30} blur style={{ marginHorizontal: 10, marginBottom: bottom + 10, padding: 18, maxWidth: 520, alignSelf: "center", width: "95%" }}>
             {children}
           </Glass>
-        </Animated.View>
-      </Animated.View>
+        </Enter>
+      </Enter>
     </Modal>
   )
 }

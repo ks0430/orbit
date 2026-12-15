@@ -1,8 +1,9 @@
 /** Bubble review: the tag's bubble, one summary line, its notes in order; Keep / Merge / Archive */
 import { router, useLocalSearchParams } from "expo-router"
+import { Enter } from "../../ui/Enter"
 import { useMemo, useState } from "react"
 import { Pressable, ScrollView, Text, View } from "react-native"
-import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated"
+import Animated, { FadeInDown } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { arcLine, dayKey, hhmm, live, MONTHS, notesWithTag, stripTrailingTags, tagCounts, WEEKDAYS } from "../../lib/notes"
 import { useStore } from "../../lib/store"
@@ -40,13 +41,13 @@ export default function Review() {
     <Screen orbs={[{ dark: true, left: 150, top: 90, size: 220 }]}>
       <Header left={<RoundButton icon="back" label="Back" onPress={back} />}
         right={<RoundButton icon="more" label={all ? "Show key notes" : "Show all notes"} onPress={() => setAll((x) => !x)} />} />
-      <Animated.View entering={ZoomIn.springify().damping(13)} style={{ position: "absolute", left: 40, top: 120 }}>
+      <Enter scale={0.9} duration={240} style={{ position: "absolute", left: 40, top: 120 }}>
         <Glass radius={100} style={{ width: 200, height: 200, alignItems: "center", justifyContent: "center" }}>
           <Text style={inter(200, 56, { color: C.text, lineHeight: 58 })}>{notes.length}</Text>
           <Text numberOfLines={1} style={cjk(600, 14, { color: C.text, marginTop: 6, maxWidth: 170 })}>{tag}</Text>
           <Text style={[T.time, { marginTop: 4 }]}>{days} {days === 1 ? "day" : "days"}</Text>
         </Glass>
-      </Animated.View>
+      </Enter>
       <ScrollView style={{ flex: 1, marginTop: 250 }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
         {line !== "" && (
           <Animated.View entering={FadeInDown.delay(80)}>

@@ -1,9 +1,9 @@
 /** Recap: one big number, one wave (notes per day), the top 3 tags. Tap the wave to read a day. */
 import * as Clipboard from "expo-clipboard"
+import { Enter } from "../ui/Enter"
 import { router } from "expo-router"
 import { useMemo, useState } from "react"
 import { Pressable, Text, View } from "react-native"
-import Animated, { FadeInDown } from "react-native-reanimated"
 import Svg, { Circle, Line, Path } from "react-native-svg"
 import { addDays, dailySeries, monthRange, MONTHS_LONG, notesInRange, rangeLabel, startOfDay, tagCounts, weekRange } from "../lib/notes"
 import { useStore } from "../lib/store"
@@ -101,14 +101,14 @@ export default function Recap() {
         <View style={{ marginTop: pick != null ? 18 : 38, gap: 10 }}>
           {top.length === 0 && <Text style={cjk(300, 14, { color: C.sub, marginLeft: 6 })}>No #tags in this {scope} yet.</Text>}
           {top.map((t, i) => (
-            <Animated.View key={t.tag} entering={FadeInDown.delay(i * 70).springify().damping(16)}>
+            <Enter key={t.tag} delay={i * 50} dy={10} duration={240}>
               <Pressable onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: t.tag } })}>
                 <Glass dark={i === 0} radius={22} style={{ height: 58, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                   <Text style={cjk(500, 15, { color: i === 0 ? "#fff" : C.text })}>{t.tag}</Text>
                   <Text style={inter(200, 26, { color: i === 0 ? "#fff" : C.text })}>{t.count}</Text>
                 </Glass>
               </Pressable>
-            </Animated.View>
+            </Enter>
           ))}
         </View>
       </View>
