@@ -143,12 +143,15 @@ function QuickTags({ note, h, dark }: { note: Note; h: RowHandlers; dark?: boole
   )
 }
 
+/** note text + trailing tag chips. Never flex:1: its parents are columns, and on iOS/Android a flex:1 child of a
+ *  column grows vertically (in a chat bubble that made the first bubble fill the screen as an empty white box; the
+ *  web's flexbox hid it). The callers' wrappers already take the row's remaining width. */
 function Body({ note, strong, dark, size = 15 }: { note: Note; strong?: boolean; dark?: boolean; size?: number }) {
   const tags = parseTags(note.body)
   const text = stripTrailingTags(note.body)
   const trailing = tags.filter((t) => !text.includes(`#${t}`))
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", flex: 1 }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", flexShrink: 1 }}>
       <Text selectable style={cjk(strong ? 500 : dark ? 300 : 400, size, { lineHeight: size * 1.5, color: dark ? "#fff" : C.text, flexShrink: 1 })}>{text}</Text>
       {trailing.map((t) => <Chip key={t} label={t} dark={strong && !dark} />)}
     </View>
