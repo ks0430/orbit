@@ -33,11 +33,11 @@ export type RowHandlers = {
 
 export function Chip({ label, dark }: { label: string; dark?: boolean }) {
   return (
-    <Animated.View entering={FadeIn.duration(220)} style={{ marginLeft: 6 }}>
+    <View style={{ marginLeft: 6 }}>
       <Glass dark={dark} radius={14} shadow={!dark} style={{ paddingVertical: dark ? 4 : 3, paddingHorizontal: dark ? 11 : 10 }}>
         <Text style={inter(500, 11, { color: dark ? "#fff" : C.text })}>{label}</Text>
       </Glass>
-    </Animated.View>
+    </View>
   )
 }
 

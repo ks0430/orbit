@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
-import Animated, { FadeIn, runOnJS, SlideInLeft, SlideInRight } from "react-native-reanimated"
+import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, runOnJS } from "react-native-reanimated"
 import { prefs } from "../lib/prefs"
 import { useStore } from "../lib/store"
 import {
@@ -187,7 +187,7 @@ export default function Timeline() {
                   scroll.current?.scrollToEnd({ animated: justSent.current })
                   justSent.current = false
                 }}>
-                <Animated.View key={`${scope}-${dayKey(date)}-${view}`} entering={dir > 0 ? SlideInRight.springify().damping(20) : dir < 0 ? SlideInLeft.springify().damping(20) : FadeIn.duration(180)}>
+                <Animated.View key={`${scope}-${dayKey(date)}-${view}`} entering={dir > 0 ? FadeInRight.duration(260).easing(Easing.out(Easing.cubic)) : dir < 0 ? FadeInLeft.duration(260).easing(Easing.out(Easing.cubic)) : FadeIn.duration(160)}>
                   {scope === "day" && view === "list" && <DayList notes={dayNotes} sessions={daySessions} h={h} empty={empty} />}
                   {scope === "day" && view === "sessions" && <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />}
                   {scope === "day" && view === "chat" && <DayChat sessions={daySessions} h={h} empty={empty} />}
