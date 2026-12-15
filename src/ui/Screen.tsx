@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { KeyboardAvoidingView, Platform, View } from "react-native"
+import { Platform, View } from "react-native"
+import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Background, type OrbSpec } from "./Background"
 import { Enter } from "./Enter"
 
@@ -58,9 +60,14 @@ export function Screen({ orbs, children }: { orbs?: OrbSpec[]; children: ReactNo
   )
   if (Platform.OS === "web")
     return <View style={[{ position: "fixed", left: 0, right: 0 } as any, kb ? { top: kb.top, height: kb.h } : { top: 0, bottom: 0 }]}>{inner}</View>
-  return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      {inner}
-    </KeyboardAvoidingView>
-  )
+  return <NativeKeyboardBox>{inner}</NativeKeyboardBox>
+}
+
+/** native: the page's bottom follows the keyboard frame by frame on the UI thread, so the composer rises together
+ *  with the keyboard (KeyboardAvoidingView only moved it after the keyboard had finished sliding in) */
+function NativeKeyboardBox({ children }: { children: ReactNode }) {
+  const kb = useAnimatedKeyboard()
+  const inset = useSafeAreaInsets().bottom
+  const st = useAnimatedStyle(() => ({ paddingBottom: Math.max(0, kb.height.value - inset) }))
+  return <Animated.View style={[{ flex: 1 }, st]}>{children}</Animated.View>
 }

@@ -2,9 +2,9 @@
 import * as Clipboard from "expo-clipboard"
 import { router, useLocalSearchParams } from "expo-router"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance } from "react-native"
+import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
-import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeOut, runOnJS } from "react-native-reanimated"
+import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeOut, LayoutAnimationConfig, runOnJS } from "react-native-reanimated"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { prefs } from "../lib/prefs"
@@ -193,6 +193,7 @@ export default function Timeline() {
   const barTitle = scope === "day" ? dates.dayBar(lang, date, isToday) : scope === "week" ? big : dates.monthYear(lang, date)
   const VIEW_ICON: Record<DayView, IconName> = { list: "list", sessions: "sessions", chat: "chat" }
   const pickView = (k: string) => {
+    Keyboard.dismiss() // switching view with the keyboard up crashed in Expo Go on iOS
     if (k === "week" || k === "month") { setScope(k); setDate((x) => (x > today ? today : x)); return }
     setScope("day")
     setDayView(k as DayView)
@@ -207,7 +208,7 @@ export default function Timeline() {
         <Header title={barTitle} titleLabel={scope === "day" ? t.weekAndMonth : t.scopes.day}
           onTitle={search == null ? () => { setDir(0); setScope(scope === "day" ? "week" : "day") } : undefined}
           right={<>
-            {search == null && <RoundButton icon={scope === "day" ? VIEW_ICON[view] : "zoom"} label={t.changeView} onPress={() => setViewMenu(true)} />}
+            {search == null && <RoundButton icon={scope === "day" ? VIEW_ICON[view] : "zoom"} label={t.changeView} onPress={() => (Keyboard.dismiss(), setViewMenu(true))} />}
             {searchBtn}
           </>} />
       ) : (
@@ -251,6 +252,9 @@ export default function Timeline() {
                   justSent.current = false
                 }}>
                 <Animated.View key={`${scope}-${dayKey(date)}-${view}`} entering={dir > 0 ? FadeInRight.duration(260).easing(Easing.out(Easing.cubic)) : dir < 0 ? FadeInLeft.duration(260).easing(Easing.out(Easing.cubic)) : FadeIn.duration(160)}>
+                  {/* switching view / day unmounts every row at once: skip their per-row exit fades (they are only meant
+                      for deleting a note) — on iOS a mass of exit animations here crashed Expo Go */}
+                  <LayoutAnimationConfig skipExiting>
                   {scope === "day" && view === "list" && <DayList notes={dayNotes} sessions={daySessions} h={h} empty={empty} />}
                   {scope === "day" && view === "sessions" && <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />}
                   {scope === "day" && view === "chat" && <DayChat sessions={daySessions} h={h} empty={empty} />}
@@ -260,6 +264,7 @@ export default function Timeline() {
                       onDot={(day, ss) => { setDir(0); setScope("day"); setDate(day); setView("sessions"); setWantSession(ss.id) }} />
                   )}
                   {scope === "month" && <MonthView notes={all} month={date} today={today} onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }} />}
+                  </LayoutAnimationConfig>
                 </Animated.View>
               </ScrollView>
             </View>
