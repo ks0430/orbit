@@ -24,7 +24,7 @@
       "favicon": "./assets/favicon.png",
       "output": "single",
       "bundler": "metro",
-      "name": "Orbit \u00b7 \u5ff5\u73af",
+      "name": "Orbit · 念环",
       "shortName": "Orbit",
       "themeColor": "#DFE3E9",
       "backgroundColor": "#DFE3E9"
@@ -39,6 +39,17 @@
     "scheme": "orbit",
     "experiments": {
       "typedRoutes": false
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "7c0b8f42-4a64-4183-98f8-30217e6b95cc"
+      }
+    },
+    "owner": "evelyn0430"
   }
 }
