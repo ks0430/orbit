@@ -240,7 +240,7 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
         return (
           <View key={s.id}>
             <Pressable onPress={() => { if (h.selected) { h.onToggleSession(s); setOpen(s.id) } else setOpen(isOpen ? null : s.id) }}
-              accessibilityRole="button" accessibilityState={{ expanded: isOpen }}>
+              accessibilityRole="button" accessibilityState={{ expanded: isOpen }} style={Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : undefined}>
               <Glass radius={26} style={{ paddingVertical: 18, paddingHorizontal: 20 }}>
                 <DarkVeil on={isOpen} radius={26} />
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>

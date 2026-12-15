@@ -37,8 +37,10 @@ function useWebHead() {
     const css = document.createElement("style")
     css.textContent = [
       "[role=button]:focus:not(:focus-visible),[role=tab]:focus:not(:focus-visible),[role=checkbox]:focus:not(:focus-visible),[tabindex]:focus:not(:focus-visible){outline:none}",
-      // no rubber-band overscroll (Mac Chrome): scrolling near the top / bottom stays steady
-      "html,body,*{overscroll-behavior:none}",
+      // no rubber-band overscroll (Mac Chrome): scrolling near the top / bottom stays steady. Only on the page and the
+      // real scrollers: on every element it also hit clipped boxes (an expanded session's overflow:hidden reveal) and
+      // stopped the wheel from reaching the list
+      "html,body,[data-scroller]{overscroll-behavior:none}",
       "[role=button]:focus-visible,[role=tab]:focus-visible,[role=checkbox]:focus-visible{outline:2px solid rgba(28,31,36,0.35);outline-offset:2px}",
     ].join("")
     document.head.appendChild(css)

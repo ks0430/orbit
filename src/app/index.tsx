@@ -65,6 +65,10 @@ export default function Timeline() {
   const [viewMenu, setViewMenu] = useState(false)
   const justSent = useRef(false)
   const pinUntil = useRef(0) // sessions view: keep the bottom pinned while the new row grows
+  // only follow content growth while the reader is at the bottom: once they scroll up (e.g. to read an expanded
+  // session), size changes must not yank the list back down
+  const atBottom = useRef(true)
+  useEffect(() => { atBottom.current = true }, [date, view, scope])
 
   // the draft survives closing the app
   useEffect(() => { prefs.get("draft").then((d) => d && setDraft(d)) }, [])
@@ -243,10 +247,16 @@ export default function Timeline() {
 
           <GestureDetector gesture={swipe} touchAction="pan-y">
             <View style={{ flex: 1 }}>
-              <ScrollView ref={scroll} style={{ flex: 1, marginHorizontal: -BLEED }} contentContainerStyle={{ paddingHorizontal: (phone ? 12 : 18) + BLEED, paddingTop: phone ? 12 : 26, paddingBottom: phone ? 10 : 24, flexGrow: 1 }}
+              <ScrollView ref={scroll} {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1, marginHorizontal: -BLEED }} contentContainerStyle={{ paddingHorizontal: (phone ? 12 : 18) + BLEED, paddingTop: phone ? 12 : 26, paddingBottom: phone ? 10 : 24, flexGrow: 1 }}
                 keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+                scrollEventThrottle={32}
+                onScroll={(e) => {
+                  const { contentOffset: o, contentSize: c, layoutMeasurement: m } = e.nativeEvent
+                  atBottom.current = o.y + m.height >= c.height - 48
+                }}
                 onContentSizeChange={() => {
                   if (scope !== "day" || dayKey(date) !== dayKey(today)) return
+                  if (!atBottom.current && !justSent.current && Date.now() >= pinUntil.current) return
                   // after sending: one smooth scroll; otherwise (first load, day switch) jump straight to the newest
                   if (Date.now() < pinUntil.current) return scroll.current?.scrollToEnd({ animated: false })
                   scroll.current?.scrollToEnd({ animated: justSent.current })
