@@ -3,20 +3,20 @@ import { useEffect, useState } from "react"
 import { Pressable, Text, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
-  FadeIn, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, ZoomIn,
+  Easing, FadeIn, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, ZoomIn,
 } from "react-native-reanimated"
 import { hhmm, parseTags, stripTrailingTags, type Note, type Session } from "../lib/notes"
 import { Glass } from "./Glass"
 import { Icon } from "./Icon"
 import { C, cjk, inter, T } from "./theme"
 
-/** a new note slides up from the composer into place (shared values: steady on web and phones) */
+/** a new note rises a little and fades in (gentle ease-out, no spring bounce, so the list doesn't jump) */
 function SlideIn({ on, children, style }: { on: boolean; children: React.ReactNode; style?: any }) {
-  const y = useSharedValue(on ? 140 : 0), o = useSharedValue(on ? 0 : 1)
+  const y = useSharedValue(on ? 18 : 0), o = useSharedValue(on ? 0 : 1)
   useEffect(() => {
     if (!on) return
-    y.value = withSpring(0, { damping: 15, stiffness: 140 })
-    o.value = withTiming(1, { duration: 260 })
+    y.value = withTiming(0, { duration: 420, easing: Easing.out(Easing.cubic) })
+    o.value = withTiming(1, { duration: 360, easing: Easing.out(Easing.quad) })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const st = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }] }))
   return <Animated.View style={[style, st]}>{children}</Animated.View>
@@ -33,7 +33,7 @@ export type RowHandlers = {
 
 export function Chip({ label, dark }: { label: string; dark?: boolean }) {
   return (
-    <Animated.View entering={ZoomIn.springify().damping(12)} style={{ marginLeft: 6 }}>
+    <Animated.View entering={FadeIn.duration(220)} style={{ marginLeft: 6 }}>
       <Glass dark={dark} radius={14} shadow={!dark} style={{ paddingVertical: dark ? 4 : 3, paddingHorizontal: dark ? 11 : 10 }}>
         <Text style={inter(500, 11, { color: dark ? "#fff" : C.text })}>{label}</Text>
       </Glass>
@@ -43,9 +43,9 @@ export function Chip({ label, dark }: { label: string; dark?: boolean }) {
 
 /** a short white glow behind a note that was just written */
 function Glow({ on }: { on: boolean }) {
-  const o = useSharedValue(on ? 1 : 0)
+  const o = useSharedValue(on ? 0.7 : 0)
   useEffect(() => {
-    if (on) o.value = withDelay(350, withTiming(0, { duration: 1400 }))
+    if (on) o.value = withDelay(250, withTiming(0, { duration: 1100, easing: Easing.out(Easing.quad) }))
   }, [on, o])
   const st = useAnimatedStyle(() => ({ opacity: o.value }))
   if (!on) return null

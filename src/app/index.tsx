@@ -50,6 +50,7 @@ export default function Timeline() {
   const [quickFor, setQuickFor] = useState<string | null>(null)
   const [search, setSearch] = useState<string | null>(null)
   const scroll = useRef<ScrollViewInstance>(null)
+  const justSent = useRef(false)
 
   // the draft survives closing the app
   useEffect(() => { prefs.get("draft").then((d) => d && setDraft(d)) }, [])
@@ -101,7 +102,7 @@ export default function Timeline() {
       setScope("day")
       setDate(today)
     }
-    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60)
+    justSent.current = true // one smooth scroll when the new note lands (see onContentSizeChange)
   }
   const startEdit = (n: Note) => {
     setSheet(null)
@@ -180,7 +181,12 @@ export default function Timeline() {
             <View style={{ flex: 1 }}>
               <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 26, paddingBottom: 24, flexGrow: 1 }}
                 keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-                onContentSizeChange={() => { if (scope === "day" && dayKey(date) === dayKey(today)) scroll.current?.scrollToEnd({ animated: false }) }}>
+                onContentSizeChange={() => {
+                  if (scope !== "day" || dayKey(date) !== dayKey(today)) return
+                  // after sending: one smooth scroll; otherwise (first load, day switch) jump straight to the newest
+                  scroll.current?.scrollToEnd({ animated: justSent.current })
+                  justSent.current = false
+                }}>
                 <Animated.View key={`${scope}-${dayKey(date)}-${view}`} entering={dir > 0 ? SlideInRight.springify().damping(20) : dir < 0 ? SlideInLeft.springify().damping(20) : FadeIn.duration(180)}>
                   {scope === "day" && view === "list" && <DayList notes={dayNotes} sessions={daySessions} h={h} empty={empty} />}
                   {scope === "day" && view === "sessions" && <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />}
