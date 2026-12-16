@@ -3,7 +3,7 @@ import { rgb, toHex, contrast } from "./colour"
 import { excerpt, highlight } from "./highlight"
 import { dayPhase, phasePath } from "./moon"
 import { monthMood, type Note } from "./notes"
-import { chipOn, DEFAULT_LOOK, inkOn, parseLook, PRESETS, resolveTheme, sheetTone, statusOn, subOn, tagOn, THEME_IDS } from "./themes"
+import { chipOn, DEFAULT_LOOK, inkOn, parseLook, PRESETS, resolveTheme, sheetTone, statusOn, statusPill, subOn, tagOn, THEME_IDS } from "./themes"
 
 describe("themes", () => {
   it("defaults to Eclipse, also for users with nothing or rubbish saved", () => {
@@ -17,11 +17,12 @@ describe("themes", () => {
     expect(parseLook('{"theme":"moon","bg":"colour","colour":"red"}').colour).toBe(DEFAULT_LOOK.colour)
     expect(parseLook('{"bg":"photo","photo":{"avg":"#808080","blur":99,"dim":-1}}').photo).toEqual({ avg: "#808080", blur: 30, dim: 0 })
   })
-  it("dark themes are dark, only Moon and Black hole have stars, only Clear Glass is glass", () => {
+  it("dark themes are dark, only Moon and Black hole have stars, Clear Glass and the Classics are glass", () => {
     const all = THEME_IDS.map((theme) => resolveTheme({ ...DEFAULT_LOOK, theme }))
     expect(all.filter((t) => t.dark).map((t) => t.id)).toEqual(["moon", "blackhole", "soapfilm", "snow"])
     expect(all.filter((t) => t.stars).map((t) => t.id)).toEqual(["moon", "blackhole"])
-    expect(all.filter((t) => t.surface === "glass").map((t) => t.id)).toEqual(["glass"])
+    expect(all.filter((t) => t.surface === "glass").map((t) => t.id)).toEqual(["glass", "classic", "classic-grey"])
+    expect(all.filter((t) => t.classic).map((t) => t.id)).toEqual(["classic", "classic-grey"])
   })
   it("ink, grey text and tags read well on every theme, preset and custom colour", () => {
     const looks = [...THEME_IDS.map((theme) => ({ ...DEFAULT_LOOK, theme })), ...[...PRESETS, "#FF0000", "#00FF00", "#767676", "#3355AA", "#FFE800"].map((colour) => ({ ...DEFAULT_LOOK, bg: "colour" as const, colour }))]
@@ -40,6 +41,26 @@ describe("themes", () => {
         }
       }
     }
+  })
+  it("Classic: words, statuses and chips read well on its white and smoky panels, on any page", () => {
+    for (const theme of ["classic", "classic-grey"] as const) for (const colour of [null, ...PRESETS, "#FF0000", "#17181C", "#3355AA"]) {
+      const t = resolveTheme({ ...DEFAULT_LOOK, theme, ...(colour ? { bg: "colour" as const, colour } : {}) })
+      for (const s of [t, t.classic!.panel, t.classic!.smoke]) {
+        const on = { ...t, ...s }, at = `${theme} ${colour} on ${s.bg}`
+        expect(contrast(s.ink, s.bg), at).toBeGreaterThanOrEqual(4.3)
+        expect(contrast(s.sub, s.bg), at).toBeGreaterThanOrEqual(4.3)
+        if (s !== t) for (const x of ["todo", "doing", "done"] as const) expect(contrast(statusPill(x, on).word, statusPill(x, on).seen), `${x} pill, ${at}`).toBeGreaterThanOrEqual(4.3)
+      }
+      expect(t.classic!.panel.dark).toBe(t.dark)
+      expect(t.classic!.smoke.dark).toBe(true)
+    }
+  })
+  it("only Classic has the two balls, Classic Grey is one flat light grey", () => {
+    const of = (theme: "classic" | "classic-grey", element = true) => resolveTheme({ ...DEFAULT_LOOK, theme, element })
+    expect([of("classic").classic!.orbs, of("classic", false).classic!.orbs, of("classic-grey").classic!.orbs]).toEqual([true, false, false])
+    expect([of("classic").classic!.flat, of("classic-grey").classic!.flat]).toEqual([false, true])
+    expect(of("classic-grey")).toMatchObject({ page: "#EDEEF1", dark: false, element: false })
+    expect(of("classic-grey").classic!.panel.bg).toBe("#FFFFFF")
   })
   it("chooses dark or light ink from the page colour", () => {
     expect(inkOn("#FFFFFF")).toBe("#101114")

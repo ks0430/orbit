@@ -12,7 +12,7 @@ import { useStore } from "../../lib/store"
 import { Backdrop } from "../../ui/Backdrop"
 import { ASIDE, useDims } from "../../ui/compact"
 import { Enter } from "../../ui/Enter"
-import { Surface } from "../../ui/Glass"
+import { Panel, Surface } from "../../ui/Glass"
 import { Bar, Hero, IconButton, TitleButton, TopRow } from "../../ui/Header"
 import { RichText } from "../../ui/RichText"
 import { COLUMN_MAX, Screen } from "../../ui/Screen"
@@ -56,9 +56,9 @@ export default function Review() {
   const textW = phone ? undefined : aside && th.element ? Math.min(w, COLUMN_MAX) - 2 * EDGE - ASIDE : 720
 
   return (
-    <Screen>
+    <Screen balls="recap">
       {phone ? <Bar back={back} right={moreBtn} /> : (
-        <TopRow left={<View style={{ flexDirection: "row", alignItems: "center", marginLeft: -9, gap: 4 }}><IconButton icon="back" label={tr.back} onPress={back} /><TitleButton big={tag} /></View>} right={moreBtn} />
+        <TopRow left={<View style={{ flexDirection: "row", alignItems: "center", marginLeft: th.classic ? 0 : -9, gap: th.classic ? 14 : 4 }}><IconButton icon="back" label={tr.back} onPress={back} /><TitleButton big={tag} /></View>} right={moreBtn} />
       )}
       <View style={{ flex: 1 }}>
         {aside && <Backdrop place="aside" />}
@@ -66,7 +66,7 @@ export default function Review() {
           <View style={textW ? { maxWidth: textW } : null}>
             {phone ? <Hero title={tag} color={color} number={String(notes.length)} unit={unit} /> : (
               <>
-                <Text style={inter(600, 72, { color: th.ink, letterSpacing: -3.2, lineHeight: 76, marginTop: 18 })}>{notes.length}</Text>
+                <Text style={inter(th.classic ? 200 : 600, 72, { color: th.ink, letterSpacing: -3.2, lineHeight: 76, marginTop: 18 })}>{notes.length}</Text>
                 <Text style={font(400, 14, { color: th.sub, marginTop: 5 })}>{unit}</Text>
               </>
             )}
@@ -95,13 +95,19 @@ export default function Review() {
           </View>
         </ScrollView>
       </View>
-      <View style={{ paddingHorizontal: EDGE }}>
+      {th.classic ? (
+        <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: phone ? 14 : 18, paddingTop: 10, paddingBottom: phone ? bottom + 8 : Math.max(bottom, 10) + 20 }}>
+          <GlassAct smoke label={tr.keep} onPress={() => act("keep")} />
+          <GlassAct label={tr.merge} onPress={() => setMerge(true)} />
+          <GlassAct label={tr.archive} onPress={() => act("archived")} />
+        </View>
+      ) : <View style={{ paddingHorizontal: EDGE }}>
         <View style={{ borderTopWidth: 1, borderTopColor: th.hair, flexDirection: "row", justifyContent: phone ? "space-between" : "flex-start", gap: phone ? 0 : 36, paddingHorizontal: phone ? 10 : 0, paddingTop: 6, paddingBottom: bottom + (phone ? (short ? 8 : 14) : 18) }}>
           <Act strong label={tr.keep} onPress={() => act("keep")} />
           <Act label={tr.merge} onPress={() => setMerge(true)} />
           <Act label={tr.archive} onPress={() => act("archived")} />
         </View>
-      </View>
+      </View>}
       <Sheet open={merge} onClose={() => setMerge(false)}>
         <SheetTitle>{tr.mergeInto(tag)}</SheetTitle>
         {others.length === 0 && <Text style={cjk(400, 15, { color: tone.sub, paddingVertical: 8 })}>{tr.noOtherTags}</Text>}
@@ -125,6 +131,17 @@ export default function Review() {
         )}
       </Sheet>
     </Screen>
+  )
+}
+
+/** Classic: the same three as glass buttons */
+function GlassAct({ label, onPress, smoke }: { label: string; onPress: () => void; smoke?: boolean }) {
+  const { font } = useT()
+  const { panel, smoke: dark } = useTheme().classic!
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [{ flex: 1, transform: [{ scale: pressed ? 0.96 : 1 }] }, NO_RING]}>
+      <Panel smoke={smoke} radius={23} style={{ height: 46, alignItems: "center", justifyContent: "center" }}><Text style={font(500, 14, { color: (smoke ? dark : panel).ink })}>{label}</Text></Panel>
+    </Pressable>
   )
 }
 

@@ -141,7 +141,7 @@ function Lines({ note: saved, h, place }: { note: Note; h: TrayHandlers; place: 
             return (
               <Pressable key={x.toLowerCase()} onPress={() => toggle(x)} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={x}
                 style={({ pressed }) => [{ height: 40, justifyContent: "center", paddingRight: 14, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-                {on ? <TagChip tag={x} on={th} /> : <Text selectable={false} style={cjk(400, 13, { color: th.sub, lineHeight: 20 })}>#{x}</Text>}
+                {on ? <TagChip tag={x} on={th} /> : <Text selectable={false} style={cjk(400, 13, { color: th.sub, lineHeight: 20 })}>{th.classic ? "" : "#"}{x}</Text>}
               </Pressable>
             )
           })}

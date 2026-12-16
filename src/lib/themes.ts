@@ -1,12 +1,13 @@
 /**
- * Themes (pure): 12 elements + Clear Glass, and the tokens every screen draws with. A "look" is what the user chose on
- * the Appearance page (theme, background, element on / off); resolveTheme turns it into colours. Unit-tested.
+ * Themes (pure): 12 elements, Clear Glass and the two Classics (the app's first look), and the tokens every screen draws with.
+ * A "look" is what the user chose on the Appearance page (theme, background, element on / off); resolveTheme turns it into
+ * colours. Unit-tested.
  */
 import { contrast, isHex, lighten, luminance, rgb, shade, toHex } from "./colour"
 
 export const SPACE = ["eclipse", "saturn", "pearl", "moon", "blackhole"] as const
 export const CHEMISTRY = ["ink", "molecule", "reaction", "crystal", "ferrofluid", "soapfilm", "snow"] as const
-export const THEME_IDS = [...SPACE, ...CHEMISTRY, "glass"] as const
+export const THEME_IDS = [...SPACE, ...CHEMISTRY, "glass", "classic", "classic-grey"] as const
 export type ThemeId = (typeof THEME_IDS)[number]
 
 /** hero = [image size, distance from the right edge, top] beside the date on a 340pt wide phone (from the mockups);
@@ -26,13 +27,15 @@ export const ELEMENTS: Record<ThemeId, ElementSpec> = {
   soapfilm: { hero: [176, 14, -6], box: [0.1, 0.14, 0.92, 0.82] },
   snow: { hero: [180, 8, -14], box: [0.07, 0.07, 0.93, 0.93] },
   glass: { hero: [150, 14, 6], box: [0.1, 0.1, 0.9, 0.9] },
+  classic: { hero: [150, 14, 6], box: [0.1, 0.1, 0.9, 0.9] }, // not used: its two balls stand on the page (ui/Background)
+  "classic-grey": { hero: [150, 14, 6], box: [0.1, 0.1, 0.9, 0.9] }, // no element at all
 }
 
 const LIGHT_INK = "#101114", DARK_INK = "#F2F2F5"
 const PAGE: Record<ThemeId, string> = {
   eclipse: "#F8F8F9", saturn: "#F8F8F9", pearl: "#F6F4F1", moon: "#070708", blackhole: "#000000",
   ink: "#F8F8F9", molecule: "#F8F8F9", reaction: "#F8F8F9", crystal: "#F8F8F9", ferrofluid: "#F8F8F9",
-  soapfilm: "#050506", snow: "#050506", glass: "#CDD2DB",
+  soapfilm: "#050506", snow: "#050506", glass: "#CDD2DB", classic: "#C9CFD8", "classic-grey": "#EDEEF1",
 }
 /** the small tiles on the Appearance page */
 export const TILE: Record<ThemeId, string> = {
@@ -108,6 +111,8 @@ export type Tone = {
   ring: string
   dark: boolean
 }
+/** the classic layout (ui/Classic, ui/ClassicViews): white frosted panels with their own colours, and smoky ones for what stands out */
+export type Classic = { panel: Tone; smoke: Tone; /** the two balls */ orbs: boolean; /** Classic Grey: a flat page, solid panels with a small shadow */ flat: boolean }
 export type Theme = Tone & {
   id: ThemeId
   surface: "flat" | "glass"
@@ -125,6 +130,7 @@ export type Theme = Tone & {
   dim: string
   danger: string
   photo: Look["photo"]
+  classic: Classic | null
 }
 
 const tone = (bg: string, ink = inkOn(bg), sub = subOn(bg, ink)): Tone => {
@@ -132,9 +138,15 @@ const tone = (bg: string, ink = inkOn(bg), sub = subOn(bg, ink)): Tone => {
   return { ink, sub, bg, dark, hair: alpha(ink, dark ? 0.13 : 0.09), code: alpha(ink, dark ? 0.1 : 0.055), ring: alpha(ink, dark ? 0.34 : 0.22) }
 }
 
+const CLASSIC_LIGHT: Tone = { ...tone("#F5F7F9", "#1C1F24", "#4A5160"), hair: "rgba(28,31,36,0.15)", ring: "rgba(28,31,36,0.28)" }
+const CLASSIC_DARK: Tone = { ...tone("#1C1F24", "#FFFFFF", "#9AA2B0"), hair: "rgba(255,255,255,0.12)", code: "rgba(255,255,255,0.09)", ring: "rgba(255,255,255,0.45)" }
+const FLAT_LIGHT: Tone = { ...CLASSIC_LIGHT, bg: "#FFFFFF", hair: "rgba(28,31,36,0.10)" }
+const FLAT_DARK: Tone = { ...CLASSIC_DARK, bg: "#24272E" }
+
 export function resolveTheme(look: Look): Theme {
   const id = look.theme
-  const glass = id === "glass"
+  const flat = id === "classic-grey", classic = id === "classic" || flat
+  const glass = id === "glass" || classic
   const custom = look.bg === "colour" ? look.colour : null
   const photo = look.bg === "photo" ? look.photo : null
   // a photo: its average colour, dimmed toward black or white (whichever side it is already on), stands in for the page
@@ -148,13 +160,14 @@ export function resolveTheme(look: Look): Theme {
   const sheet = dark ? mix(page, "#FFFFFF", luminance(page) < 0.02 ? 0.085 : 0.06) : "#FFFFFF"
   const soft = dark ? mix(page, "#FFFFFF", 0.105) : custom || photo ? mix(page, luminance(page) > 0.6 ? "#101114" : "#FFFFFF", luminance(page) > 0.6 ? 0.055 : 0.5) : id === "pearl" ? "#EBE8E3" : glass ? "#F1F3F6" : "#ECECEE"
   return {
-    ...base, id, surface: glass ? "glass" : "flat", element: look.element, bgMode: photo ? "photo" : custom ? "colour" : "theme", page,
+    ...base, id, surface: glass ? "glass" : "flat", element: look.element && !classic, bgMode: photo ? "photo" : custom ? "colour" : "theme", page,
     stars: (id === "moon" || id === "blackhole") && dark && !photo,
     soft, softTone: tone(soft, undefined, subOn(soft)),
     inverse: { ...tone(base.ink, page === base.ink ? undefined : dark ? "#0B0B0D" : "#FFFFFF") },
-    sheet, dim: alpha(page, dark ? 0.7 : 0.78),
+    sheet, dim: classic ? "rgba(20,22,26,0.22)" : alpha(page, dark ? 0.7 : 0.78),
     danger: dark ? "#F0827B" : "#B83A33",
     photo,
+    classic: classic ? { panel: flat ? (dark ? FLAT_DARK : FLAT_LIGHT) : dark ? CLASSIC_DARK : CLASSIC_LIGHT, smoke: CLASSIC_DARK, orbs: look.element && !flat, flat } : null,
   }
 }
 
@@ -162,7 +175,7 @@ export function resolveTheme(look: Look): Theme {
 export const veil = (avg: string) => (luminance(avg) > 0.36 ? "#F8F8F9" : "#08080A")
 
 /** the sheet / menu surface as a Tone */
-export const sheetTone = (t: Theme): Tone => ({ ...tone(t.sheet), ink: t.ink, hair: t.hair })
+export const sheetTone = (t: Theme): Tone => t.classic?.panel ?? { ...tone(t.sheet), ink: t.ink, hair: t.hair }
 
 /** a tag's text colour on a surface: quiet grey until the user picked a colour, which is pushed until it reads well */
 export function tagOn(c: string | undefined, t: Pick<Tone, "bg" | "sub">): string {
@@ -188,10 +201,19 @@ export function chipOn(c: string | undefined, t: Pick<Tone, "bg" | "ink" | "dark
 
 /** to do = amber, doing = blue, done = green */
 const STATUS_COLOR = { todo: "#E0962F", doing: "#4A86F7", done: "#35A871" } as const
+/** Classic: grey, amber, green */
+const STATUS_CLASSIC = { todo: "#858C99", doing: "#B8935A", done: "#6E9A7E" } as const
 /** a status on a surface: `moon` stays bright, `word` is pushed until it reads well */
-export function statusOn(s: keyof typeof STATUS_COLOR, t: Pick<Tone, "bg" | "sub">): { moon: string; word: string } {
-  const c = STATUS_COLOR[s], dark = contrast("#FFFFFF", t.bg) > contrast("#000000", t.bg)
+export function statusOn(s: keyof typeof STATUS_COLOR, t: Pick<Tone, "bg" | "sub"> & { classic?: Classic | null }): { moon: string; word: string } {
+  const c = (t.classic ? STATUS_CLASSIC : STATUS_COLOR)[s], dark = contrast("#FFFFFF", t.bg) > contrast("#000000", t.bg)
   let moon: string = c
   for (let f = 0; f <= 1 && contrast(moon, t.bg) < 2.6; f += 0.05) moon = dark ? lighten(c, f) : shade(c, f)
   return { moon, word: tagOn(c, t) }
+}
+
+/** Classic's status pill: a soft tint (`seen` = how it looks on the surface) and a word that reads well on it */
+export function statusPill(s: keyof typeof STATUS_COLOR, t: Tone & { classic?: Classic | null }): { fill: string; seen: string; word: string } {
+  const todo = s === "todo", c = todo ? t.ink : statusOn(s, t).moon, k = todo ? (t.dark ? 0.12 : 0.07) : t.dark ? 0.28 : 0.2
+  const seen = mix(t.bg, c, k)
+  return { fill: alpha(c, k), seen, word: todo ? (contrast(t.sub, seen) >= 4.5 ? t.sub : t.ink) : statusOn(s, { ...t, bg: seen }).word }
 }

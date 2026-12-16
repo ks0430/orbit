@@ -14,6 +14,7 @@ import { useStore } from "../lib/store"
 import { CARET } from "../lib/themes"
 import { useDims } from "../ui/compact"
 import { ElementAt } from "../ui/Element"
+import { Glass, Panel } from "../ui/Glass"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { useTheme } from "../ui/ThemeProvider"
 import { cjk, inter, NO_RING } from "../ui/theme"
@@ -71,22 +72,23 @@ export default function Login() {
   const input = (extra?: object) => [inter(400, 17, { color: th.ink }), { height: 46, padding: 0, outlineStyle: "none", backgroundColor: "transparent", borderBottomWidth: 1.5, borderBottomColor: th.ink, ...extra } as any]
 
   return (
-    <Screen>
+    <Screen balls="login">
       {/* phones: smaller while typing an email or code, so the words above the keyboard never sit on it */}
       {(!phone || h > 480) && <Enter key={String(phone && showEmail)} duration={520} scale={0.97} style={StyleSheet.absoluteFill}><ElementAt cx={phone ? w / 2 : colW * 0.69} cy={phone ? h * (showEmail ? 0.12 : 0.27) : h * 0.46} k={phone && showEmail ? k * 0.45 : k} /></Enter>}
       <View style={{ flex: 1, justifyContent: phone ? "flex-end" : "center", paddingHorizontal: 28, paddingBottom: phone ? insets.bottom + (h < 700 ? 22 : 40) : 0 }}>
-        <View style={phone ? null : { width: 340, marginBottom: h * 0.06 }}>
+        <View style={phone ? (th.classic ? { flex: 1, paddingTop: insets.top + (showEmail ? 48 : Math.min(120, h * 0.14)) } : null) : { width: 340, marginBottom: h * 0.06 }}>
           <Enter dy={10} duration={260}>
-            <Text style={(lang === "zh" ? cjk : inter)(600, 38, { color: th.ink, letterSpacing: lang === "zh" ? 0 : -1.14, lineHeight: 46 })}>{t.appName}</Text>
+            <Text style={(lang === "zh" ? cjk : inter)(!th.classic ? 600 : lang === "zh" ? 300 : 200, th.classic ? 46 : 38, { color: th.ink, letterSpacing: lang === "zh" ? 0 : -1.14, lineHeight: th.classic ? 54 : 46 })}>{t.appName}</Text>
             <Text style={font(400, 15, { color: th.sub, marginTop: 8, lineHeight: 22.5 })}>{t.tagline}</Text>
           </Enter>
-          <Enter delay={100} dy={10} duration={260} style={{ marginTop: h < 700 ? 24 : 34 }}>
+          <Enter delay={100} dy={10} duration={260} style={{ marginTop: phone && th.classic ? "auto" : h < 700 ? 24 : 34 }}>
             {!showEmail ? (
               <>
                 <Pill onPress={google} disabled={busy}>
                   {busy ? <ActivityIndicator color={th.inverse.ink} /> : <Text style={font(500, 15.5, { color: th.inverse.ink })}>{t.google}</Text>}
                 </Pill>
-                <Link strong label={t.emailCode} onPress={() => { setErr(""); setShowEmail(true) }} />
+                {th.classic ? <View style={{ marginTop: 12 }}><Pill light onPress={() => { setErr(""); setShowEmail(true) }} disabled={busy}><Text style={font(500, 15, { color: th.classic.panel.ink })}>{t.emailCode}</Text></Pill></View>
+                  : <Link strong label={t.emailCode} onPress={() => { setErr(""); setShowEmail(true) }} />}
                 <Link label={t.deviceOnly} onPress={async () => { await s.useLocal(); done() }} />
               </>
             ) : (
@@ -118,8 +120,16 @@ export default function Login() {
 
 const caret = Platform.OS === "web" ? undefined : CARET
 
-function Pill({ children, onPress, disabled }: { children: React.ReactNode; onPress: () => void; disabled?: boolean }) {
-  const { inverse } = useTheme()
+function Pill({ children, onPress, disabled, light }: { children: React.ReactNode; onPress: () => void; disabled?: boolean; /** Classic: the white one */ light?: boolean }) {
+  const { inverse, classic, dark } = useTheme()
+  if (classic) {
+    const box = { radius: 29, style: { height: 58, alignItems: "center", justifyContent: "center" } } as const
+    return (
+      <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={({ pressed }) => [{ opacity: disabled ? 0.7 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }, NO_RING]}>
+        {light ? <Panel {...box}>{children}</Panel> : <Glass dark={!dark} {...box}>{children}</Glass>}
+      </Pressable>
+    )
+  }
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button"
       style={({ pressed }) => [{ height: 52, borderRadius: 26, backgroundColor: inverse.bg, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.7 : pressed ? 0.85 : 1 }, NO_RING]}>{children}</Pressable>

@@ -2,7 +2,7 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg"
 import { useSvgId } from "./Icon"
 
 /** Clear Glass's spheres: dark (#40454e -> #16181c) or soft white */
-export function Orb({ dark, size }: { dark?: boolean; size: number }) {
+export function Orb({ dark, size, opacity = dark ? 1 : 0.95 }: { dark?: boolean; size: number; opacity?: number }) {
   const id = useSvgId("orb")
   return (
     <Svg width={size} height={size}>
@@ -20,7 +20,7 @@ export function Orb({ dark, size }: { dark?: boolean; size: number }) {
           </RadialGradient>
         )}
       </Defs>
-      <Circle cx={size / 2} cy={size / 2} r={size / 2} fill={`url(#${id})`} opacity={dark ? 1 : 0.95} />
+      <Circle cx={size / 2} cy={size / 2} r={size / 2} fill={`url(#${id})`} opacity={opacity} />
     </Svg>
   )
 }

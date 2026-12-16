@@ -2,7 +2,7 @@
  *  the date opens a calendar. In Day a swipe belongs to the note under it (ui/NoteRow); in Week and Month it changes the date. */
 import * as Clipboard from "expo-clipboard"
 import { router, useLocalSearchParams } from "expo-router"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type ViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeOut, LayoutAnimationConfig, runOnJS } from "react-native-reanimated"
@@ -18,16 +18,20 @@ import {
   addDays, dayKey, filterNotes, filterSessions, filterTagGroups, live, monthRange, nextStatus, notesInRange, notesOnDay, parseDayKey, sessions as toSessions,
   sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleFilter, toggleGroup, withAutoTags, week, type Note,
 } from "../lib/notes"
-import { CARET } from "../lib/themes"
+import { CARET, type Tone } from "../lib/themes"
 import { staysPut } from "../lib/tray"
 import { Backdrop } from "../ui/Backdrop"
 import { Calendar, type Scope } from "../ui/Calendar"
 import { ASIDE, useDims } from "../ui/compact"
 import { Composer } from "../ui/Composer"
 import { DayChat, DayList, DaySessions, DayTags, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
-import { Bar, DateSteps, Hero, IconButton, Tabs, TitleButton, TopRow, type Steps } from "../ui/Header"
+import type { Steps } from "../ui/Arrows"
+import { CLASSIC_BAR } from "../ui/Classic"
+import { ClassicChat, ClassicList, ClassicSessions, ClassicTags } from "../ui/ClassicViews"
+import { Bar, DateSteps, Hero, IconButton, Tabs, TitleButton, TopRow } from "../ui/Header"
 import { Icon, type IconName } from "../ui/Icon"
 import { Menu, PickMenu } from "../ui/Menu"
+import { Panel } from "../ui/Glass"
 import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
 import { rememberCopy, unmark } from "../lib/rawHash"
 import { TRAY_H, TRAY_MS } from "../ui/NoteTray"
@@ -72,6 +76,7 @@ export default function Timeline() {
   // wide web: the scroll area reaches 32px past the centred column on each side, so nothing (a glass shadow, a bubble's
   // outline) is cut in a hard line at the column edge (content stays aligned with the header and composer)
   const BLEED = wideWeb ? 32 : 0
+  const classic = !!th.classic
   const [viewMenu, setViewMenu] = useState(false)
   const [dateMenu, setDateMenu] = useState(false)
   const [chipsFit, setChipsFit] = useState(true) // wide web: false = the filter chips don't fit, the button shows a count
@@ -382,7 +387,9 @@ export default function Timeline() {
       </View>
     )
   }
-  const selecting = selected ? (
+  // Classic keeps the date while selecting: its bar at the bottom has everything
+  const selTop = !!selected && !classic
+  const selecting = selTop ? (
     <Text style={(lang === "zh" ? cjk : inter)(600, phone ? 16 : 20, { color: th.ink })}>{selected.length ? t.selected(selected.length) : t.selectThoughts}</Text>
   ) : undefined
   const cancelBtn = (
@@ -392,33 +399,35 @@ export default function Timeline() {
   )
 
   const notesView = useMemo(() => {
+    if (classic) return view === "tags" ? <ClassicTags groups={dayTags} h={h} empty={empty} /> : view === "sessions" ? <ClassicSessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />
+      : view === "chat" ? <ClassicChat sessions={daySessions} h={h} empty={empty} /> : <ClassicList notes={dayNotes} sessions={daySessions} h={h} empty={empty} />
     if (view === "tags") return <DayTags groups={dayTags} h={h} empty={empty} />
     if (view === "sessions") return <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />
     return view === "chat" ? <DayChat sessions={daySessions} h={h} empty={empty} /> : <DayList notes={dayNotes} h={h} empty={empty} />
-  }, [view, dayTags, daySessions, dayNotes, h, open, setOpen, empty])
+  }, [classic, view, dayTags, daySessions, dayNotes, h, open, setOpen, empty])
 
   // ---- layout ----
   const chat = scope === "day" && view === "chat"
   const colW = Math.min(winW, COLUMN_MAX) - 2 * EDGE
   // wide: long lines never run under the element (its own column on the right); Chat's bubbles keep to the right themselves
-  const textW = phone || chat ? undefined : aside && th.element ? colW - ASIDE : Math.min(colW, 720)
+  const textW = phone || chat || classic ? undefined : aside && th.element ? colW - ASIDE : Math.min(colW, 720)
   const [areaH, setAreaH] = useState(0)
   const [chatH, setChatH] = useState(0)
   const crowded = phone && chat && areaH > 0 && chatH > areaH - (short ? 84 : 92)
 
   if (search != null) return (
-    <Screen>
+    <Screen balls="list">
       <SearchPanel q={search} setQ={setSearch} results={results} onClose={() => setSearch(null)} textW={textW ?? (aside && th.element ? colW - ASIDE : phone ? undefined : 720)}
         onPick={(n) => { setSearch(null); setScope("day"); setDate(startOfDay(n.created)); setView("list") }} />
     </Screen>
   )
 
   return (
-    <Screen>
+    <Screen balls={scope !== "day" ? scope : view === "tags" ? "sessions" : view}>
       <View style={{ flex: 1 }} {...tapAway}>
       {phone ? (
-        <Bar plain={selecting} title={selected ? "" : chat || titleGone ? bar : ""} titleLabel={scope === "day" ? `${bar}, ${t.calendar}` : t.scopes.day} onTitle={scope === "day" ? pickDate : zoom} steps={steps} menuExtra={menuExtra}
-          right={selected ? cancelBtn : <>
+        <Bar plain={selecting} title={selTop ? "" : classic || chat || titleGone ? bar : ""} titleLabel={scope === "day" ? `${bar}, ${t.calendar}` : t.scopes.day} onTitle={scope === "day" ? pickDate : zoom} steps={steps} menuExtra={menuExtra}
+          right={selTop ? cancelBtn : <>
             <IconButton icon={scope === "day" ? VIEW_ICON[view] : "calendar"} label={t.changeView} onPress={() => (Keyboard.dismiss(), setViewMenu(true))} />
             {filterBtn}
             {searchBtn}
@@ -426,21 +435,21 @@ export default function Timeline() {
       ) : (
         <TopRow
           left={selecting ?? <DateSteps steps={steps}><TitleButton big={big} small={winW < 760 ? undefined : webSmall} label={t.dateMenu} onPress={pickDate} /></DateSteps>}
-          centre={selected ? undefined : <Tabs value={scope === "day" ? view : null} onChange={pickView} size={14} gap={winW < 700 ? 16 : 28} items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k] }))} />}
-          chips={selected ? undefined : (room) => <FilterChips room={room} filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} onFit={setChipsFit} />}
-          right={selected ? cancelBtn : <>
+          centre={selTop ? undefined : <Tabs value={scope === "day" ? view : null} onChange={pickView} size={14} gap={winW < 700 ? 16 : 28} items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k] }))} />}
+          chips={selTop ? undefined : (room) => <FilterChips room={room} filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} onFit={setChipsFit} />}
+          right={selTop ? cancelBtn : <>
             <IconButton icon="calendar" label={scope === "day" ? t.weekAndMonth : t.scopes.day} onPress={zoom} />
             {filterBtn}
             {searchBtn}
           </>} />
       )}
-      {phone ? <Drop open={dateMenu} onClose={() => setDateMenu(false)} top={top + barH}>{calendar}</Drop>
+      {phone ? <Drop open={dateMenu} onClose={() => setDateMenu(false)} top={top + (classic ? CLASSIC_BAR + 4 : barH)}>{calendar}</Drop>
         : <Menu open={dateMenu} onClose={() => setDateMenu(false)} calendar={calendar} />}
       <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={pickView} groups={[
         DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: scope === "day" && view === k })),
         (["week", "month"] as const).map((k) => ({ key: k, label: t.scopes[k], icon: "calendar" as const, on: scope === k })),
       ]} />
-      {phone && !selected && <FilterStrip filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} />}
+      {phone && !selTop && <FilterStrip filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} />}
       <TagFilterMenu open={filterMenu} onClose={() => setFilterMenu(false)} tags={tagList} total={all.length} filter={filter}
         onToggle={(tg) => setFilter(toggleFilter(filter, tg))} onAll={() => setFilter([])} />
 
@@ -454,7 +463,7 @@ export default function Timeline() {
         }}>
           {phone ? chat && <Backdrop place="chat" crowded={crowded} dim={!!tray} /> : aside && <Backdrop place={chat ? "chat" : "aside"} />}
           <ScrollView ref={scroll} {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1, marginHorizontal: -BLEED }}
-            contentContainerStyle={{ paddingHorizontal: (chat && phone ? 20 : EDGE) + BLEED, paddingTop: phone ? (chat ? 12 : 0) : 14, paddingBottom: phone ? 14 : 24, flexGrow: 1 }}
+            contentContainerStyle={{ paddingHorizontal: (classic ? (phone ? 12 : 18) : chat && phone ? 20 : EDGE) + BLEED, paddingTop: classic ? 12 : phone ? (chat ? 12 : 0) : 14, paddingBottom: phone ? (classic ? 10 : 14) : 24, flexGrow: 1 }}
             keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
             scrollEventThrottle={32}
             onScrollBeginDrag={() => { landUntil.current = 0 }}
@@ -474,7 +483,7 @@ export default function Timeline() {
               scroll.current?.scrollToEnd({ animated: justSent.current })
               justSent.current = false
             }}>
-            {phone && !chat && <Hero title={big} sub={sub} steps={selected ? undefined : steps} onPress={scope === "day" ? pickDate : zoom} pressLabel={scope === "day" ? t.calendar : t.scopes.day} element={scope !== "month"} k={scope === "week" ? 0.89 : 1}
+            {phone && !chat && !classic && <Hero title={big} sub={sub} steps={selected ? undefined : steps} onPress={scope === "day" ? pickDate : zoom} pressLabel={scope === "day" ? t.calendar : t.scopes.day} element={scope !== "month"} k={scope === "week" ? 0.89 : 1}
               h={scope === "month" ? (short ? 96 : 138) : scope === "week" && !short ? 162 : undefined} />}
             <Animated.View key={`${scope}-${dayKey(date)}-${view}`} style={textW ? { maxWidth: textW } : null} onLayout={(e) => chat && setChatH(e.nativeEvent.layout.height)}
               entering={dir > 0 ? FadeInRight.duration(260).easing(CALM) : dir < 0 ? FadeInLeft.duration(260).easing(CALM) : FadeIn.duration(160)}>
@@ -496,7 +505,7 @@ export default function Timeline() {
 
       {selected ? (
         <Animated.View key="select" entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
-          <DeleteBar count={selected.length} onDelete={delSelected} />
+          {classic ? <SelectBar count={selected.length} onCancel={() => setSelected(null)} onDelete={delSelected} /> : <DeleteBar count={selected.length} onDelete={delSelected} />}
         </Animated.View>
       ) : scope === "day" ? (
         <Animated.View key="compose" entering={FadeIn.duration(160)}>
@@ -508,6 +517,13 @@ export default function Timeline() {
   )
 }
 
+/** the search words' line; Classic: a glass field */
+function Field({ children }: { children: ReactNode }) {
+  const th = useTheme()
+  if (th.classic) return <Panel radius={24} style={{ height: 48, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", gap: 12 }}>{children}</Panel>
+  return <View style={{ height: 46, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1.5, borderBottomColor: th.ink }}>{children}</View>
+}
+
 /** search takes the whole page: the words on a line at the top, then the results with only the match in ink */
 function SearchPanel({ q, setQ, results, onPick, onClose, textW }: { q: string; setQ: (s: string) => void; results: Note[]; onPick: (n: Note) => void; onClose: () => void; textW?: number }) {
   const { t, lang } = useT()
@@ -517,6 +533,15 @@ function SearchPanel({ q, setQ, results, onPick, onClose, textW }: { q: string; 
   const [area, setArea] = useState(0)
   const [used, setUsed] = useState(0)
   const on = q.trim() !== ""
+  const cl = th.classic
+  const hit = (n: Note, on: Tone, line?: boolean) => (
+    <Pressable key={n.id} onPress={() => onPick(n)} accessibilityRole="button" style={({ pressed }) => [{ paddingVertical: 12, opacity: pressed ? 0.5 : 1 }, line && { borderTopWidth: 1, borderTopColor: on.hair }, NO_RING]}>
+      <Text style={[small(on.sub), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, n.created)}</Text>
+      <Text numberOfLines={2} style={cjk(400, 15.5, { color: on.sub, marginTop: 5, lineHeight: 23.25 })}>
+        {highlight(excerpt(plain(n.body), q), q).map((x, i) => (x.hit ? <Text key={i} style={cjk(600, 15.5, { color: on.ink })}>{x.text}</Text> : x.text))}
+      </Text>
+    </Pressable>
+  )
   useEffect(() => {
     if (Platform.OS !== "web") return
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.isComposing && onClose()
@@ -525,34 +550,53 @@ function SearchPanel({ q, setQ, results, onPick, onClose, textW }: { q: string; 
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <View style={{ paddingTop: top + (phone ? 4 : 16), paddingHorizontal: EDGE }}>
-        <View style={{ height: 46, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1.5, borderBottomColor: th.ink }}>
+      <View style={{ paddingTop: top + (cl ? (phone ? 8 : 17) : phone ? 4 : 16), paddingHorizontal: cl ? (phone ? 12 : 18) : EDGE }}>
+        <Field>
           <Icon name="search" />
           <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t.searchPlaceholder} placeholderTextColor={th.sub} selectionColor={Platform.OS === "web" ? undefined : CARET} returnKeyType="search" autoCorrect={false}
             style={[cjk(400, 18, { color: th.ink }), { flex: 1, minWidth: 0, height: 44, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t.closeSearch} hitSlop={8} style={({ pressed }) => [{ width: 36, height: 44, marginRight: -9, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
             <Icon name="close" size={17} color={th.sub} />
           </Pressable>
-        </View>
+        </Field>
       </View>
       <View style={{ flex: 1 }} onLayout={(e) => setArea(e.nativeEvent.layout.height)}>
         {/* on phones only while the results leave room for it: grey words on a black planet would not read */}
         {phone ? <Backdrop place="corner" shown={area > 300 && used < area - 170} /> : aside && <Backdrop place="aside" />}
-        <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: EDGE, paddingBottom: 30 }}>
-          <View onLayout={(e) => setUsed(e.nativeEvent.layout.height)} style={[{ paddingTop: 30 }, textW ? { maxWidth: textW } : null]}>
+        <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: cl ? (phone ? 12 : 18) : EDGE, paddingBottom: 30 }}>
+          <View onLayout={(e) => setUsed(e.nativeEvent.layout.height)} style={[{ paddingTop: cl ? 14 : 30 }, textW && !cl ? { maxWidth: textW } : null]}>
             {on && <Text style={small(th.sub, { marginBottom: 12 })}>{results.length ? t.nNotes(results.length) : t.nothingFound}</Text>}
-            {on && results.map((n) => (
-              <Pressable key={n.id} onPress={() => onPick(n)} accessibilityRole="button" style={({ pressed }) => [{ paddingVertical: 12, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-                <Text style={[small(th.sub), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, n.created)}</Text>
-                <Text numberOfLines={2} style={cjk(400, 15.5, { color: th.sub, marginTop: 5, lineHeight: 23.25 })}>
-                  {highlight(excerpt(plain(n.body), q), q).map((x, i) => (x.hit ? <Text key={i} style={cjk(600, 15.5, { color: th.ink })}>{x.text}</Text> : x.text))}
-                </Text>
-              </Pressable>
-            ))}
+            {cl && on && results.length > 0 && (
+              <Panel radius={26} style={{ paddingHorizontal: 20, paddingVertical: 6 }}>{results.map((n, i) => hit(n, cl.panel, i > 0))}</Panel>
+            )}
+            {!cl && on && results.map((n) => hit(n, th))}
           </View>
         </ScrollView>
       </View>
     </>
+  )
+}
+
+/** Classic's select bar: "3 selected" · Cancel · Delete */
+function SelectBar({ count, onCancel, onDelete }: { count: number; onCancel: () => void; onDelete: () => void }) {
+  const bottom = useSafeAreaInsets().bottom
+  const { phone } = useDims()
+  const { t, font } = useT()
+  const { panel } = useTheme().classic!
+  const can = count > 0, H = phone ? 38 : 44
+  return (
+    <View style={{ paddingHorizontal: phone ? 14 : 18, paddingTop: phone ? 6 : 8, paddingBottom: phone ? bottom + 8 : Math.max(bottom, 10) + 16 }}>
+      <Panel radius={phone ? 24 : 29} style={{ height: phone ? 48 : 58, flexDirection: "row", alignItems: "center", paddingLeft: 22, paddingRight: phone ? 5 : 7 }}>
+        <Text numberOfLines={1} style={font(500, 14, { color: can ? panel.ink : panel.sub, flex: 1 })}>{can ? t.selected(count) : t.selectThoughts}</Text>
+        <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel={t.cancelSelection} hitSlop={8} style={({ pressed }) => [{ paddingHorizontal: 14, height: H, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+          <Text style={font(500, 14, { color: panel.sub })}>{t.cancel}</Text>
+        </Pressable>
+        <Pressable onPress={() => can && onDelete()} accessibilityRole="button" accessibilityLabel={t.deleteN(count)} accessibilityState={{ disabled: !can }} hitSlop={6}
+          style={({ pressed }) => [{ height: H, paddingHorizontal: 20, borderRadius: H / 2, backgroundColor: panel.ink, justifyContent: "center", opacity: can ? 1 : 0.3, transform: [{ scale: pressed && can ? 0.95 : 1 }] }, NO_RING]}>
+          <Text style={font(600, 14, { color: panel.bg })}>{t.delete}</Text>
+        </Pressable>
+      </Panel>
+    </View>
   )
 }
 

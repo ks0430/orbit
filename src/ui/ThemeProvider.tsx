@@ -4,8 +4,9 @@ import { Platform, StyleSheet, View } from "react-native"
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import { loadPhoto } from "../lib/photo"
 import { prefs } from "../lib/prefs"
-import { CARET, DEFAULT_LOOK, parseLook, resolveTheme, type Look, type Theme } from "../lib/themes"
+import { CARET, DEFAULT_LOOK, parseLook, resolveTheme, type Look, type Theme, type Tone } from "../lib/themes"
 import { crossfade } from "./crossfade"
+import { WORDS_FONT } from "./theme"
 
 type Ctx = {
   theme: Theme
@@ -21,6 +22,13 @@ const C = createContext<Ctx | null>(null)
 export const useLook = () => useContext(C)!
 export const useTheme = () => useContext(C)!.theme
 
+/** what is drawn inside takes the colours of the panel it stands on (Classic's white and smoky glass), not the page's */
+export function OnTone({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const c = useContext(C)!
+  const value = useMemo(() => ({ ...c, theme: { ...c.theme, ...tone, danger: tone.dark ? "#F0827B" : "#B83A33" } }), [c, tone])
+  return <C.Provider value={value}>{children}</C.Provider>
+}
+
 const web = Platform.OS === "web" && typeof document !== "undefined"
 /** the web can read the saved look at once (AsyncStorage is localStorage there): right from the first frame */
 const saved = (): Look | null => {
@@ -34,6 +42,7 @@ function paintDocument(t: Theme) {
   h.style.setProperty("--page", t.page)
   h.style.setProperty("--ink", t.ink)
   h.style.setProperty("--ring", t.ring)
+  h.style.setProperty("--words", WORDS_FONT[t.classic ? "classic" : "plain"])
   h.style.colorScheme = t.dark ? "dark" : "light"
   document.body.style.background = t.page
   let m = document.querySelector('meta[name="theme-color"]')

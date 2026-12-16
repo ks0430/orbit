@@ -32,8 +32,21 @@ const PATHS = {
 } as const
 export type IconName = keyof typeof PATHS | "search" | "copy" | "google"
 
+/** Classic's own drawings of some of them, on a 16 grid */
+const CLASSIC: Partial<Record<IconName, string>> = {
+  search: "M11.3 7a4.3 4.3 0 1 1-8.6 0a4.3 4.3 0 1 1 8.6 0M10.2 10.2 13.5 13.5",
+  filter: "M2.6 3.4h10.8L9.3 8.3v4.3H6.7V8.3Z",
+  calendar: "M4.5 3h7a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM2.5 6.5h11M5.5 1.8v2.4M10.5 1.8v2.4",
+  list: "M6 4.5h7.5M6 8h7.5M6 11.5h7.5M3 4.5h.01M3 8h.01M3 11.5h.01",
+  sessions: "M4.1 2.5h7.8a1.6 1.6 0 0 1 1.6 1.6v1.3a1.6 1.6 0 0 1-1.6 1.6H4.1a1.6 1.6 0 0 1-1.6-1.6V4.1a1.6 1.6 0 0 1 1.6-1.6ZM4.1 9h7.8a1.6 1.6 0 0 1 1.6 1.6v1.3a1.6 1.6 0 0 1-1.6 1.6H4.1a1.6 1.6 0 0 1-1.6-1.6v-1.3A1.6 1.6 0 0 1 4.1 9Z",
+  chat: "M3 4.2c0-.9.7-1.7 1.7-1.7h6.6c1 0 1.7.8 1.7 1.7v4.6c0 .9-.7 1.7-1.7 1.7H7.2L4.4 13v-2.5c-.8-.1-1.4-.8-1.4-1.7Z",
+  tag: "M2.8 3.9v3.4c0 .4.2.8.5 1.1l4.6 4.6c.5.5 1.3.5 1.8 0l3.2-3.2c.5-.5.5-1.3 0-1.8L8.3 3.4c-.3-.3-.7-.5-1.1-.5H3.8c-.6 0-1 .4-1 1ZM5.6 5.7h.01",
+  shuffle: "M12.8 8a4.8 4.8 0 1 1-1.6-3.6M11.6 1.8 11.4 4.6 8.6 4.4",
+  up: "M8 13V3M3.5 7.5 8 3l4.5 4.5",
+}
+
 export function Icon({ name, size = 18, color, sw = 1.7 }: { name: IconName; size?: number; color?: string; sw?: number }) {
-  const ink = useTheme().ink
+  const { ink, classic } = useTheme()
   const p = { stroke: color ?? ink, strokeWidth: name === "more" ? sw * 1.7 : sw, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const }
   if (name === "google") return (
     <Svg width={size} height={size} viewBox="0 0 16 16">
@@ -43,6 +56,8 @@ export function Icon({ name, size = 18, color, sw = 1.7 }: { name: IconName; siz
       <Path d="M8 3.5c1.1 0 2.1.4 2.9 1.1l2.1-2.1A7.4 7.4 0 0 0 1.3 4.7l2.5 1.9C4.4 4.8 6.1 3.5 8 3.5Z" fill="#EA4335" />
     </Svg>
   )
+  const old = classic && CLASSIC[name]
+  if (old) return <Svg width={size} height={size} viewBox="0 0 16 16"><Path d={old} {...p} strokeWidth={sw === 1.7 ? 1.5 : sw / 1.5} /></Svg>
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {name === "search" ? <><Circle cx="11" cy="11" r="6.5" {...p} /><Path d="M16 16l4.5 4.5" {...p} /></>
@@ -65,6 +80,7 @@ export const AccentGradient = ({ id }: { id: string }) => (
 )
 export function AccentCheck({ size = 18 }: { size?: number }) {
   const id = useSvgId("ck")
+  if (useTheme().classic) return <Icon name="check" size={16} sw={2.4} />
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Defs><AccentGradient id={id} /></Defs>
@@ -74,6 +90,7 @@ export function AccentCheck({ size = 18 }: { size?: number }) {
 }
 export function AccentDot({ size = 7 }: { size?: number }) {
   const id = useSvgId("dt")
+  if (useTheme().classic) return <Icon name="check" size={16} sw={2.4} />
   return (
     <Svg width={size} height={size}>
       <Defs><AccentGradient id={id} /></Defs>

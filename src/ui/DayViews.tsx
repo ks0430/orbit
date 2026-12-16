@@ -22,7 +22,7 @@ import { useTheme } from "./ThemeProvider"
 import { cjk, CLIP_Y, NO_RING, small } from "./theme"
 
 /** a new note rises a little and fades in (gentle ease-out, no spring bounce, so the list doesn't jump) */
-function SlideIn({ on, children, style }: { on: boolean; children: ReactNode; style?: any }) {
+export function SlideIn({ on, children, style }: { on: boolean; children: ReactNode; style?: any }) {
   const y = useSharedValue(on ? 18 : 0), o = useSharedValue(on ? 0 : 1)
   useEffect(() => {
     if (!on) return
@@ -34,7 +34,7 @@ function SlideIn({ on, children, style }: { on: boolean; children: ReactNode; st
 }
 
 /** a note just added to an open session fades in while the session grows to fit it (see Reveal) */
-function NewRow({ on, children }: { on: boolean; children: ReactNode }) {
+export function NewRow({ on, children }: { on: boolean; children: ReactNode }) {
   return on ? <Animated.View entering={FadeIn.duration(220).delay(60)}>{children}</Animated.View> : <>{children}</>
 }
 
@@ -64,7 +64,7 @@ function Check({ on }: { on: boolean }) {
 }
 
 /** a row leaves with a short fade (delete, bulk delete) */
-const OUT = FadeOut.duration(160)
+export const OUT = FadeOut.duration(160)
 
 /** "◐ Doing": a moon phase and the word in the status's colour; tap = next status (nothing in select mode). `bare` = the moon only */
 export function StatusMark({ status, tone, onPress, bare }: { status: Status; tone?: Tone; onPress?: () => void; bare?: boolean }) {
@@ -173,9 +173,13 @@ export function EmptyText({ text }: { text: string }) {
 // ---- Sessions ----
 const EASE = Easing.out(Easing.cubic)
 let trayAt = 0 // a tray opened or closed just now: the session's height follows it at once, gliding after it would cut it off
+export function useTrayMoves(tray: string | null) {
+  const was = useRef(tray)
+  if (was.current !== tray) { was.current = tray; trayAt = Date.now() }
+}
 /** opens/closes by animating height (content is measured, never scaled) with a soft fade; while open it also glides
  *  to the new height when a note is added. Stays mounted while closing. */
-function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
+export function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
   const [mounted, setMounted] = useState(open)
   const [ch, setCh] = useState(0)
   const first = useRef(open) // mounted already open (page load): show at full height, no animation
@@ -206,7 +210,7 @@ function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
 }
 
 /** "09:12 – 11:40 · 4"; with a tag filter: "· 5 of 11 notes" */
-const range = (s: Session & { total?: number }, nOfM: (n: number, m: number) => string) =>
+export const range = (s: Session & { total?: number }, nOfM: (n: number, m: number) => string) =>
   `${hhmm(s.start)} – ${hhmm(s.end)} · ${s.total != null ? nOfM(s.notes.length, s.total) : s.notes.length}`
 
 /** one session: its first words, the time, and (open) its notes on the same dotted timeline as List. Only the header toggles it:
@@ -244,8 +248,7 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
 }) {
   const { t } = useT()
   const th = useTheme()
-  const tray = useRef(h.tray)
-  if (tray.current !== h.tray) { tray.current = h.tray; trayAt = Date.now() }
+  useTrayMoves(h.tray)
   if (!sessions.length) return <EmptyText text={empty} />
   const glass = th.surface === "glass"
   return (

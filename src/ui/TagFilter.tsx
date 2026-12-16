@@ -19,6 +19,7 @@ export function TagFilterMenu({ open, onClose, tags, total, filter, onToggle, on
   open: boolean; onClose: () => void; tags: { tag: string; count: number }[]; total: number; filter: string[]; onToggle: (tag: string) => void; onAll: () => void
 }) {
   const top = useSafeAreaInsets().top
+  const { classic } = useTheme()
   const phone = usePhone()
   const { width: winW } = useWindowDimensions()
   const { t, font } = useT()
@@ -26,27 +27,27 @@ export function TagFilterMenu({ open, onClose, tags, total, filter, onToggle, on
   const color = useTagColor()
   const chosen = new Set(filter.map((x) => x.toLowerCase()))
   const [pick, setPick] = useState<{ tag: string; at: { x: number; y: number } } | null>(null)
-  const size = phone ? 17 : 15
+  const big = phone && !classic, size = big ? 17 : 15
   const line = (name: string, n: number, on: boolean, c?: string) => (
     <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1 }}>
       <Text numberOfLines={1} style={cjk(on ? 600 : 400, size, { color: tone.ink, flexShrink: 1 })}>{name}</Text>
       {c && <View style={{ width: 7, height: 7, borderRadius: 4, marginLeft: 8, backgroundColor: dotColor(c, tone) }} />}
-      <Text style={cjk(400, phone ? 14 : 13, { color: tone.sub, marginLeft: 9 })}>{n}</Text>
+      <Text style={cjk(400, big ? 14 : 13, { color: tone.sub, marginLeft: 9 })}>{n}</Text>
     </View>
   )
   const body = (
     <>
-      <SheetTitle right={phone ? (
+      {!classic && <SheetTitle right={phone ? (
         <Pressable onPress={onClose} accessibilityRole="button" hitSlop={12} style={({ pressed }) => [{ opacity: pressed ? 0.5 : 1 }, NO_RING]}><Text style={font(500, 15, { color: tone.ink })}>{t.done}</Text></Pressable>
-      ) : undefined}>{t.tagsLabel}</SheetTitle>
-      <Row compact={!phone} label={line(t.all, total, !filter.length)} on={!filter.length} onPress={onAll} right={!filter.length ? <AccentCheck /> : undefined} />
-      <Divider gap={phone ? 12 : 8} />
+      ) : undefined}>{t.tagsLabel}</SheetTitle>}
+      <Row compact={!big} label={line(t.all, total, !filter.length)} on={!filter.length} onPress={onAll} right={!filter.length ? <AccentCheck /> : undefined} />
+      <Divider gap={big ? 12 : 8} />
       {tags.map(({ tag, count }) => {
         const on = chosen.has(tag.toLowerCase())
         return (
           <Pressable key={tag} onPress={() => onToggle(tag)} delayLongPress={420} onLongPress={(e) => setPick({ tag, at: { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY } })}
             accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={tag}
-            style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: phone ? 43 : 38, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+            style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: big ? 43 : 38, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
             {line(tag, count, on, color(tag))}
             {on && <AccentCheck />}
           </Pressable>
@@ -56,6 +57,7 @@ export function TagFilterMenu({ open, onClose, tags, total, filter, onToggle, on
       <TagColorPopover tag={pick?.tag ?? null} at={pick?.at ?? null} onClose={() => setPick(null)} />
     </>
   )
+  if (phone && classic) return <Popover open={open} onClose={onClose} width={248} origin="top right" at={{ top: top + 50, right: 10 }}>{body}</Popover>
   if (phone) return <Sheet open={open} onClose={onClose}>{body}</Sheet>
   return <Popover open={open} onClose={onClose} width={272} origin="top right" at={{ top: top + 64, right: columnLeft(winW) + 12 }}>{body}</Popover>
 }
@@ -70,7 +72,7 @@ export function FilterStrip({ filter, onClear, onOpen }: { filter: string[]; onC
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 7, alignItems: "center" }}>
         {filter.map((tag) => (
           <Pressable key={tag} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${t.filterTags}: ${tag}`} hitSlop={6} style={NO_RING}>
-            <TagChip tag={tag} on={th} size={13.5} />
+            <TagChip tag={tag} on={th} size={13.5} dot />
           </Pressable>
         ))}
       </ScrollView>
@@ -104,7 +106,7 @@ export function FilterChips({ filter, onClear, onOpen, onFit, room: avail }: { f
   const size = (key: string) => (e: { nativeEvent: { layout: { width: number } } }) => { const x = Math.ceil(e.nativeEvent.layout.width); setW((m) => (m[key] === x ? m : { ...m, [key]: x })) }
   const chip = (tag: string, key: string, measure?: boolean) => (
     <Pressable key={key} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${t.filterTags}: ${tag}`} disabled={measure} hitSlop={8} onLayout={measure ? size(`c:${tag}`) : undefined} style={[{ flexShrink: 0 }, NO_RING]}>
-      <TagChip tag={tag} on={th} size={13} maxWidth={130} />
+      <TagChip tag={tag} on={th} size={13} maxWidth={130} dot />
     </Pressable>
   )
   const moreN = filter.length - (k || shown.length)

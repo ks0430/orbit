@@ -7,7 +7,8 @@ import { ELEMENTS, type ThemeId } from "../lib/themes"
 import { Orb } from "./Orb"
 import { useTheme } from "./ThemeProvider"
 
-type Pic = Exclude<ThemeId, "glass">
+type Drawn = "glass" | "classic" | "classic-grey"
+type Pic = Exclude<ThemeId, Drawn>
 const FULL: Record<Pic, ImageSourcePropType> = {
   eclipse: require("../../assets/elements/eclipse.webp"), saturn: require("../../assets/elements/saturn.webp"), pearl: require("../../assets/elements/pearl.webp"),
   moon: require("../../assets/elements/moon.webp"), blackhole: require("../../assets/elements/blackhole.webp"), ink: require("../../assets/elements/ink.webp"),
@@ -22,10 +23,11 @@ const THUMB: Record<Pic, ImageSourcePropType> = {
 }
 const uri = (id: Pic) => { const s = Image.resolveAssetSource?.(FULL[id]) as { uri?: string } | undefined; return s?.uri ?? (typeof FULL[id] === "string" ? (FULL[id] as unknown as string) : (FULL[id] as { uri?: string })?.uri) }
 const seen = new Set<ThemeId>()
+const drawn = (id: ThemeId): id is Drawn => !(id in FULL) // no picture to fetch
 
 /** web: fetch and decode a theme's picture before switching to it, so it is part of the cross-fade (never waits long) */
 export async function warmElement(id: ThemeId): Promise<void> {
-  if (Platform.OS !== "web" || id === "glass" || seen.has(id)) return
+  if (Platform.OS !== "web" || drawn(id) || seen.has(id)) return
   const src = uri(id)
   if (!src) return
   const img = new window.Image()
@@ -35,11 +37,11 @@ export async function warmElement(id: ThemeId): Promise<void> {
 
 /** the picture itself, `size` px square; fades in the first time it loads */
 export const ElementPicture = memo(function ElementPicture({ id, size, thumb }: { id: ThemeId; size: number; thumb?: boolean }) {
-  const [ok, setOk] = useState(thumb || id === "glass" || seen.has(id))
+  const [ok, setOk] = useState(thumb || drawn(id) || seen.has(id))
   const o = useSharedValue(ok ? 1 : 0)
   useEffect(() => { if (ok) o.value = withTiming(1, { duration: 320, easing: Easing.out(Easing.quad) }) }, [ok, o])
   const st = useAnimatedStyle(() => ({ opacity: o.value }))
-  if (id === "glass") return (
+  if (drawn(id)) return (
     <View style={{ width: size, height: size }}>
       <View style={{ position: "absolute", left: size * 0.1, top: size * 0.1 }}><Orb size={size * 0.8} /></View>
       {!thumb && <View style={{ position: "absolute", left: size * 0.02, top: size * 0.62 }}><Orb dark size={size * 0.26} /></View>}

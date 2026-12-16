@@ -13,6 +13,7 @@ import { ElementAt } from "../ui/Element"
 import { Enter } from "../ui/Enter"
 import { Glass, LIVE_BLUR } from "../ui/Glass"
 import { Bar, Hero, IconButton, PageRow } from "../ui/Header"
+import { Orb } from "../ui/Orb"
 import { Screen } from "../ui/Screen"
 import { useTagColor } from "../ui/tagColor"
 import { useTheme } from "../ui/ThemeProvider"
@@ -95,7 +96,7 @@ function Bubble({ b, i }: { b: B; i: number }) {
     f.value = withRepeat(withSequence(withTiming(1, { duration: dur, easing: Easing.inOut(Easing.sin) }), withTiming(-1, { duration: dur, easing: Easing.inOut(Easing.sin) })), -1, true)
   }, [f, i])
   const st = useAnimatedStyle(() => ({ transform: [{ translateX: x.value - b.d / 2 }, { translateY: y.value - b.d / 2 + f.value * 5 }] }))
-  const n = Math.max(22, b.d / 3.1)
+  const n = Math.max(22, b.d / (th.classic ? 3.6 : 3.1))
   // the words sit on the frosted bubble: measure their contrast against that, not the page
   const tone = { bg: th.dark ? "#2A2B33" : "#F4F4F6", sub: th.dark ? "#B4B6C0" : th.ink }
   return (
@@ -105,8 +106,8 @@ function Bubble({ b, i }: { b: B; i: number }) {
         <Pressable onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: b.tag } })} accessibilityRole="button" accessibilityLabel={t.bubble(b.tag, b.count)}
           style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.95 : 1 }] }, NO_RING]}>
           <Frost d={b.d}>
-            <Text style={inter(300, n, { color: th.ink, lineHeight: n * 1.05, letterSpacing: -0.04 * n })}>{b.count}</Text>
-            <Text numberOfLines={1} style={cjk(500, b.d > 100 ? 14 : 12.5, { color: tagOn(c, tone), marginTop: 3, maxWidth: b.d - 16 })}>{b.tag}</Text>
+            <Text style={inter(th.classic ? 200 : 300, n, { color: th.ink, lineHeight: n * 1.05, letterSpacing: -0.04 * n })}>{b.count}</Text>
+            <Text numberOfLines={1} style={cjk(th.classic ? 600 : 500, (b.d > 100 ? 14 : 12.5) - (th.classic ? 1.5 : 0), { color: tagOn(c, tone), marginTop: 3, maxWidth: b.d - 16 })}>{b.tag}</Text>
           </Frost>
         </Pressable>
       </Enter>
@@ -130,12 +131,12 @@ export default function Board() {
   }, [s.notes, s.tags, today, t])
   const shown = tags.slice(0, 12)
   const k = phone ? 1.96 * Math.min(1.15, w / 340) : Math.min(2.8, size.h / 230)
-  const bubbles = useMemo(() => pack(shown, size.w, size.h, seed, phone ? 172 : 256, phone ? 1 : 1.3), [shown, size, seed, phone]) // eslint-disable-line react-hooks/exhaustive-deps
+  const bubbles = useMemo(() => pack(shown, size.w, size.h, seed, phone && !th.classic ? 172 : th.classic ? 150 : 256, phone ? 1 : 1.3), [shown, size, seed, phone, th.classic]) // eslint-disable-line react-hooks/exhaustive-deps
   const sub = tags.length ? `${t.tags(tags.length)} · ${label}` : t.tags(0)
   const shuffle = tags.length > 0 && <IconButton icon="shuffle" label={t.shuffle} onPress={() => setSeed((x) => x + 1)} />
 
   return (
-    <Screen>
+    <Screen balls="board">
       {phone ? (
         <>
           <Bar label={t.menuItems.board} right={shuffle} />
@@ -144,6 +145,7 @@ export default function Board() {
       ) : <PageRow page="board" big={t.menuItems.board} small={sub} right={shuffle} />}
       <View style={{ flex: 1, marginHorizontal: phone ? 6 : EDGE, marginBottom: phone ? 14 : 30 }} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {size.w > 0 && <ElementAt cx={size.w / 2} cy={size.h * 0.42} k={k} />}
+        {size.w > 0 && th.classic?.orbs && <View pointerEvents="none" style={{ position: "absolute", left: size.w / 2 - 105, top: size.h * 0.42 - 105 }}><Orb dark size={210} /></View>}
         {bubbles.map((b, i) => <Bubble key={b.tag} b={b} i={i} />)}
         {tags.length === 0 && size.h > 0 && (
           <View style={{ position: "absolute", left: EDGE - 6, right: EDGE - 6, bottom: 24, alignItems: "center" }}>

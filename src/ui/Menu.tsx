@@ -44,7 +44,7 @@ export function Menu({ open, onClose, extra, calendar }: { open: boolean; onClos
   const signIn = () => { onClose(); router.push("/login") }
   const sync = s.sync === "syncing" ? t.sync.syncing : s.sync === "offline" ? t.sync.offline : s.sync === "error" ? t.sync.error : t.sync.synced
   const state = s.mode === "account" ? sync : s.mode === "demo" ? t.demoShort : t.onThisDevice
-  const c = !phone
+  const c = !phone || !!th.classic
   const word = (label: string, onPress: () => void, dot?: boolean) => (
     <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8} style={({ pressed }) => [{ flexDirection: "row", gap: 4, paddingVertical: 4, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
       <Text style={font(400, 13, { color: tone.sub })}>{label}</Text>
@@ -86,6 +86,7 @@ export function Menu({ open, onClose, extra, calendar }: { open: boolean; onClos
         right={s.sync === "error" && s.mode === "account" ? <Text style={font(400, c ? 13 : 14, { color: th.danger })}>{state}</Text> : state} />
     </>
   )
+  if (phone && th.classic) return <Popover open={open} onClose={onClose} width={account ? 264 : 236} origin="top left" at={{ top: top + 50, left: 10 }}>{body}</Popover>
   if (phone) return <Sheet open={open} onClose={onClose}>{body}</Sheet>
   return <Popover open={open} onClose={onClose} width={calendar && !account ? 336 : 272} pad={calendar && !account ? 16 : undefined} light={!!calendar} origin="top left" at={{ top: top + 62, left: columnLeft(winW) + (calendar && !account ? 0 : 8) }}>{body}</Popover>
 }
@@ -95,17 +96,21 @@ export type PickItem = { key: string; label: string; icon: IconName; on: boolean
 /** phones: the view button's sheet (List / Sessions / Tags / Chat · Week / Month) */
 export function PickMenu({ open, onClose, groups, onPick }: { open: boolean; onClose: () => void; groups: PickItem[][]; onPick: (key: string) => void }) {
   const tone = useSheetTone()
-  return (
-    <Sheet open={open} onClose={onClose}>
+  const top = useSafeAreaInsets().top
+  const { classic } = useTheme()
+  const body = (
+    <>
       {groups.map((g, gi) => (
         <View key={gi}>
-          {gi > 0 && <Divider />}
+          {gi > 0 && <Divider gap={classic ? 5 : undefined} />}
           {g.map((it) => (
-            <Row key={it.key} label={it.label} on={it.on} onPress={() => { onClose(); onPick(it.key) }}
-              left={<View style={{ width: 32 }}><Icon name={it.icon} color={it.on ? tone.ink : tone.sub} /></View>} right={it.on ? <AccentDot /> : undefined} />
+            <Row key={it.key} compact={!!classic} label={it.label} on={it.on} onPress={() => { onClose(); onPick(it.key) }}
+              left={<View style={{ width: classic ? 28 : 32 }}><Icon name={it.icon} color={it.on ? tone.ink : tone.sub} /></View>} right={it.on ? <AccentDot /> : undefined} />
           ))}
         </View>
       ))}
-    </Sheet>
+    </>
   )
+  if (classic) return <Popover open={open} onClose={onClose} width={176} pad={16} origin="top right" at={{ top: top + 50, right: 10 }}>{body}</Popover>
+  return <Sheet open={open} onClose={onClose}>{body}</Sheet>
 }

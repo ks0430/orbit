@@ -14,9 +14,12 @@ export function inter(w: W, size: number, extra?: TextStyle): TextStyle {
     ? { fontFamily: "Inter, 'Noto Sans SC', system-ui, sans-serif", fontWeight: String(w) as TextStyle["fontWeight"], fontSize: size, ...extra }
     : { fontFamily: INTER[w], fontSize: size, ...extra }
 }
+/** what --words holds (set by ThemeProvider): the font of text that is often Chinese. Classic has Noto Sans SC first */
+export const WORDS_FONT = { plain: "Inter, 'Noto Sans SC', system-ui, sans-serif", classic: "'Noto Sans SC', Inter, system-ui, sans-serif" }
+const WORDS = `var(--words, ${WORDS_FONT.plain})`
 /** text that is often Chinese: Inter + Noto Sans SC on the web, the system font (PingFang / Noto) on phones */
 export function cjk(w: W, size: number, extra?: TextStyle): TextStyle {
-  return web ? inter(w, size, extra) : { fontWeight: String(w) as TextStyle["fontWeight"], fontSize: size, ...extra }
+  return web ? { ...inter(w, size), fontFamily: WORDS, ...extra } : { fontWeight: String(w) as TextStyle["fontWeight"], fontSize: size, ...extra }
 }
 
 /** times and small labels */

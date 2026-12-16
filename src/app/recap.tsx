@@ -10,11 +10,11 @@ import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { addDays, dailySeries, dayKey, monthRange, notesInRange, startOfDay, tagCounts, weekRange } from "../lib/notes"
 import { useStore } from "../lib/store"
-import { ACCENT } from "../lib/themes"
+import { ACCENT, mix } from "../lib/themes"
 import { Backdrop } from "../ui/Backdrop"
 import { useDims } from "../ui/compact"
 import { Enter } from "../ui/Enter"
-import { Surface } from "../ui/Glass"
+import { Panel, Surface } from "../ui/Glass"
 import { Bar, Hero, IconButton, PageRow, Tabs } from "../ui/Header"
 import { Icon } from "../ui/Icon"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
@@ -67,8 +67,8 @@ export default function Recap() {
           <Pressable key={p.day} onPress={() => (pick === i && p.count ? read(p.day) : setPick(i))} accessibilityRole="button" accessibilityState={{ selected: i === sel }} accessibilityLabel={tr.readDay(dates.dayMonth(lang, p.day), p.count)}
             style={[{ flex: 1, height: H + 42, alignItems: "center", justifyContent: "flex-end" }, NO_RING]}>
             {on && <Text style={[inter(600, 12, { color: th.ink, lineHeight: 15, marginBottom: 7, width: 40, textAlign: "center" })]}>{p.count}</Text>}
-            {on ? <LinearGradient colors={[ACCENT[2], ACCENT[1], ACCENT[0]]} style={{ width: bar, height: h, borderRadius: bar / 2 }} />
-              : <View style={{ width: bar, height: h, borderRadius: bar / 2, backgroundColor: p.count ? th.ink : th.ring }} />}
+            {on && !th.classic ? <LinearGradient colors={[ACCENT[2], ACCENT[1], ACCENT[0]]} style={{ width: bar, height: h, borderRadius: bar / 2 }} />
+              : <View style={{ width: bar, height: h, borderRadius: bar / 2, backgroundColor: !p.count ? th.ring : th.classic && !on ? mix(th.ink, th.page, 0.5) : th.ink }} />}
             <View style={{ height: 24, width: 30, alignItems: "center", justifyContent: "flex-end" }}>
               <Text style={(lang === "zh" ? cjk : inter)(i === sel ? 500 : 400, 12, { color: i === sel ? th.ink : th.sub, lineHeight: 15 })}>{name}</Text>
             </View>
@@ -98,28 +98,41 @@ export default function Recap() {
       ))}
     </View>
   )
+  // Classic: a glass pill per tag, the first one smoky
+  const pills = th.classic && top.map((t, i) => {
+    const on = i ? th.classic!.panel : th.classic!.smoke
+    return (
+      <Pressable key={t.tag} onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: t.tag } })} accessibilityRole="button" style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }, NO_RING]}>
+        <Panel smoke={!i} radius={22} style={{ height: phone ? 50 : 54, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <Text numberOfLines={1} style={cjk(500, 15, { color: tagTitle(colorOf(t.tag), on), flexShrink: 1 })}>{t.tag}</Text>
+          <Text style={inter(200, 26, { color: on.ink })}>{t.count}</Text>
+        </Panel>
+      </Pressable>
+    )
+  })
+  const tagBox = pills && pills.length > 0 ? <View style={{ gap: phone ? 8 : 10, marginHorizontal: phone ? -12 : -6 }}>{pills}</View> : <Surface>{tags}</Surface>
   const scopes = <Tabs value={scope} underline={false} gap={22} onChange={(k) => { setScope(k); setPick(null) }} items={[{ key: "week", label: tr.scopes.week }, { key: "month", label: tr.scopes.month }]} />
   const unit = notes.length === 1 && lang === "en" ? "thought" : tr.thoughtsUnit
 
   if (phone) return (
-    <Screen>
+    <Screen balls="recap">
       <Bar label={tr.menuItems.recap} right={copyBtn} />
       <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: EDGE, paddingBottom: 16 }}>
         <Hero title={title} sub={label} number={String(notes.length)} unit={unit} h={0} />
         <Surface style={{ marginTop: short ? 4 : 12 }}>{chart}{dayLine}</Surface>
-        <Surface style={{ marginTop: short ? 18 : 26 }}>{tags}</Surface>
+        <View style={{ marginTop: short ? 18 : 26 }}>{tagBox}</View>
       </ScrollView>
       <View style={{ paddingHorizontal: EDGE, paddingTop: 12, paddingBottom: bottom + (short ? 12 : 24) }}>{scopes}</View>
     </Screen>
   )
   const colW = Math.min(w, COLUMN_MAX) - 2 * EDGE
   return (
-    <Screen>
+    <Screen balls="recap">
       <PageRow page="recap" big={title} small={label} right={copyBtn} />
       <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: EDGE, paddingBottom: 40, flexGrow: 1 }}>
         <View style={{ flexGrow: 1, maxHeight: aside && th.element ? 620 : 440, minHeight: aside && th.element ? 520 : 420 }}>
           {aside && <View style={{ position: "absolute", left: -EDGE, right: -EDGE, top: 0, height: 400 }}><Backdrop place="aside" /></View>}
-          <Text style={inter(600, 84, { color: th.ink, letterSpacing: -3.8, lineHeight: 88, marginTop: 26 })}>{notes.length}</Text>
+          <Text style={inter(th.classic ? 200 : 600, 84, { color: th.ink, letterSpacing: -3.8, lineHeight: 88, marginTop: 26 })}>{notes.length}</Text>
           <Text style={font(400, 14, { color: th.sub, marginTop: 5 })}>{unit}</Text>
           <View style={{ flex: 1, minHeight: 40 }} />
           <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 48 }}>
@@ -127,7 +140,7 @@ export default function Recap() {
               <Surface>{chart}<View style={{ minHeight: 34 }}>{dayLine}</View></Surface>
               <View style={{ marginTop: 16 }}>{scopes}</View>
             </View>
-            <View style={{ width: 240, marginBottom: 74 }}><Surface>{tags}</Surface></View>
+            <View style={{ width: 240, marginBottom: 74 }}>{tagBox}</View>
           </View>
         </View>
       </ScrollView>

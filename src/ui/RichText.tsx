@@ -4,7 +4,7 @@
 import { memo, useCallback, useRef, type ReactNode } from "react"
 import { Linking, Platform, Pressable, Text, View, type TextStyle } from "react-native"
 import { isSimple, parseRich, type Block, type Span } from "../lib/rich"
-import { chipOn, mix, type Tone } from "../lib/themes"
+import { chipOn, mix, tagOn, type Tone } from "../lib/themes"
 import { Icon } from "./Icon"
 import { TagChip } from "./TagChip"
 import { useTagColor } from "./tagColor"
@@ -41,10 +41,11 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
   const theme = useTheme()
   const on = tone ?? theme
   const blocks = parseRich(text)
-  const ink = done ? on.sub : on.ink
+  const classic = !!theme.classic
+  const ink = !done ? on.ink : classic ? mix(on.ink, on.bg, 0.55) : on.sub
   const sub = on.sub
   const simple = isSimple(blocks)
-  const line = size * (simple ? 1.5 : 1.55) // longer notes get more air
+  const line = size * (simple || classic ? 1.5 : 1.55) // longer notes get more air
   const base = (extra?: TextStyle) => cjk(weight, size, { lineHeight: line, color: ink, flexShrink: 1, ...extra })
   const look = { size, weight, on, inert, ink }
   const tags = tail ? tail.split(" ") : []
@@ -56,11 +57,12 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
     return tags.length ? <Chips tags={tags} on={on} size={size} done={done}>{words}</Chips> : words
   }
   const cols = columns(blocks, size)
-  const labels = blocks.map((_, i) => isLabel(blocks, i))
+  const labels = blocks.map((_, i) => !classic && isLabel(blocks, i))
+  const title = (level: number) => (classic ? size + 3 - level : size + 1 + (3 - level) * 1.5)
   return (
     <View style={{ flexShrink: 1 }}>
       {blocks.map((b, i) => {
-        const marginTop = space(blocks[i - 1], b, size, labels[i], !!labels[i - 1])
+        const marginTop = classic ? spaceClassic(blocks[i - 1], b, size) : space(blocks[i - 1], b, size, labels[i], !!labels[i - 1])
         if (b.k === "hr") return <View key={i} style={{ height: 1, marginTop: marginTop + 3, marginBottom: 3, backgroundColor: on.hair }} />
         if (b.k === "code") return (
           <View key={i} style={{ marginTop, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 11, backgroundColor: on.code }}>
@@ -68,14 +70,14 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
           </View>
         )
         if (b.k === "quote") return (
-          <View key={i} style={{ marginTop, borderLeftWidth: 2, borderLeftColor: on.ring, paddingLeft: 11 }}>
+          <View key={i} style={{ marginTop, borderLeftWidth: 2, borderLeftColor: classic ? on.hair : on.ring, paddingLeft: 11 }}>
             <Text selectable style={base({ color: sub })}><Spans spans={b.spans} {...look} /></Text>
           </View>
         )
         if (b.k !== "li") return (
           <Text key={i} selectable accessibilityRole={b.k === "h" ? "header" : undefined}
-            style={b.k === "h" ? cjk(600, size + 1 + (3 - b.level) * 1.5, { lineHeight: line + 2, color: ink, marginTop }) : labels[i] ? cjk(600, size, { lineHeight: line, color: ink, marginTop }) : base({ marginTop })}>
-            <Spans spans={b.spans} {...look} {...(b.k === "h" ? { bold: true, size: size + 1 + (3 - b.level) * 1.5 } : labels[i] ? { bold: true } : {})} />
+            style={b.k === "h" ? cjk(600, title(b.level), { lineHeight: classic ? line : line + 2, color: ink, marginTop }) : labels[i] ? cjk(600, size, { lineHeight: line, color: ink, marginTop }) : base({ marginTop })}>
+            <Spans spans={b.spans} {...look} {...(b.k === "h" ? { bold: true, size: title(b.level) } : labels[i] ? { bold: true } : {})} />
           </Text>
         )
         const { left, width } = cols[i]
@@ -89,7 +91,7 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
                 : b.marker ? <Text selectable={false} style={cjk(weight, size, { lineHeight: line, color: sub, fontVariant: ["tabular-nums"] })}>{b.marker}</Text> : null}
             </View>
             <View style={{ flexShrink: 1 }}>
-              <Text selectable style={base(ticked && !done ? { color: sub } : undefined)}><Spans spans={b.spans} {...look} /></Text>
+              <Text selectable style={base(ticked && !done ? { color: classic && !on.dark ? "#7B828E" : sub } : undefined)}><Spans spans={b.spans} {...look} /></Text>
             </View>
           </>
         )
@@ -123,8 +125,9 @@ function Chips({ tags, on, size, done, children }: { tags: string[]; on: Tone; s
 
 /** a tag inside a sentence. Text inside text can only be a rounded chip on the web; the apps ignore its padding and
  *  corners, so there it is the chip's text alone */
-function Tag({ tag, on, size, bold }: { tag: string; on: Tone; size: number; bold?: boolean }) {
-  const { fill, text } = chipOn(useTagColor()(tag), on)
+function Tag({ tag, on, size, bold, dim }: { tag: string; on: Tone; size: number; bold?: boolean; /** on a finished note */ dim?: boolean }) {
+  const picked = useTagColor()(tag), { fill, text } = chipOn(picked, on)
+  if (useTheme().classic) return <Text style={cjk(bold ? 600 : 500, size, { color: dim ? undefined : picked ? tagOn(picked, on) : on.ink })}>#{tag}</Text>
   return <Text style={cjk(bold ? 600 : 500, web ? size - 2 : size, { color: text, ...(web ? { backgroundColor: fill, borderRadius: 99, paddingHorizontal: 7, paddingVertical: 1.5, whiteSpace: "nowrap" } as object : null) })}>#{tag}</Text>
 }
 
@@ -141,6 +144,16 @@ function space(prev: Block | undefined, b: Block, size: number, label: boolean, 
   // short items sit close, like a plain list; items that run over several lines need a gap to stand apart
   if (b.k === "li" && prev.k === "li") return b.gap ? size * 0.7 : long(b) || long(prev) ? size * 0.5 : size * 0.16
   return b.gap ? size * 0.75 : size * 0.4
+}
+
+/** the same in Classic: everything a little closer */
+function spaceClassic(prev: Block | undefined, b: Block, size: number): number {
+  if (!prev) return 0
+  if (prev.k === "h") return b.gap ? 5 : 3
+  if (b.k === "h") return b.gap ? size * 0.95 : size * 0.6
+  if (b.k === "li" && prev.k === "li") return b.gap ? 7 : 3
+  const calm = [b.k, prev.k].some((k) => k === "code" || k === "quote" || k === "hr")
+  return b.gap ? size * 0.65 : calm ? 6 : 3
 }
 
 /** a short line right above a list ("Before we go") is that list's title: drawn semibold, like a small heading */
@@ -185,9 +198,9 @@ function Tick({ on, tone, done, top }: { on: boolean; tone: Tone; done?: boolean
 
 const open = (url: string) => { Linking.openURL(url).catch(() => {}) }
 
-function Spans({ spans, size, weight, on, inert, bold }: { spans: Span[]; size: number; weight: number; on: Tone; inert?: boolean; ink: string; bold?: boolean }) {
+function Spans({ spans, size, weight, on, inert, ink, bold }: { spans: Span[]; size: number; weight: number; on: Tone; inert?: boolean; ink: string; bold?: boolean }) {
   return spans.map((s, i) => {
-    if (s.tag) return <Tag key={i} tag={s.tag} on={on} size={size} bold={bold || s.b} />
+    if (s.tag) return <Tag key={i} tag={s.tag} on={on} size={size} bold={bold || s.b} dim={ink !== on.ink} />
     const st: { -readonly [K in keyof TextStyle]: TextStyle[K] } = {}
     if (s.b && !bold) st.fontWeight = weight === 500 ? "700" : "600"
     if (s.i) st.fontStyle = "italic"

@@ -7,6 +7,7 @@ import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { dayPhase } from "../lib/moon"
 import { arcLine, countsByDay, dayKey, hourOf, monthGrid, monthMood, notesInRange, type Note, type Session } from "../lib/notes"
+import { ClassicMonth, ClassicWeek } from "./ClassicZoom"
 import { useDims } from "./compact"
 import { Surface } from "./Glass"
 import { AccentGradient, Phase, useSvgId } from "./Icon"
@@ -28,12 +29,16 @@ function Dot({ r, accent }: { r: number; accent: boolean }) {
   )
 }
 
-export function WeekView({ days, today, onDot, onDay }: {
+export function WeekView(p: WeekProps) {
+  return useTheme().classic ? <ClassicWeek {...p} /> : <PlainWeek {...p} />
+}
+type WeekProps = {
   days: { day: number; sessions: Session[] }[]
   today: number
   onDot: (day: number, session: Session) => void
   onDay: (day: number) => void
-}) {
+}
+function PlainWeek({ days, today, onDot, onDay }: WeekProps) {
   const { t, lang } = useT()
   const th = useTheme()
   const { short } = useDims()
@@ -74,7 +79,11 @@ export function WeekView({ days, today, onDot, onDay }: {
   )
 }
 
-export function MonthView({ notes, month, today, onDay }: { notes: Note[]; month: number; today: number; onDay: (day: number) => void }) {
+type MonthProps = { notes: Note[]; month: number; today: number; onDay: (day: number) => void }
+export function MonthView(p: MonthProps) {
+  return useTheme().classic ? <ClassicMonth {...p} /> : <PlainMonth {...p} />
+}
+function PlainMonth({ notes, month, today, onDay }: MonthProps) {
   const { t, lang } = useT()
   const th = useTheme()
   const { short, phone } = useDims()

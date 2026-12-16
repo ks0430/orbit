@@ -1,0 +1,298 @@
+/** Classic's day views: everything on frosted panels. List (dots on a thin line), Sessions (white cards that open smoky),
+ *  Tags (a card per tag), Chat (glass bubbles). Gestures, the tray and the data are the same as in DayViews. */
+import { useEffect, useState, type ReactNode } from "react"
+import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native"
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
+import { useT } from "../lib/lang"
+import { hhmm, parseTags, stripTrailingTags, type Note, type Session, type Status, type TagGroup } from "../lib/notes"
+import { isSimple, parseRich, plain } from "../lib/rich"
+import { alpha, mix, statusPill } from "../lib/themes"
+import type { Place } from "../lib/tray"
+import { usePhone } from "./compact"
+import { NewRow, OUT, range, Reveal, SlideIn, useTrayMoves, type RowHandlers } from "./DayViews"
+import { DarkVeil, Glass, Panel } from "./Glass"
+import { Icon } from "./Icon"
+import { SwipeRow, Words } from "./NoteRow"
+import { NoteTray } from "./NoteTray"
+import { RichText } from "./RichText"
+import { TagChip } from "./TagChip"
+import { dotColor, tagTitle, useTagColor } from "./tagColor"
+import { TagColorPopover } from "./TagColorPicker"
+import { OnTone, useTheme } from "./ThemeProvider"
+import { cjk, inter, NO_RING } from "./theme"
+
+const TRAY_MAX = 430
+const time = (color: string, extra?: object) => inter(500, 11, { color, fontVariant: ["tabular-nums"], ...extra })
+
+/** select mode: an empty ring, or a filled circle with a tick */
+function Check({ on }: { on: boolean }) {
+  const t = useTheme()
+  const o = useSharedValue(on ? 1 : 0)
+  useEffect(() => { o.value = withTiming(on ? 1 : 0, { duration: 120, easing: Easing.out(Easing.quad) }) }, [on, o])
+  const st = useAnimatedStyle(() => ({ opacity: o.value }))
+  const size = { width: 20, height: 20, borderRadius: 10 }
+  return (
+    <Animated.View entering={FadeIn.duration(150)} style={[size, { borderWidth: 1.5, borderColor: t.ring, backgroundColor: t.dark ? "transparent" : "rgba(255,255,255,0.6)" }]}>
+      <Animated.View style={[size, { position: "absolute", left: -1.5, top: -1.5, backgroundColor: t.ink, alignItems: "center", justifyContent: "center" }, st]}>
+        <Icon name="check" size={13} color={t.bg} sw={2.8} />
+      </Animated.View>
+    </Animated.View>
+  )
+}
+
+/** select mode: a tap selects the note; `check` = its circle at the left */
+function Pick({ note, h, children, check = true }: { note: Note; h: RowHandlers; children: ReactNode; check?: boolean }) {
+  if (!h.selected) return <>{children}</>
+  const on = h.selected.has(note.id)
+  return (
+    <Pressable onPress={() => h.onToggle(note)} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={plain(stripTrailingTags(note.body)).slice(0, 60)} style={NO_RING}>
+      {check ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><Check on={on} /><View style={{ flexShrink: 1, flexGrow: 1 }}>{children}</View></View> : children}
+    </Pressable>
+  )
+}
+
+const GLYPH: Record<Status, string> = { todo: "○", doing: "◐", done: "✓" }
+/** "◐ Doing"; tap = next status */
+function StatusPill({ status, onPress }: { status: Status; onPress?: () => void }) {
+  const { t, font } = useT()
+  const { fill, word } = statusPill(status, useTheme())
+  const style = { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 9, paddingVertical: 2, paddingLeft: 6, paddingRight: 8, backgroundColor: fill } as const
+  const body = (
+    <>
+      <Text selectable={false} style={inter(500, 10, { color: word, lineHeight: 14 })}>{GLYPH[status]}</Text>
+      <Text selectable={false} style={font(500, 10, { color: word, lineHeight: 14 })}>{t.status[status]}</Text>
+    </>
+  )
+  if (!onPress) return <View style={style}>{body}</View>
+  return <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[status])} style={[style, NO_RING]}>{body}</Pressable>
+}
+
+/** the words, then the tags as chips: beside a short note; on a row of their own with the status, or under lists. Never
+ *  flex:1 (see Body in DayViews). `strong` = the newest note */
+function Body({ note, h, strong, size = 15 }: { note: Note; h: RowHandlers; strong?: boolean; size?: number }) {
+  const t = useTheme()
+  const text = stripTrailingTags(note.body)
+  const inText = new Set(parseTags(text).map((x) => x.toLowerCase()))
+  const tags = parseTags(note.body).filter((x) => !inText.has(x.toLowerCase()))
+  const simple = isSimple(parseRich(text)), off = !!h.selected
+  const words = text !== "" && (
+    <RichText text={text} size={size} weight={strong && simple ? 500 : t.dark ? 300 : 400} done={note.status === "done"} inert={off} onCheck={off ? undefined : (line) => h.onCheck(note, line)} />
+  )
+  const chips = tags.map((x) => <TagChip key={x} tag={x} on={t} solid={strong} />)
+  if (!note.status && simple) return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 4, flexShrink: 1 }}>{words}{chips}</View>
+  )
+  return (
+    <View style={{ flexShrink: 1 }}>
+      {words}
+      {(note.status || chips.length > 0) && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: !words ? 0 : simple ? 5 : 9 }}>
+          {note.status && <StatusPill status={note.status} onPress={off ? undefined : () => h.onStatus(note)} />}
+          {chips}
+        </View>
+      )}
+    </View>
+  )
+}
+
+/** a short white glow behind a note that was just written */
+function Glow({ on }: { on: boolean }) {
+  const { dark, classic } = useTheme()
+  const o = useSharedValue(on ? 0.7 : 0)
+  useEffect(() => { if (on) o.value = withDelay(250, withTiming(0, { duration: 1100, easing: Easing.out(Easing.quad) })) }, [on, o])
+  const st = useAnimatedStyle(() => ({ opacity: o.value }))
+  if (!on || dark) return null
+  return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: -10, right: -10, top: 2, bottom: 2, borderRadius: 16, ...(classic?.flat ? { backgroundColor: "#EDEEF1" } : { backgroundColor: "rgba(255,255,255,0.9)", boxShadow: "0px 0px 24px rgba(255,255,255,0.95)" }) }, st]} />
+}
+
+/** the tray under a row's words; on phones it needs the whole width, from the time on */
+function Tray({ note, h, place, left, gap }: { note: Note; h: RowHandlers; place: Place; left: number; gap: number }) {
+  const phone = usePhone()
+  return <View style={{ marginLeft: phone ? Math.min(left, 24) : left, marginRight: phone ? -10 : 0, maxWidth: TRAY_MAX }}><NoteTray note={note} h={h} place={place} lift={gap - 4} after={gap} /></View>
+}
+
+export function ClassicEmpty({ text }: { text: string }) {
+  const { panel } = useTheme().classic!
+  return <Panel style={{ paddingVertical: 26, paddingHorizontal: 24 }}><Text style={cjk(300, 14.5, { color: panel.sub, lineHeight: 22 })}>{text}</Text></Panel>
+}
+
+// ---- List ----
+/** a dot on the thin line, the time, the words. The newest: a black dot with a halo, its words a little bolder */
+function ListRow({ note, h, first, last, gap }: { note: Note; h: RowHandlers; first: boolean; last: boolean; /** above the first note of a session */ gap: number }) {
+  const t = useTheme()
+  const place: Place = { key: note.id }
+  const line = { position: "absolute", left: 3, width: 1, backgroundColor: t.hair } as const
+  return (
+    <View style={{ paddingTop: gap }}>
+      {!first && <View style={[line, { top: 0, height: gap + 23 }]} />}
+      {!last && <View style={[line, { top: gap + 23, bottom: 0 }]} />}
+      <Glow on={note.id === h.lastAdded} />
+      <Pick note={note} h={h} check={false}>
+        <SwipeRow note={note} h={h} place={place} style={{ flexDirection: "row", gap: 16, paddingVertical: 12 }}>
+          {h.selected ? <View style={{ width: 8, alignItems: "center", marginTop: 2 }}><View style={{ position: "absolute" }}><Check on={h.selected.has(note.id)} /></View></View>
+            : <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 7, backgroundColor: last ? t.ink : mix(t.ink, t.bg, 0.65), ...(last ? { boxShadow: `0px 0px 0px 4px ${alpha(t.ink, 0.12)}` } : {}) }} />}
+          <Text style={time(t.sub, { width: 34, paddingTop: 3 })}>{hhmm(note.created)}</Text>
+          <Words clip={22} style={{ flex: 1 }} acts={-5}><Body note={note} strong={last} h={h} /></Words>
+        </SwipeRow>
+      </Pick>
+      <Tray note={note} h={h} place={place} left={74} gap={12} />
+    </View>
+  )
+}
+
+export function ClassicList({ notes, sessions, h, empty }: { notes: Note[]; sessions: Session[]; h: RowHandlers; empty: string }) {
+  if (!notes.length) return <ClassicEmpty text={empty} />
+  const starts = new Set(sessions.map((s) => s.notes[0]?.id))
+  return (
+    <Panel style={{ paddingVertical: 12, paddingHorizontal: 22 }}>
+      {notes.map((n, i) => (
+        <Animated.View key={n.id} exiting={OUT}>
+          <SlideIn on={n.id === h.lastAdded}><ListRow note={n} h={h} first={i === 0} last={i === notes.length - 1} gap={i > 0 && starts.has(n.id) ? 10 : 0} /></SlideIn>
+        </Animated.View>
+      ))}
+    </Panel>
+  )
+}
+
+/** the time and the words, in an open session or a tag's card */
+function Row({ note, h, place, timeW }: { note: Note; h: RowHandlers; place: Place; timeW?: number }) {
+  const t = useTheme()
+  return (
+    <View>
+      <Pick note={note} h={h}>
+        <SwipeRow note={note} h={h} place={place} style={{ flexDirection: "row", gap: 14, paddingVertical: 8 }}>
+          <Text style={time(t.sub, { paddingTop: 3, width: timeW })}>{hhmm(note.created)}</Text>
+          <Words clip={20} style={{ flex: 1 }} acts={-5}><Body note={note} size={14.5} h={h} /></Words>
+        </SwipeRow>
+      </Pick>
+      <Tray note={note} h={h} place={place} left={usePhone() ? 0 : (timeW ?? 31) + 14} gap={8} />
+    </View>
+  )
+}
+
+// ---- Sessions ----
+/** a white card that turns smoky as it opens. Only its header toggles it: tapping empty space leaves it open */
+function Fold({ s, isOpen, onPress, h }: { s: Session & { total?: number }; isOpen: boolean; onPress: () => void; h: RowHandlers }) {
+  const { t } = useT()
+  const { panel, smoke } = useTheme().classic!
+  const on = isOpen ? smoke : panel
+  return (
+    <Glass dark={panel.dark} radius={26}>
+      <DarkVeil on={isOpen} radius={26} />
+      <Pressable onPress={onPress} accessibilityRole="button" aria-expanded={isOpen} style={[{ paddingVertical: 18, paddingHorizontal: 20, flexDirection: "row", alignItems: "center", gap: 12 }, NO_RING]}>
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={cjk(600, 15, { color: on.ink })}>{s.title === "Untitled" ? t.untitled : s.title}</Text>
+          <Text style={time(on.sub, { marginTop: 4 })}>{range(s, t.nOfM)}</Text>
+        </View>
+        <Icon name={isOpen ? "down" : "chev"} size={17} sw={1.9} color={on.sub} />
+      </Pressable>
+      <Reveal open={isOpen}>
+        <OnTone tone={smoke}>
+          <View style={{ paddingHorizontal: 20, paddingBottom: 18 }}>
+            <View style={{ height: 1, backgroundColor: smoke.hair }} />
+            {s.notes.map((n) => (
+              <Animated.View key={n.id} exiting={OUT}><NewRow on={n.id === h.lastAdded}><Row note={n} h={h} place={{ key: n.id }} /></NewRow></Animated.View>
+            ))}
+          </View>
+        </OnTone>
+      </Reveal>
+    </Glass>
+  )
+}
+
+export function ClassicSessions({ sessions, h, open, setOpen, empty }: {
+  sessions: (Session & { total?: number })[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
+}) {
+  useTrayMoves(h.tray)
+  if (!sessions.length) return <ClassicEmpty text={empty} />
+  return (
+    <View style={{ gap: 12 }}>
+      {sessions.map((s) => <Fold key={s.id} s={s} isOpen={s.id === open} h={h} onPress={() => { if (h.selected) { h.onToggleSession(s); setOpen(s.id) } else setOpen(s.id === open ? null : s.id) }} />)}
+    </View>
+  )
+}
+
+// ---- Tags ----
+/** a card's heading: dot and name, then "08:16 – 11:18 · 8 notes" with the status counts */
+function TagHead({ g }: { g: TagGroup }) {
+  const { t, font } = useT()
+  const th = useTheme()
+  const c = useTagColor()(g.tag ?? "")
+  const when = g.start === g.end ? hhmm(g.start) : `${hhmm(g.start)} – ${hhmm(g.end)}`
+  return (
+    <>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
+        <View style={{ width: 9, height: 9, borderRadius: 5, marginLeft: 1, backgroundColor: g.tag && c ? dotColor(c, th) : mix(th.ink, th.bg, g.tag ? 0.58 : 0.75) }} />
+        <Text numberOfLines={1} style={cjk(g.tag ? 600 : 500, 15, { flexShrink: 1, color: g.tag ? tagTitle(c, th) : th.sub })}>{g.tag ?? t.noTag}</Text>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 5, marginLeft: 18 }}>
+        <Text style={time(th.sub, { marginRight: 4 })}>{when} · {t.nNotes(g.notes.length)}</Text>
+        {(["doing", "todo", "done"] as const).filter((k) => g.counts[k] > 0).map((k) => {
+          const { fill, word } = statusPill(k, th)
+          return <View key={k} style={{ borderRadius: 9, paddingVertical: 2, paddingHorizontal: 8, backgroundColor: fill }}><Text style={font(500, 10, { color: word })}>{t.statusCount(k, g.counts[k])}</Text></View>
+        })}
+      </View>
+    </>
+  )
+}
+
+/** a white card per tag, always open and whole. Its heading picks the tag's colour; in select mode it selects all its notes */
+export function ClassicTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandlers; empty: string }) {
+  const { t } = useT()
+  const { panel } = useTheme().classic!
+  const [pick, setPick] = useState<{ tag: string; at: { x: number; y: number } } | null>(null)
+  if (!groups.length) return <ClassicEmpty text={empty} />
+  return (
+    <View style={{ gap: 12 }}>
+      {groups.map((g) => (
+        <Panel key={g.id} radius={26} style={{ paddingTop: 18, paddingBottom: 12, paddingHorizontal: 20 }}>
+          <Pressable disabled={!h.selected && !g.tag} accessibilityRole="button" accessibilityLabel={g.tag && !h.selected ? t.pickColour(g.tag) : undefined} style={[{ alignSelf: h.selected ? "stretch" : "flex-start" }, NO_RING]}
+            onPress={(e) => { if (h.selected) h.onToggleSession(g); else if (g.tag) setPick({ tag: g.tag, at: { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY } }) }}>
+            <TagHead g={g} />
+          </Pressable>
+          <View style={{ height: 1, backgroundColor: panel.hair, marginTop: 14, marginBottom: 4 }} />
+          {g.notes.map((n) => (
+            <Animated.View key={n.id} exiting={OUT}><NewRow on={n.id === h.lastAdded}><Row note={n} h={h} place={{ key: `${g.id}|${n.id}`, group: g.tag }} timeW={34} /></NewRow></Animated.View>
+          ))}
+        </Panel>
+      ))}
+      <TagColorPopover tag={pick?.tag ?? null} at={pick?.at ?? null} onClose={() => setPick(null)} />
+    </View>
+  )
+}
+
+// ---- Chat ----
+/** white glass bubbles, the newest one smoky */
+export function ClassicChat({ sessions, h, empty }: { sessions: Session[]; h: RowHandlers; empty: string }) {
+  const winW = useWindowDimensions().width
+  const t = useTheme()
+  if (!sessions.length) return <ClassicEmpty text={empty} />
+  const last = sessions[sessions.length - 1].notes.at(-1)!.id
+  // wide web: bubbles may take most of the (wider) column; phones keep the narrow chat bubble
+  const max = Platform.OS === "web" && winW >= 840 ? 560 : 270
+  return (
+    <View style={{ paddingHorizontal: 2 }}>
+      {sessions.map((s) => (
+        <View key={s.id}>
+          <Text style={time(t.sub, { textAlign: "center", marginTop: 14, marginBottom: 6 })}>{hhmm(s.start)}</Text>
+          {s.notes.map((n) => {
+            const place: Place = { key: n.id }
+            const box = { radius: 20, style: { maxWidth: max, paddingVertical: 10, paddingHorizontal: 16 } } as const
+            return (
+              <Animated.View key={n.id} exiting={OUT}>
+                <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: "flex-end" }}>
+                  <Pick note={n} h={h}>
+                    <SwipeRow note={n} h={h} place={place}>
+                      <Words acts="left"><Panel smoke={n.id === last} {...box}><Body note={n} size={14.5} h={h} /></Panel></Words>
+                    </SwipeRow>
+                  </Pick>
+                  <View style={{ width: "100%", maxWidth: TRAY_MAX }}><NoteTray note={n} h={h} place={place} after={8} /></View>
+                </SlideIn>
+              </Animated.View>
+            )
+          })}
+        </View>
+      ))}
+    </View>
+  )
+}

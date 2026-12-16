@@ -3,19 +3,21 @@ import { useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
-import { ELEMENTS, mix } from "../lib/themes"
+import { ELEMENTS } from "../lib/themes"
 import { useStore } from "../lib/store"
-import { useDims, usePhone } from "./compact"
+import { Arrows, type Steps } from "./Arrows"
+import { ClassicBar, ClassicHero, ClassicTitle, RoundButton, Segmented } from "./Classic"
+import { useDims } from "./compact"
 import { HeroElement } from "./Element"
 import { Icon, type IconName } from "./Icon"
 import { Menu, PAGES } from "./Menu"
-import { tip } from "./NoteTray"
 import { useTheme } from "./ThemeProvider"
 import { cjk, EDGE, inter, NO_RING } from "./theme"
 
 /** a plain icon with a comfortable tap area; `on` = a small ink dot (a filter is active), or the count when given */
 export function IconButton({ icon, onPress, label, on, badge, size = 18 }: { icon: IconName; onPress?: () => void; label: string; on?: boolean; badge?: number; size?: number }) {
   const t = useTheme()
+  if (t.classic) return <RoundButton icon={icon} onPress={onPress} label={label} on={on} badge={badge} />
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 4, bottom: 4 }}
       style={({ pressed }) => [{ width: 35, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
@@ -24,24 +26,6 @@ export function IconButton({ icon, onPress, label, on, badge, size = 18 }: { ico
         : on ? <View style={{ position: "absolute", right: 5, top: 9, width: 6, height: 6, borderRadius: 3, backgroundColor: t.ink }} /> : null}
     </Pressable>
   )
-}
-
-export type Steps = { back: () => void; next: () => void; /** nothing after today */ last: boolean; labels: [string, string] }
-/** ‹ and › beside a date: thin, no circle. `box` = the touch target of each, with the arrow placed inside it by `pad` (the
- *  space outside the two, and half the space between them); in a narrow bar they give way down to 28px */
-function Arrows({ steps, size, box, color, children, pad, sw = 1.7 }: { steps: Steps; size: number; box: { h: number }; color: string; children?: ReactNode; pad: [number, number]; sw?: number }) {
-  const t = useTheme()
-  const off = mix(t.ink, t.bg, 0.77)
-  const one = (next: boolean) => {
-    const no = next && steps.last
-    return (
-      <Pressable onPress={next ? steps.next : steps.back} disabled={no} accessibilityRole="button" accessibilityLabel={steps.labels[next ? 1 : 0]} aria-disabled={no} {...tip(steps.labels[next ? 1 : 0])}
-        style={({ pressed }) => [{ width: size + pad[0] + pad[1], minWidth: 28, flexShrink: 1, height: box.h, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, pad[0] !== pad[1] && { alignItems: next ? "flex-start" as const : "flex-end" as const, [next ? "paddingLeft" : "paddingRight"]: pad[1] }, NO_RING]}>
-        <Icon name={next ? "chev" : "left"} size={size} sw={sw} color={no ? off : color} />
-      </Pressable>
-    )
-  }
-  return <>{one(false)}{children}{one(true)}</>
 }
 
 /** wide: "15 Dec Today · Tue ⌄  ‹ ›". The arrows keep their place while they are used: the title's width changes from day to
@@ -55,20 +39,24 @@ export function DateSteps({ steps, children }: { steps: Steps; children: ReactNo
     <View style={{ flexDirection: "row", alignItems: "center" }} {...(Platform.OS === "web" ? { onPointerLeave: () => setHold(0) } : null)}>
       <View style={{ minWidth: hold }} ><View onLayout={(e) => { w.current = e.nativeEvent.layout.width }} style={{ alignSelf: "flex-start" }}>{children}</View></View>
       <View style={{ flexDirection: "row", marginLeft: 10 }}>
-        <Arrows steps={{ ...steps, back: keep(steps.back), next: keep(steps.next) }} size={16} sw={1.9} box={{ h: 40 }} pad={[9, 9]} color={t.ink} />
+        <Arrows steps={{ ...steps, back: keep(steps.back), next: keep(steps.next) }} size={t.classic ? 15 : 16} sw={1.9} box={{ h: 40 }} pad={[9, 9]} color={t.classic ? t.sub : t.ink} />
       </View>
     </View>
   )
 }
 
 /** phones: the slim top bar (plus the safe area): "Orbit ⌄" or a back arrow · centre title · icons */
-export function Bar({ label, back, title, onTitle, titleLabel, steps, right, menuExtra, plain }: {
+export function Bar(p: BarProps) {
+  return useTheme().classic ? <ClassicBar {...p} /> : <PlainBar {...p} />
+}
+export type BarProps = {
   label?: string; back?: () => void; title?: string; onTitle?: () => void; titleLabel?: string; /** ‹ title › */ steps?: Steps; right?: ReactNode
   /** Timeline's Day / Week / Month row inside the menu */
   menuExtra?: (close: () => void) => ReactNode
   /** replaces the label (select mode: "2 selected") */
   plain?: ReactNode
-}) {
+}
+function PlainBar({ label, back, title, onTitle, titleLabel, steps, right, menuExtra, plain }: BarProps) {
   const top = useSafeAreaInsets().top
   const { t, lang, font } = useT()
   const th = useTheme()
@@ -110,11 +98,15 @@ export function Bar({ label, back, title, onTitle, titleLabel, steps, right, men
 
 /** phones: the page's title block with the element beside it; it scrolls away with the content. `number` = the big
  *  figure under the title (tag page, recap). `h` = the height it keeps free above the content. */
-export function Hero({ title, sub, onPress, pressLabel, steps, number, unit, h, element = true, k = 1, color }: {
+export function Hero(p: HeroProps) {
+  return useTheme().classic ? <ClassicHero {...p} /> : <PlainHero {...p} />
+}
+export type HeroProps = {
   /** ‹ › beside the title; where that has no room next to the element, beside the line under it, or on a line of their own */
   steps?: Steps
   title: string; color?: string; sub?: string; onPress?: () => void; pressLabel?: string; number?: string; unit?: string; h?: number; element?: boolean; k?: number
-}) {
+}
+function PlainHero({ title, sub, onPress, pressLabel, steps, number, unit, h, element = true, k = 1, color }: HeroProps) {
   const { lang } = useT()
   const th = useTheme()
   const { short, hero, w } = useDims()
@@ -162,9 +154,11 @@ export function Hero({ title, sub, onPress, pressLabel, steps, number, unit, h, 
 
 /** a choice written as plain words: the chosen one is ink, semibold and underlined. Widths are kept from the semibold
  *  word, so nothing moves when the choice changes. `value` null = none chosen. */
-export function Tabs<K extends string>({ items, value, onChange, size = 15, gap = 26, underline = true }: {
-  items: { key: K; label: string }[]; value: K | null; onChange: (k: K) => void; size?: number; gap?: number; underline?: boolean
-}) {
+export function Tabs<K extends string>(p: TabsProps<K>) {
+  return useTheme().classic ? <Segmented items={p.items} value={p.value} onChange={p.onChange} large={p.size === 14} /> : <PlainTabs {...p} />
+}
+type TabsProps<K extends string> = { items: { key: K; label: string }[]; value: K | null; onChange: (k: K) => void; size?: number; gap?: number; underline?: boolean }
+function PlainTabs<K extends string>({ items, value, onChange, size = 15, gap = 26, underline = true }: TabsProps<K>) {
   const { font } = useT()
   const t = useTheme()
   return (
@@ -188,34 +182,40 @@ export function Tabs<K extends string>({ items, value, onChange, size = 15, gap 
 export const TOP_ROW_H = 74
 export function TopRow({ left, centre, right, chips }: { left: ReactNode; centre?: ReactNode; right?: ReactNode; chips?: (room: number) => ReactNode }) {
   const top = useSafeAreaInsets().top
+  // Classic: round buttons on the panels' edge; else bare icons whose boxes reach a little past the margin
+  const [pad, over, height, gap] = useTheme().classic ? [18, 0, 72, 10] : [EDGE, 8.5, TOP_ROW_H, 2]
   const [w, setW] = useState({ row: 0, left: 0, centre: 0, right: 0, chips: 0 })
   const on = (k: keyof typeof w) => (e: { nativeEvent: { layout: { width: number } } }) => {
     const x = Math.ceil(e.nativeEvent.layout.width)
     setW((o) => (o[k] === x ? o : { ...o, [k]: x }))
   }
-  const inner = w.row - 2 * EDGE + 8.5
+  const inner = w.row - 2 * pad + over
   const room = w.row ? inner - w.left - w.centre - w.right - 24 - 20 : 0
   // the words sit exactly in the middle while both sides fit in their half; otherwise the spare space is shared
-  const half = (w.row - 2 * EDGE - (centre != null ? w.centre + 24 : 0)) / 2
-  const even = w.row > 0 && w.left <= half && w.chips + w.right - 8.5 <= half
+  const half = (w.row - 2 * pad - (centre != null ? w.centre + 24 : 0)) / 2
+  const even = w.row > 0 && w.left <= half && w.chips + w.right - over <= half
   // spacers give way first (flexShrink), so the title is never cut and is measured at its natural width
   const spacer = (x: number) => (even ? { width: Math.max(0, x), flexShrink: 1, minWidth: 0 } : { flex: 1 })
   return (
     <View style={{ paddingTop: top, zIndex: 5 }}>
-      <View onLayout={on("row")} style={{ height: TOP_ROW_H, paddingLeft: EDGE, paddingRight: EDGE - 8.5, flexDirection: "row", alignItems: "center" }}>
+      <View onLayout={on("row")} style={{ height, paddingLeft: pad, paddingRight: pad - over, flexDirection: "row", alignItems: "center" }}>
         <View onLayout={on("left")} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center" }}>{left}</View>
         <View style={spacer(half - w.left)} />
         {centre != null && <View onLayout={on("centre")} style={{ flexShrink: 0, marginHorizontal: 12 }}>{centre}</View>}
-        <View style={spacer(half - w.chips - w.right + 8.5)} />
+        <View style={spacer(half - w.chips - w.right + over)} />
         <View onLayout={on("chips")} style={{ flexShrink: 0 }}>{chips?.(Math.max(0, room))}</View>
-        <View onLayout={on("right")} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 2 }}>{right}</View>
+        <View onLayout={on("right")} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap }}>{right}</View>
       </View>
     </View>
   )
 }
 
 /** wide web: "16 Dec  Today ⌄" at the left of the top row; tap = the menu (pages, dates, settings) */
-export function TitleButton({ big, small, onPress, label }: { big: string; small?: string; onPress?: () => void; label?: string }) {
+export function TitleButton(p: TitleProps) {
+  return useTheme().classic ? <ClassicTitle {...p} /> : <PlainTitle {...p} />
+}
+export type TitleProps = { big: string; small?: string; onPress?: () => void; label?: string }
+function PlainTitle({ big, small, onPress, label }: TitleProps) {
   const zh = useT().lang === "zh"
   const t = useTheme()
   const s = useStore()

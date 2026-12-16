@@ -3,6 +3,8 @@ import { createElement, memo } from "react"
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native"
 import Svg, { Circle } from "react-native-svg"
 import { alpha, veil } from "../lib/themes"
+import { Enter } from "./Enter"
+import { Orb } from "./Orb"
 import { useLook } from "./ThemeProvider"
 
 // web: painted once on its own GPU layer, so scrolling or animating on top never re-paints it
@@ -20,13 +22,27 @@ const Stars = memo(function Stars({ w, h }: { w: number; h: number }) {
   )
 })
 
+/** Classic: where the white and the dark ball stand on each page */
+type Ball = { dark?: boolean; left?: number; right?: number; top: number; size: number }
+const BALLS = {
+  list: [{ left: -90, top: 240, size: 280 }, { dark: true, right: -70, top: 470, size: 240 }],
+  sessions: [{ dark: true, right: -80, top: 220, size: 260 }, { left: -60, top: 560, size: 220 }],
+  chat: [{ dark: true, left: -70, top: 430, size: 230 }, { right: -80, top: 200, size: 240 }],
+  week: [{ left: -90, top: 160, size: 260 }],
+  month: [{ dark: true, right: -90, top: 560, size: 260 }],
+  board: [],
+  recap: [{ right: -110, top: 170, size: 260 }, { dark: true, left: -110, top: 560, size: 220 }],
+  login: [{ dark: true, right: -120, top: -70, size: 280 }, { left: -100, top: 470, size: 260 }],
+} satisfies Record<string, Ball[]>
+export type Balls = keyof typeof BALLS
+
 /** the page: a plain colour (with stars on two dark themes), Clear Glass's grey gradient, or the user's photo */
-export function Background() {
+export function Background({ balls = "list" }: { balls?: Balls }) {
   const { theme: t, look, photoUrl } = useLook()
   const { width: w, height: h } = useWindowDimensions()
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: t.page }, OWN_LAYER]}>
-      {t.surface === "glass" && t.bgMode === "theme" && (
+      {t.surface === "glass" && t.bgMode === "theme" && !t.classic?.flat && (
         <LinearGradient colors={["#DFE3E9", "#C9CFD8", "#B9C0CA"]} locations={[0, 0.55, 1]} start={{ x: 0.33, y: 0 }} end={{ x: 0.67, y: 1 }} style={StyleSheet.absoluteFill} />
       )}
       {t.stars && <Stars w={w} h={h} />}
@@ -38,6 +54,11 @@ export function Background() {
           } })}
           <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(veil(look.photo!.avg), t.photo.dim) }]} />
         </>
+      )}
+      {t.classic?.orbs && (
+        <Enter key={balls} scale={0.92} duration={520} style={StyleSheet.absoluteFill}>
+          {(BALLS[balls] as Ball[]).map((o, i) => <View key={i} style={{ position: "absolute", top: o.top, left: o.left, right: o.right }}><Orb dark={o.dark} size={o.size} opacity={o.dark ? 1 : 0.9} /></View>)}
+        </Enter>
       )}
     </View>
   )

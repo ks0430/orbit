@@ -13,7 +13,9 @@ import { Backdrop } from "../ui/Backdrop"
 import { ASIDE, useDims } from "../ui/compact"
 import { ElementPicture, warmElement } from "../ui/Element"
 import { Enter } from "../ui/Enter"
+import { Surface } from "../ui/Glass"
 import { Bar, Hero, IconButton, Tabs, TitleButton, TopRow } from "../ui/Header"
+import { Orb } from "../ui/Orb"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { Divider } from "../ui/Sheet"
 import { CustomColour } from "../ui/TagColorPicker"
@@ -22,6 +24,25 @@ import { useToast } from "../ui/Toast"
 import { cjk, EDGE, NO_RING, small } from "../ui/theme"
 
 const back = () => (router.canGoBack() ? router.back() : router.replace("/"))
+
+/** Classic in small: the two balls (not on Classic Grey) and a white panel with its line of dots */
+function ClassicThumb({ w, grey }: { w: number; grey: boolean }) {
+  const pw = Math.min(84, w * 0.62)
+  return (
+    <View pointerEvents="none" style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+      {!grey && <View style={{ position: "absolute", left: -14, top: 8 }}><Orb size={48} opacity={0.9} /></View>}
+      {!grey && <View style={{ position: "absolute", right: -12, bottom: -8 }}><Orb dark size={52} /></View>}
+      <View style={{ width: pw, padding: 10, gap: 7, borderRadius: 11, backgroundColor: grey ? "#FFFFFF" : "#F5F7F9", boxShadow: grey ? "0px 2px 8px rgba(28,31,36,0.07)" : "0px 6px 16px rgba(50,60,80,0.14)" }}>
+        {[0.78, 0.5, 0.64].map((k, i) => (
+          <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: i === 2 ? "#1C1F24" : "#A9AFB9" }} />
+            <View style={{ width: (pw - 30) * k, height: 3, borderRadius: 1.5, backgroundColor: i === 2 ? "#4A5160" : "#C3C8D0" }} />
+          </View>
+        ))}
+      </View>
+    </View>
+  )
+}
 
 function Tile({ id, w, on, onPress }: { id: ThemeId; w: number; on: boolean; onPress: () => void }) {
   const { t, font } = useT()
@@ -32,8 +53,9 @@ function Tile({ id, w, on, onPress }: { id: ThemeId; w: number; on: boolean; onP
     <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t.themes[id]} style={({ pressed }) => [{ width: w, opacity: pressed ? 0.7 : 1 }, NO_RING]}>
       <View style={{ height: 88, borderRadius: 20, boxShadow: on ? `0px 0px 0px 2px ${th.page}, 0px 0px 0px 3.5px ${th.ink}` : th.dark ? `0px 0px 0px 1px ${th.hair}` : undefined }}>
         <View style={{ flex: 1, borderRadius: 20, overflow: "hidden", backgroundColor: TILE[id] }}>
-          {id === "glass" && <LinearGradient colors={["#DFE3E9", "#B9C0CA"]} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />}
-          <View pointerEvents="none" style={{ position: "absolute", left: w / 2 - ((x0 + x1) / 2) * s, top: 44 - ((y0 + y1) / 2) * s }}><ElementPicture id={id} size={s} thumb /></View>
+          {(id === "glass" || id === "classic") && <LinearGradient colors={["#DFE3E9", "#B9C0CA"]} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />}
+          {id === "classic" || id === "classic-grey" ? <ClassicThumb w={w} grey={id !== "classic"} />
+            : <View pointerEvents="none" style={{ position: "absolute", left: w / 2 - ((x0 + x1) / 2) * s, top: 44 - ((y0 + y1) / 2) * s }}><ElementPicture id={id} size={s} thumb /></View>}
         </View>
       </View>
       <Text numberOfLines={1} style={font(on ? 600 : 400, 12.5, { color: on ? th.ink : th.sub, textAlign: "center", marginTop: 9 })}>{t.themes[id]}</Text>
@@ -72,8 +94,8 @@ export default function Appearance() {
   const bottom = useSafeAreaInsets().bottom
   const [tab, setTab] = useState<BgMode>(look.bg)
   const width = phone ? w - 2 * EDGE : aside ? Math.min(w, COLUMN_MAX) - 2 * EDGE - ASIDE : Math.min(w - 2 * EDGE, 560)
-  const cols = phone ? 3 : 5, gap = 14
-  const tile = Math.floor((width - gap * (cols - 1)) / cols)
+  const cols = phone ? 3 : 5, gap = 14, inset = th.classic ? (phone ? 8 : 28) : 0 // the panel around it all
+  const tile = Math.floor((width - inset - gap * (cols - 1)) / cols)
   const choose = async (id: ThemeId) => {
     if (id === look.theme && look.bg === "theme") return
     await warmElement(id)
@@ -114,58 +136,66 @@ export default function Appearance() {
   )
   const modes = (["theme", "colour", ...(PHOTO_OK ? ["photo"] : [])] as BgMode[]).map((k) => ({ key: k, label: t.bgModes[k] }))
 
+  const settings = (
+    <>
+      {label(t.space)}
+      {grid(SPACE)}
+      <View style={{ height: 26 }} />
+      {label(t.chemistry)}
+      {grid(CHEMISTRY)}
+      <View style={{ height: 26 }} />
+      {label(t.glass)}
+      {grid(["glass", "classic", "classic-grey"])}
+      <Divider gap={22} />
+      {label(t.background)}
+      <Tabs items={modes} value={tab} onChange={pickTab} />
+      {tab === "colour" && (
+        <Enter duration={220} dy={-4} layer={false} style={{ marginTop: 18 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+            {PRESETS.map((c) => {
+              const on = look.colour.toUpperCase() === c
+              return <Pressable key={c} onPress={() => setLook({ bg: "colour", colour: c }, true)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t.pageColour(c)}
+                style={[{ width: 30, height: 30, borderRadius: 15, backgroundColor: c, boxShadow: on ? `0px 0px 0px 2px ${th.page}, 0px 0px 0px 3.5px ${th.ink}` : `0px 0px 0px 1px ${th.ring}` }, NO_RING]} />
+            })}
+          </View>
+          <CustomColour key={PRESETS.includes(look.colour) ? look.colour : "custom"} initial={look.colour} strip={[42, 93]} steps={[[50, 97], [45, 93], [38, 86], [30, 60], [30, 20], [24, 11]]} onLive={(c) => setLook({ bg: "colour", colour: c })} />
+        </Enter>
+      )}
+      {tab === "photo" && Platform.OS === "web" && (
+        <Enter duration={220} dy={-4} layer={false} style={{ marginTop: 18 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 22 }}>
+            {look.photo && photoUrl && createElement("img", { src: photoUrl, alt: "", style: { width: 44, height: 44, borderRadius: 12, objectFit: "cover" } })}
+            {link(look.photo ? t.changePhoto : t.choosePhoto, pickPhoto)}
+            {look.photo && link(t.removePhoto, dropPhoto, false)}
+          </View>
+          {look.photo && (
+            <View style={{ marginTop: 14 }}>
+              <Slider label={t.blur} value={look.photo.blur} max={30} onChange={(blur) => setLook({ photo: { ...look.photo!, blur } })} />
+              <Slider label={t.dim} value={look.photo.dim} max={0.9} onChange={(dim) => setLook({ photo: { ...look.photo!, dim } })} />
+            </View>
+          )}
+          <Text style={font(400, 12.5, { color: th.sub, marginTop: 10 })}>{t.photoNote}</Text>
+        </Enter>
+      )}
+      {look.theme !== "classic-grey" && <>
+        <Divider gap={20} />
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 34 }}>
+          <Text style={cjk(400, 15.5, { color: th.ink })}>{t.showElement}</Text>
+          <Switch on={look.element} label={t.showElement} onPress={() => setLook({ element: !look.element })} />
+        </View>
+      </>}
+    </>
+  )
+
   return (
     <Screen>
-      {phone ? <Bar back={back} /> : <TopRow left={<View style={{ flexDirection: "row", alignItems: "center", marginLeft: -9, gap: 4 }}><IconButton icon="back" label={t.back} onPress={back} /><TitleButton big={t.appearance} /></View>} />}
+      {phone ? <Bar back={back} /> : <TopRow left={<View style={{ flexDirection: "row", alignItems: "center", marginLeft: th.classic ? 0 : -9, gap: th.classic ? 14 : 4 }}><IconButton icon="back" label={t.back} onPress={back} /><TitleButton big={t.appearance} /></View>} />}
       <View style={{ flex: 1 }}>
         {aside && <Backdrop place="aside" />}
         <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: EDGE, paddingBottom: bottom + 36 }}>
           {phone && <Hero title={t.appearance} element={false} h={short ? 74 : 98} />}
           <View style={{ width, paddingTop: phone ? 0 : 14 }}>
-            {label(t.space)}
-            {grid(SPACE)}
-            <View style={{ height: 26 }} />
-            {label(t.chemistry)}
-            {grid(CHEMISTRY)}
-            <View style={{ height: 26 }} />
-            {label(t.classic)}
-            {grid(["glass"])}
-            <Divider gap={22} />
-            {label(t.background)}
-            <Tabs items={modes} value={tab} onChange={pickTab} />
-            {tab === "colour" && (
-              <Enter duration={220} dy={-4} layer={false} style={{ marginTop: 18 }}>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                  {PRESETS.map((c) => {
-                    const on = look.colour.toUpperCase() === c
-                    return <Pressable key={c} onPress={() => setLook({ bg: "colour", colour: c }, true)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t.pageColour(c)}
-                      style={[{ width: 30, height: 30, borderRadius: 15, backgroundColor: c, boxShadow: on ? `0px 0px 0px 2px ${th.page}, 0px 0px 0px 3.5px ${th.ink}` : `0px 0px 0px 1px ${th.ring}` }, NO_RING]} />
-                  })}
-                </View>
-                <CustomColour key={PRESETS.includes(look.colour) ? look.colour : "custom"} initial={look.colour} strip={[42, 93]} steps={[[50, 97], [45, 93], [38, 86], [30, 60], [30, 20], [24, 11]]} onLive={(c) => setLook({ bg: "colour", colour: c })} />
-              </Enter>
-            )}
-            {tab === "photo" && Platform.OS === "web" && (
-              <Enter duration={220} dy={-4} layer={false} style={{ marginTop: 18 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 22 }}>
-                  {look.photo && photoUrl && createElement("img", { src: photoUrl, alt: "", style: { width: 44, height: 44, borderRadius: 12, objectFit: "cover" } })}
-                  {link(look.photo ? t.changePhoto : t.choosePhoto, pickPhoto)}
-                  {look.photo && link(t.removePhoto, dropPhoto, false)}
-                </View>
-                {look.photo && (
-                  <View style={{ marginTop: 14 }}>
-                    <Slider label={t.blur} value={look.photo.blur} max={30} onChange={(blur) => setLook({ photo: { ...look.photo!, blur } })} />
-                    <Slider label={t.dim} value={look.photo.dim} max={0.9} onChange={(dim) => setLook({ photo: { ...look.photo!, dim } })} />
-                  </View>
-                )}
-                <Text style={font(400, 12.5, { color: th.sub, marginTop: 10 })}>{t.photoNote}</Text>
-              </Enter>
-            )}
-            <Divider gap={20} />
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 34 }}>
-              <Text style={cjk(400, 15.5, { color: th.ink })}>{t.showElement}</Text>
-              <Switch on={look.element} label={t.showElement} onPress={() => setLook({ element: !look.element })} />
-            </View>
+            {th.classic ? <Surface pad={20}>{settings}</Surface> : settings}
           </View>
         </ScrollView>
       </View>

@@ -21,9 +21,9 @@ actions appear beside the note on hover. ‹ › step through the days, and the 
 src/app/        screens (Expo Router): index (Timeline), board, review/[tag], recap, appearance, login, auth/callback
 src/lib/        notes.ts (tags, sessions, day/week/month; unit-tested), store.tsx (state + sync),
                 swipe.ts + tray.ts (how far a swipe goes, what a note's tray holds), rich.ts (Markdown subset in notes), compose.ts (list / bold / paste edits), htmlToMd.ts (pasted HTML),
-                themes.ts (12 element themes + Clear Glass, contrast), moon.ts (phases), photo.web.ts (background photo, kept in
+                themes.ts (12 element themes, Clear Glass, Classic and Classic Grey, contrast), moon.ts (phases), photo.web.ts (background photo, kept in
                 this browser), db.ts / db.web.ts (local store), tokens.ts, google(.web).ts, email.ts (sign-in)
-src/ui/         ThemeProvider (tokens, cross-fade), Element + Backdrop (the artwork), header, composer, sheets, calendar, day / week / month views,
+src/ui/         ThemeProvider (tokens, cross-fade), Classic* (the first look: its header, day, week and month views), Element + Backdrop (the artwork), header, composer, sheets, calendar, day / week / month views,
                 NoteRow (swipe + hover actions), NoteTray
 assets/elements/ the artwork: full size (only the active one loads) and thumbs (Appearance page)
 public/         index.html: sets the saved page colour before the first paint
