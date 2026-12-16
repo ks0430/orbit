@@ -1,0 +1,174 @@
+/**
+ * Themes (pure): 12 elements + Clear Glass, and the tokens every screen draws with. A "look" is what the user chose on
+ * the Appearance page (theme, background, element on / off); resolveTheme turns it into colours. Unit-tested.
+ */
+import { contrast, isHex, lighten, luminance, rgb, shade, toHex } from "./colour"
+
+export const SPACE = ["eclipse", "saturn", "pearl", "moon", "blackhole"] as const
+export const CHEMISTRY = ["ink", "molecule", "reaction", "crystal", "ferrofluid", "soapfilm", "snow"] as const
+export const THEME_IDS = [...SPACE, ...CHEMISTRY, "glass"] as const
+export type ThemeId = (typeof THEME_IDS)[number]
+
+/** hero = [image size, distance from the right edge, top] beside the date on a 340pt wide phone (from the mockups);
+ *  box = the element's body inside its image (0–1): x0, y0, x1, y1 (orbits, shadows and wisps may reach past it) */
+export type ElementSpec = { hero: [number, number, number]; box: [number, number, number, number] }
+export const ELEMENTS: Record<ThemeId, ElementSpec> = {
+  eclipse: { hero: [168, 7, -4], box: [0.21, 0.21, 0.79, 0.79] },
+  saturn: { hero: [172, 4, -2], box: [0.07, 0.29, 0.93, 0.71] },
+  pearl: { hero: [166, 8, -3], box: [0.21, 0.21, 0.79, 0.79] },
+  moon: { hero: [130, 10, 15], box: [0.1, 0.1, 0.9, 0.9] },
+  blackhole: { hero: [204, -6, -18], box: [0.07, 0.26, 0.89, 0.7] },
+  ink: { hero: [196, -6, -16], box: [0.28, 0.2, 0.88, 0.95] },
+  molecule: { hero: [176, 4, -4], box: [0.11, 0.2, 0.9, 0.84] },
+  reaction: { hero: [176, 6, -2], box: [0.17, 0.17, 0.83, 0.83] },
+  crystal: { hero: [182, 4, -8], box: [0.19, 0.2, 0.81, 0.82] },
+  ferrofluid: { hero: [176, 6, -8], box: [0.25, 0.1, 0.88, 0.74] },
+  soapfilm: { hero: [176, 14, -6], box: [0.1, 0.14, 0.92, 0.82] },
+  snow: { hero: [180, 8, -14], box: [0.07, 0.07, 0.93, 0.93] },
+  glass: { hero: [150, 14, 6], box: [0.1, 0.1, 0.9, 0.9] },
+}
+
+const LIGHT_INK = "#101114", DARK_INK = "#F2F2F5"
+const PAGE: Record<ThemeId, string> = {
+  eclipse: "#F8F8F9", saturn: "#F8F8F9", pearl: "#F6F4F1", moon: "#070708", blackhole: "#000000",
+  ink: "#F8F8F9", molecule: "#F8F8F9", reaction: "#F8F8F9", crystal: "#F8F8F9", ferrofluid: "#F8F8F9",
+  soapfilm: "#050506", snow: "#050506", glass: "#CDD2DB",
+}
+/** the small tiles on the Appearance page */
+export const TILE: Record<ThemeId, string> = {
+  ...PAGE, eclipse: "#EFEFF1", saturn: "#EFEFF1", pearl: "#F0EDE8", ink: "#EFEFF1", molecule: "#EFEFF1", reaction: "#EFEFF1", crystal: "#EFEFF1", ferrofluid: "#EFEFF1",
+}
+
+/** the one accent: bottom → top */
+export const ACCENT = ["#35B8F5", "#3E6BFF", "#8C4DFF"] as const
+export const CARET = "#3E6BFF"
+
+// ---- the user's choice ----
+export type BgMode = "theme" | "colour" | "photo"
+export type Look = {
+  theme: ThemeId
+  bg: BgMode
+  /** the custom page colour (#RRGGBB), used when bg = "colour" */
+  colour: string
+  /** the photo itself stays in this browser (lib/photo); here only how to draw it and its average colour */
+  photo: { avg: string; blur: number; dim: number } | null
+  element: boolean
+}
+export const DEFAULT_LOOK: Look = { theme: "eclipse", bg: "theme", colour: "#EDEFF4", photo: null, element: true }
+export const PRESETS = ["#FFFFFF", "#F3EFE7", "#E9EEF1", "#EBE9F3", "#E7EDE6", "#F4E9E7", "#23262D", "#17181C"]
+
+const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d)
+/** a saved look → a valid one (unknown themes, bad colours and missing parts fall back to the default) */
+export function parseLook(saved: string | null | undefined): Look {
+  let o: any = null
+  try { o = saved ? JSON.parse(saved) : null } catch {}
+  if (!o || typeof o !== "object") return DEFAULT_LOOK
+  const p = o.photo && typeof o.photo === "object" && isHex(String(o.photo.avg)) ? { avg: String(o.photo.avg), blur: num(o.photo.blur, 0, 30, 0), dim: num(o.photo.dim, 0, 0.9, 0.45) } : null
+  return {
+    theme: (THEME_IDS as readonly string[]).includes(o.theme) ? o.theme : DEFAULT_LOOK.theme,
+    bg: o.bg === "colour" || (o.bg === "photo" && p) ? o.bg : "theme",
+    colour: isHex(String(o.colour)) ? String(o.colour) : DEFAULT_LOOK.colour,
+    photo: p,
+    element: o.element !== false,
+  }
+}
+
+// ---- colours ----
+/** a → b by f (0–1) */
+export const mix = (a: string, b: string, f: number) => { const x = rgb(a), y = rgb(b); return toHex(x.map((v, i) => v + (y[i] - v) * f)) }
+export const alpha = (c: string, a: number) => `rgba(${rgb(c).join(",")},${a})`
+
+/** near-black or near-white text, whichever reads better on this page colour */
+export function inkOn(page: string): string {
+  const [soft, full] = contrast(LIGHT_INK, page) >= contrast(DARK_INK, page) ? [LIGHT_INK, "#000000"] : [DARK_INK, "#FFFFFF"]
+  return contrast(soft, page) >= 4.6 ? soft : full // a mid-tone page needs all the contrast it can get
+}
+
+/** the quiet grey on this page: as soft as it can be while still reading well (4.5:1 where the page allows it) */
+export function subOn(page: string, ink = inkOn(page), min = 4.55): string {
+  // a touch of blue, like the mockups' grey
+  for (let f = luminance(page) < 0.1 ? 0.46 : 0.52; f > 0; f -= 0.02) {
+    const [r, g, b] = rgb(mix(ink, page, f)), c = toHex([r - 2, g, b + 6])
+    if (contrast(c, page) >= min) return c
+  }
+  return ink
+}
+
+/** the colours of one surface: the page, or the inverse (the newest chat bubble, filled buttons) */
+export type Tone = {
+  ink: string
+  /** times, tags, labels: quiet but readable */
+  sub: string
+  hair: string
+  /** the surface itself as a solid hex, for contrast maths */
+  bg: string
+  /** inline code and code blocks */
+  code: string
+  /** quote bar, unticked boxes */
+  ring: string
+  dark: boolean
+}
+export type Theme = Tone & {
+  id: ThemeId
+  surface: "flat" | "glass"
+  stars: boolean
+  element: boolean
+  bgMode: BgMode
+  page: string
+  /** quiet chat bubbles (opaque) */
+  soft: string
+  softTone: Tone
+  inverse: Tone
+  /** bottom sheets and menus */
+  sheet: string
+  /** what covers the page behind a sheet */
+  dim: string
+  danger: string
+  photo: Look["photo"]
+}
+
+const tone = (bg: string, ink = inkOn(bg), sub = subOn(bg, ink)): Tone => {
+  const dark = luminance(bg) < luminance(ink)
+  return { ink, sub, bg, dark, hair: alpha(ink, dark ? 0.13 : 0.09), code: alpha(ink, dark ? 0.1 : 0.055), ring: alpha(ink, dark ? 0.34 : 0.22) }
+}
+
+export function resolveTheme(look: Look): Theme {
+  const id = look.theme
+  const glass = id === "glass"
+  const custom = look.bg === "colour" ? look.colour : null
+  const photo = look.bg === "photo" ? look.photo : null
+  // a photo: its average colour, dimmed toward black or white (whichever side it is already on), stands in for the page
+  let page = custom ?? PAGE[id]
+  if (photo) page = mix(photo.avg, veil(photo.avg), photo.dim)
+  const base = tone(page)
+  if (glass && !custom && !photo) Object.assign(base, { ink: "#1C1F24", sub: "#464D5B", hair: "rgba(28,31,36,.13)" })
+  const dark = base.dark
+  // over a photo the parts differ from its average: keep the quiet text nearer to the ink
+  if (photo) base.sub = mix(base.ink, page, 0.16)
+  const sheet = dark ? mix(page, "#FFFFFF", luminance(page) < 0.02 ? 0.085 : 0.06) : "#FFFFFF"
+  const soft = dark ? mix(page, "#FFFFFF", 0.105) : custom || photo ? mix(page, luminance(page) > 0.6 ? "#101114" : "#FFFFFF", luminance(page) > 0.6 ? 0.055 : 0.5) : id === "pearl" ? "#EBE8E3" : glass ? "#F1F3F6" : "#ECECEE"
+  return {
+    ...base, id, surface: glass ? "glass" : "flat", element: look.element, bgMode: photo ? "photo" : custom ? "colour" : "theme", page,
+    stars: (id === "moon" || id === "blackhole") && dark && !photo,
+    soft, softTone: tone(soft, undefined, subOn(soft)),
+    inverse: { ...tone(base.ink, page === base.ink ? undefined : dark ? "#0B0B0D" : "#FFFFFF") },
+    sheet, dim: alpha(page, dark ? 0.7 : 0.78),
+    danger: dark ? "#F0827B" : "#B83A33",
+    photo,
+  }
+}
+
+/** what a photo is dimmed with: near-white for light photos, near-black for dark ones */
+export const veil = (avg: string) => (luminance(avg) > 0.36 ? "#F8F8F9" : "#08080A")
+
+/** the sheet / menu surface as a Tone */
+export const sheetTone = (t: Theme): Tone => ({ ...tone(t.sheet), ink: t.ink, hair: t.hair })
+
+/** a tag's text colour on a surface: quiet grey until the user picked a colour, which is pushed until it reads well */
+export function tagOn(c: string | undefined, t: Pick<Tone, "bg" | "sub">): string {
+  if (!c) return t.sub
+  let out = c
+  const up = contrast("#FFFFFF", t.bg) > contrast("#000000", t.bg)
+  for (let f = 0; f <= 1.0001 && contrast(out, t.bg) < 4.5; f += 0.05) out = up ? lighten(c, f) : shade(c, f)
+  return out
+}

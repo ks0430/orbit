@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>%WEB_TITLE%</title>
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+      }
+      html {
+        background: var(--page, #f8f8f9);
+      }
+      body {
+        overflow: hidden;
+        margin: 0;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+    <script>
+      // the saved theme's page colour before anything is drawn, so a dark theme never starts with a white flash
+      // (src/ui/ThemeProvider.tsx writes "orbit.page" whenever the look changes)
+      ;(function () {
+        var page = "#F8F8F9", dark = false
+        try {
+          var v = (localStorage.getItem("orbit.page") || "").split(" ")
+          if (/^#[0-9a-f]{6}$/i.test(v[0])) { page = v[0]; dark = v[1] === "dark" }
+        } catch (e) {}
+        var h = document.documentElement
+        h.style.setProperty("--page", page)
+        h.style.colorScheme = dark ? "dark" : "light"
+        var m = document.createElement("meta")
+        m.name = "theme-color"
+        m.content = page
+        document.head.appendChild(m)
+      })()
+    </script>
+  </head>
+
+  <body>
+    <noscript> You need to enable JavaScript to run this app. </noscript>
+    <div id="root"></div>
+  </body>
+</html>
