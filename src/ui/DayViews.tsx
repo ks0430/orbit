@@ -250,39 +250,102 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
 }
 
 // ---- Tags ----
-/** every tag of the day with its notes, always open: name and count, then one line per note with its moon and time. Tap
- *  a name to pick the tag's colour; in select mode it selects all the tag's notes. "No tag" comes last. */
+// what was opened by hand (finished notes of a tag, long notes) stays open while the app runs
+const opened = new Set<string>()
+function useOpened(): [(k: string) => boolean, (k: string) => void] {
+  const [, draw] = useState(0)
+  return [(k) => opened.has(k), (k) => { if (!opened.delete(k)) opened.add(k); draw((x) => x + 1) }]
+}
+
+/** a long note in the Tags view: its first line as a title and two quiet lines of the rest */
+const BRIEF = 180
+function brief(body: string): { title: string; rest: string } | null {
+  const text = plain(stripTrailingTags(body))
+  const lines = text.split("\n")
+  const wide = text.length + text.replace(/[^\u2e80-\uffef]/g, "").length // Chinese characters take two places
+  if (lines.length <= 3 && wide <= BRIEF) return null
+  return { title: lines[0], rest: lines.slice(1).join("  ·  ") }
+}
+
+const GUTTER = 22
+
+/** one note of a tag: its moon (or a small dot) in a gutter, so all texts share one left edge, then the words and the time */
+function TagRow({ note, h, tag, line, open, onOpen }: { note: Note; h: RowHandlers; tag: string | null; line: boolean; open: boolean; onOpen: () => void }) {
+  const { t, font } = useT()
+  const th = useTheme()
+  const b = brief(note.body)
+  const more = (label: string) => (
+    <Pressable onPress={onOpen} accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={8} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 3, marginTop: 6, alignSelf: "flex-start", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+      <Text style={font(500, 12.5, { color: th.sub })}>{label}</Text>
+      <View style={open ? { transform: [{ rotate: "180deg" }] } : null}><Icon name="down" size={12} color={th.sub} /></View>
+    </Pressable>
+  )
+  return (
+    <View style={{ flexDirection: "row", paddingVertical: 10 }}>
+      {line && <View style={{ position: "absolute", left: GUTTER, right: 0, top: 0, height: 1, backgroundColor: th.hair }} />}
+      <View style={{ width: GUTTER, paddingTop: 7 }}>
+        {note.status ? <StatusMark bare status={note.status} onPress={h.selected ? undefined : () => h.onStatus(note)} />
+          : <View style={{ width: 4, height: 4, borderRadius: 2, marginLeft: 2.5, marginTop: 2.5, backgroundColor: th.ring }} />}
+      </View>
+      <View style={{ flex: 1 }}>
+        {b && !open ? (
+          <>
+            <Text numberOfLines={b.rest ? 1 : 3} style={cjk(b.rest ? 600 : 400, 15.5, { color: note.status === "done" ? th.sub : th.ink, lineHeight: 23.25 })}>{b.title}</Text>
+            {b.rest !== "" && <Text numberOfLines={2} style={cjk(400, 14, { color: th.sub, lineHeight: 21, marginTop: 2 })}>{b.rest}</Text>}
+          </>
+        ) : <Body note={note} h={h} hideTag={tag} />}
+        {b && !h.selected && more(open ? t.showLess : t.showMore)}
+      </View>
+      <Text style={small(th.sub, { marginLeft: 16, lineHeight: 23.25 })}>{hhmm(note.created)}</Text>
+    </View>
+  )
+}
+
+/** every tag of the day with its notes, always open: name and count, then the notes with thin lines between them. The
+ *  finished ones are one line at the end ("● 8 done") that opens; long notes are shortened. Tap a name to pick the
+ *  tag's colour; in select mode it selects all the tag's notes. "No tag" comes last. */
 export function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandlers; empty: string }) {
-  const { t } = useT()
+  const { t, font } = useT()
   const th = useTheme()
   const color = useTagColor()
   const [pick, setPick] = useState<{ tag: string; at: { x: number; y: number } } | null>(null)
+  const [isOpen, toggle] = useOpened()
   if (!groups.length) return <EmptyText text={empty} />
   return (
-    <View style={{ gap: th.surface === "glass" ? 10 : 24 }}>
-      {groups.map((g) => (
-        <Surface key={g.id}>
-          <Pressable disabled={!h.selected && !g.tag} accessibilityRole="button" accessibilityLabel={g.tag && !h.selected ? t.pickColour(g.tag) : undefined} hitSlop={{ top: 8, bottom: 4 }}
-            onPress={(e) => { if (h.selected) h.onToggleSession(g); else if (g.tag) setPick({ tag: g.tag, at: { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY } }) }}
-            style={[{ flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 6, alignSelf: "flex-start" }, NO_RING]}>
-            <Text numberOfLines={1} style={cjk(600, 18, { color: g.tag ? tagTitle(color(g.tag), th) : th.ink, letterSpacing: -0.18, lineHeight: 24, flexShrink: 1 })}>{g.tag ?? t.noTag}</Text>
-            <Text style={cjk(400, 13, { color: th.sub })}>{g.notes.length}</Text>
-          </Pressable>
-          {g.notes.map((n) => (
-            <Animated.View key={n.id} exiting={OUT}>
-              <NewRow on={n.id === h.lastAdded}>
-                <NoteRow note={n} h={h}>
-                  <View style={{ flexDirection: "row", paddingVertical: 4.5 }}>
-                    {n.status && <View style={{ width: 19, paddingTop: 7 }}><StatusMark bare status={n.status} onPress={h.selected ? undefined : () => h.onStatus(n)} /></View>}
-                    <View style={{ flex: 1 }}><Body note={n} h={h} hideTag={g.tag} /></View>
-                    <Text style={small(th.sub, { marginLeft: 16, lineHeight: 23.25 })}>{hhmm(n.created)}</Text>
-                  </View>
-                </NoteRow>
-              </NewRow>
-            </Animated.View>
-          ))}
-        </Surface>
-      ))}
+    <View style={{ gap: th.surface === "glass" ? 10 : 28 }}>
+      {groups.map((g) => {
+        const todo = g.notes.filter((n) => n.status !== "done"), done = g.notes.filter((n) => n.status === "done")
+        const key = `done:${g.tag?.toLowerCase() ?? ""}`
+        const showDone = isOpen(key) || !!h.selected // selecting a tag's notes must show all of them
+        const row = (n: Note, line: boolean, late?: boolean) => (
+          <Animated.View key={n.id} entering={late ? FadeIn.duration(200) : undefined} exiting={OUT}>
+            <NewRow on={n.id === h.lastAdded}>
+              <NoteRow note={n} h={h}><TagRow note={n} h={h} tag={g.tag} line={line} open={isOpen(n.id)} onOpen={() => toggle(n.id)} /></NoteRow>
+            </NewRow>
+          </Animated.View>
+        )
+        return (
+          <Surface key={g.id}>
+            <Pressable disabled={!h.selected && !g.tag} accessibilityRole="button" accessibilityLabel={g.tag && !h.selected ? t.pickColour(g.tag) : undefined} hitSlop={{ top: 8, bottom: 4 }}
+              onPress={(e) => { if (h.selected) h.onToggleSession(g); else if (g.tag) setPick({ tag: g.tag, at: { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY } }) }}
+              style={[{ flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 2, alignSelf: "flex-start" }, NO_RING]}>
+              <Text numberOfLines={1} style={cjk(600, 18, { color: g.tag ? tagTitle(color(g.tag), th) : th.ink, letterSpacing: -0.18, lineHeight: 24, flexShrink: 1 })}>{g.tag ?? t.noTag}</Text>
+              <Text style={cjk(400, 13, { color: th.sub })}>{g.notes.length}</Text>
+            </Pressable>
+            {todo.map((n, i) => row(n, i > 0))}
+            {done.length > 0 && !h.selected && (
+              <Pressable onPress={() => toggle(key)} accessibilityRole="button" accessibilityState={{ expanded: showDone }}
+                style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", paddingVertical: 10, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+                {todo.length > 0 && <View style={{ position: "absolute", left: GUTTER, right: 0, top: 0, height: 1, backgroundColor: th.hair }} />}
+                <View style={{ width: GUTTER }}><Phase r={4.5} f={STATUS_PHASE.done} color={statusOn("done", th).moon} ring={statusOn("done", th).moon} /></View>
+                <Text style={font(500, 14, { color: th.sub, lineHeight: 21, marginRight: 5 })}>{t.nDone(done.length)}</Text>
+                <Icon name={showDone ? "down" : "chev"} size={13} color={th.sub} />
+              </Pressable>
+            )}
+            {showDone && done.map((n, i) => row(n, i > 0 || todo.length > 0 || !h.selected, !h.selected))}
+          </Surface>
+        )
+      })}
       <TagColorPopover tag={pick?.tag ?? null} at={pick?.at ?? null} onClose={() => setPick(null)} />
     </View>
   )
