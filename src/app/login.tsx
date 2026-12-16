@@ -2,7 +2,7 @@
 import { router } from "expo-router"
 import { Enter } from "../ui/Enter"
 import { useState } from "react"
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native"
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import Animated, { FadeIn } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { config } from "../lib/config"
@@ -11,15 +11,18 @@ import { signInWithGoogle } from "../lib/google"
 import { translateError } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { useStore } from "../lib/store"
-import { Glass } from "../ui/Glass"
-import { Icon } from "../ui/Icon"
-import { Screen } from "../ui/Screen"
-import { C, cjk, inter, T } from "../ui/theme"
+import { CARET } from "../lib/themes"
+import { useDims } from "../ui/compact"
+import { ElementAt } from "../ui/Element"
+import { COLUMN_MAX, Screen } from "../ui/Screen"
+import { useTheme } from "../ui/ThemeProvider"
+import { cjk, inter, NO_RING } from "../ui/theme"
 
 export default function Login() {
   const s = useStore()
   const insets = useSafeAreaInsets()
   const { t, lang, font } = useT()
+  const th = useTheme()
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [step, setStep] = useState<EmailStep | null>(null)
@@ -60,61 +63,74 @@ export default function Login() {
     }
   })
 
+  const reset = () => { setShowEmail(false); setStep(null); setCode(""); setErr("") }
+  // phones: the element fills the top, the words and buttons sit at the bottom; wide: side by side
+  const { w, h, phone } = useDims()
+  const colW = Math.min(w, COLUMN_MAX)
+  const k = phone ? Math.min((3.33 * w) / 340, h * 0.0049) : 4
+  const input = (extra?: object) => [inter(400, 17, { color: th.ink }), { height: 46, padding: 0, outlineStyle: "none", backgroundColor: "transparent", borderBottomWidth: 1.5, borderBottomColor: th.ink, ...extra } as any]
+
   return (
-    <Screen orbs={[{ dark: true, right: -120, top: -70, size: 280 }, { left: -100, top: 470, size: 260 }]}>
-      <View style={{ flex: 1, paddingHorizontal: 26, paddingTop: insets.top + 120, paddingBottom: insets.bottom + 30 }}>
-        <Enter dy={10} duration={260}>
-          <Text style={lang === "zh" ? [T.big, cjk(300, 42, { letterSpacing: 1 })] : T.big}>{t.appName}</Text>
-          <Text style={font(300, 14, { color: C.sub, marginTop: 6 })}>{t.tagline}</Text>
-        </Enter>
-        <View style={{ flex: 1 }} />
-        <Enter delay={100} dy={10} duration={260} style={{ gap: 12 }}>
-          {!showEmail ? (
-            <>
-              <Pill dark onPress={google} disabled={busy}>
-                <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }}><Icon name="google" size={14} /></View>
-                <Text style={font(500, 15, { color: "#fff" })}>{t.google}</Text>
-              </Pill>
-              <Pill onPress={() => setShowEmail(true)} disabled={busy}>
-                <Icon name="mail" size={16} color={C.text} />
-                <Text style={font(500, 15, { color: C.text })}>{t.emailCode}</Text>
-              </Pill>
-            </>
-          ) : (
-            <Animated.View entering={FadeIn} style={{ gap: 12 }}>
-              <Glass radius={29} style={{ height: 58, paddingHorizontal: 22, justifyContent: "center" }}>
+    <Screen>
+      {/* phones: smaller while typing an email or code, so the words above the keyboard never sit on it */}
+      {(!phone || h > 480) && <Enter key={String(phone && showEmail)} duration={520} scale={0.97} style={StyleSheet.absoluteFill}><ElementAt cx={phone ? w / 2 : colW * 0.69} cy={phone ? h * (showEmail ? 0.12 : 0.27) : h * 0.46} k={phone && showEmail ? k * 0.45 : k} /></Enter>}
+      <View style={{ flex: 1, justifyContent: phone ? "flex-end" : "center", paddingHorizontal: 28, paddingBottom: phone ? insets.bottom + (h < 700 ? 22 : 40) : 0 }}>
+        <View style={phone ? null : { width: 340, marginBottom: h * 0.06 }}>
+          <Enter dy={10} duration={260}>
+            <Text style={(lang === "zh" ? cjk : inter)(600, 38, { color: th.ink, letterSpacing: lang === "zh" ? 0 : -1.14, lineHeight: 46 })}>{t.appName}</Text>
+            <Text style={font(400, 15, { color: th.sub, marginTop: 8, lineHeight: 22.5 })}>{t.tagline}</Text>
+          </Enter>
+          <Enter delay={100} dy={10} duration={260} style={{ marginTop: h < 700 ? 24 : 34 }}>
+            {!showEmail ? (
+              <>
+                <Pill onPress={google} disabled={busy}>
+                  {busy ? <ActivityIndicator color={th.inverse.ink} /> : <Text style={font(500, 15.5, { color: th.inverse.ink })}>{t.google}</Text>}
+                </Pill>
+                <Link strong label={t.emailCode} onPress={() => { setErr(""); setShowEmail(true) }} />
+                <Link label={t.deviceOnly} onPress={async () => { await s.useLocal(); done() }} />
+              </>
+            ) : (
+              <Animated.View entering={FadeIn.duration(220)}>
                 {step ? (
-                  <TextInput value={code} onChangeText={setCode} placeholder={t.codeSentTo(step.email)} placeholderTextColor={C.faint} keyboardType="number-pad"
-                    autoComplete="one-time-code" textContentType="oneTimeCode" autoFocus onSubmitEditing={verify}
-                    style={[inter(400, 16, { color: C.text, letterSpacing: 2 }), { outlineStyle: "none" } as any]} />
+                  <>
+                    <Text style={font(400, 13, { color: th.sub })}>{t.codeSentTo(step.email)}</Text>
+                    <TextInput key="code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" autoFocus onSubmitEditing={verify}
+                      accessibilityLabel={t.codeSentTo(step.email)} selectionColor={caret} style={input({ letterSpacing: 5, fontSize: 22 })} />
+                  </>
                 ) : (
-                  <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={C.faint} keyboardType="email-address"
-                    autoCapitalize="none" autoComplete="email" autoFocus onSubmitEditing={send}
-                    style={[inter(400, 16, { color: C.text }), { outlineStyle: "none" } as any]} />
+                  <TextInput key="email" value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={th.sub} keyboardType="email-address" autoCapitalize="none" autoComplete="email" autoFocus onSubmitEditing={send}
+                    accessibilityLabel={t.errors.enterEmail} selectionColor={caret} style={input()} />
                 )}
-              </Glass>
-              <Pill dark onPress={step ? verify : send} disabled={busy}>
-                {busy ? <ActivityIndicator color="#fff" /> : <Text style={font(500, 15, { color: "#fff" })}>{step ? t.signIn : t.sendCode}</Text>}
-              </Pill>
-              <Text onPress={() => { setShowEmail(false); setStep(null); setCode(""); setErr("") }} style={font(400, 13, { color: C.sub, textAlign: "center", padding: 6 })}>{t.back}</Text>
-            </Animated.View>
-          )}
-          {err !== "" && <Text style={font(400, 13, { color: "#8a2a33", textAlign: "center" })}>{err}</Text>}
-          {!showEmail && (
-            <Text onPress={async () => { await s.useLocal(); done() }} style={font(400, 13, { color: C.sub, textAlign: "center", padding: 8 })}>
-              {t.deviceOnly}
-            </Text>
-          )}
-        </Enter>
+                <View style={{ height: 20 }} />
+                <Pill onPress={step ? verify : send} disabled={busy}>
+                  {busy ? <ActivityIndicator color={th.inverse.ink} /> : <Text style={font(500, 15.5, { color: th.inverse.ink })}>{step ? t.signIn : t.sendCode}</Text>}
+                </Pill>
+                <Link label={t.back} onPress={reset} />
+              </Animated.View>
+            )}
+            {err !== "" && <Text accessibilityRole="alert" style={font(400, 13.5, { color: th.danger, textAlign: "center", marginTop: 12, lineHeight: 19 })}>{err}</Text>}
+          </Enter>
+        </View>
       </View>
     </Screen>
   )
 }
 
-function Pill({ children, onPress, dark, disabled }: { children: React.ReactNode; onPress: () => void; dark?: boolean; disabled?: boolean }) {
+const caret = Platform.OS === "web" ? undefined : CARET
+
+function Pill({ children, onPress, disabled }: { children: React.ReactNode; onPress: () => void; disabled?: boolean }) {
+  const { inverse } = useTheme()
   return (
-    <Pressable onPress={onPress} disabled={disabled} style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.97 : 1 }], opacity: disabled ? 0.7 : 1 })}>
-      <Glass dark={dark} radius={29} style={{ height: 58, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}>{children}</Glass>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button"
+      style={({ pressed }) => [{ height: 52, borderRadius: 26, backgroundColor: inverse.bg, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.7 : pressed ? 0.85 : 1 }, NO_RING]}>{children}</Pressable>
+  )
+}
+function Link({ label, onPress, strong }: { label: string; onPress: () => void; strong?: boolean }) {
+  const { font } = useT()
+  const t = useTheme()
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [{ alignSelf: "center", paddingHorizontal: 16, paddingTop: strong ? 19 : 8, paddingBottom: 8, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+      <Text style={font(strong ? 500 : 400, strong ? 14 : 13.5, { color: strong ? t.ink : t.sub })}>{label}</Text>
     </Pressable>
   )
 }

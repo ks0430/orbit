@@ -26,8 +26,7 @@
       "bundler": "metro",
       "name": "Orbit · 念环",
       "shortName": "Orbit",
-      "themeColor": "#DFE3E9",
-      "backgroundColor": "#DFE3E9"
+      "backgroundColor": "#F8F8F9"
     },
     "plugins": [
       "expo-router",

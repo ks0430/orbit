@@ -1,168 +1,188 @@
+import { router } from "expo-router"
 import { useState, type ReactNode } from "react"
 import { Pressable, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { usePhone } from "./compact"
-import { Glass } from "./Glass"
-import { Icon, type IconName } from "./Icon"
 import { useT } from "../lib/lang"
-import { Menu } from "./Menu"
-import { C, cjk, inter, T } from "./theme"
+import { ELEMENTS } from "../lib/themes"
+import { useStore } from "../lib/store"
+import { useDims, usePhone } from "./compact"
+import { HeroElement } from "./Element"
+import { Icon, type IconName } from "./Icon"
+import { Menu, PAGES } from "./Menu"
+import { useTheme } from "./ThemeProvider"
+import { cjk, EDGE, inter, NO_RING } from "./theme"
 
-const NO_RING = { outlineStyle: "none" } as object
-
-export function RoundButton({ icon, onPress, label, dark, badge }: { icon: IconName; onPress?: () => void; label: string; dark?: boolean; badge?: number }) {
-  // phones: the button sits inside the glass top bar, so it is a plain icon (no second glass layer)
-  if (usePhone())
-    return (
-      <Pressable onPress={onPress} accessibilityLabel={label} hitSlop={4}
-        style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1, outlineStyle: "none" } as any)}>
-        {dark ? (
-          <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: C.ink, alignItems: "center", justifyContent: "center" }}>
-            <Icon name={icon} size={15} color="#fff" />
-          </View>
-        ) : <Icon name={icon} size={17} color={C.text} />}
-      </Pressable>
-    )
+/** a plain icon with a comfortable tap area; `on` = a small ink dot (a filter is active), or the count when given */
+export function IconButton({ icon, onPress, label, on, badge, size = 18 }: { icon: IconName; onPress?: () => void; label: string; on?: boolean; badge?: number; size?: number }) {
+  const t = useTheme()
   return (
-    <Pressable onPress={onPress} accessibilityLabel={label} hitSlop={8} style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.92 : 1 }] }, NO_RING]}>
-      <Glass dark={dark} radius={19} style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={icon} size={16} color={dark ? "#fff" : C.text} />
-      </Glass>
-      {!!badge && (
-        <View pointerEvents="none" style={{ position: "absolute", top: -3, right: -3, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", boxShadow: "0px 2px 6px rgba(0,0,0,0.15)" }}>
-          <Text style={inter(600, 10, { color: C.text })}>{badge}</Text>
-        </View>
-      )}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 4, bottom: 4 }}
+      style={({ pressed }) => [{ width: 35, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+      <Icon name={icon} size={size} />
+      {badge ? <Text style={[inter(600, 10.5, { color: t.ink }), { position: "absolute", right: 1, top: 4 }]}>{badge}</Text>
+        : on ? <View style={{ position: "absolute", right: 5, top: 9, width: 6, height: 6, borderRadius: 3, backgroundColor: t.ink }} /> : null}
     </Pressable>
   )
 }
 
-/**
- * "Orbit TIMELINE ▾" (opens the menu) and one round button.
- * Phones: one slim frosted bar instead (chat-app style): "Orbit ▾" · centre title (tappable) · buttons.
- */
-export function Header({ section, right, left, title, onTitle, titleLabel }: {
-  section?: "timeline" | "board" | "recap"; right?: ReactNode; left?: ReactNode
-  title?: string; onTitle?: () => void; titleLabel?: string
+/** phones: the slim top bar (plus the safe area): "Orbit ⌄" or a back arrow · centre title · icons */
+export function Bar({ label, back, title, onTitle, titleLabel, right, menuExtra, plain }: {
+  label?: string; back?: () => void; title?: string; onTitle?: () => void; titleLabel?: string; right?: ReactNode
+  /** Timeline's Day / Week / Month row inside the menu */
+  menuExtra?: (close: () => void) => ReactNode
+  /** replaces the label (select mode: "2 selected") */
+  plain?: ReactNode
 }) {
   const top = useSafeAreaInsets().top
   const { t, lang, font } = useT()
-  const zh = lang === "zh"
+  const th = useTheme()
+  const s = useStore()
+  const { barH } = useDims()
   const [menu, setMenu] = useState(false)
-  if (usePhone())
-    return (
-      <Glass radius={0} shadow={false} style={{ paddingTop: top, zIndex: 5, boxShadow: "0px 6px 18px rgba(50,60,80,0.08)" }}>
-        <View style={{ height: BAR_H, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10 }}>
-          {title != null && (
-            <View pointerEvents="box-none" style={{ position: "absolute", left: 118, right: 118, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
-              <Pressable onPress={onTitle} disabled={!onTitle} accessibilityRole={onTitle ? "button" : undefined} accessibilityLabel={titleLabel} hitSlop={6}
-                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", maxWidth: "100%", paddingHorizontal: 8, paddingVertical: 6, opacity: pressed ? 0.5 : 1 })}>
-                <Text numberOfLines={1} style={font(600, 15, { color: C.text, letterSpacing: zh ? 0.5 : 0 })}>{title}</Text>
-                {onTitle && <View style={{ marginLeft: 4, marginTop: 1 }}><Icon name="down" size={10} color={C.sub} /></View>}
-              </Pressable>
-            </View>
-          )}
-          {left ?? (
-            <Pressable onPress={() => setMenu(true)} accessibilityLabel={t.menu} hitSlop={8}
-              style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, height: 36, opacity: pressed ? 0.5 : 1 })}>
-              <Text style={cjk(700, 14, { color: C.text, letterSpacing: 0.3 })}>{t.appName}</Text>
-              <View style={{ marginLeft: 4, marginTop: 1 }}><Icon name="down" size={11} color={C.sub} /></View>
+  return (
+    <View style={{ paddingTop: top, zIndex: 5 }}>
+      <View style={{ height: barH, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: EDGE, paddingRight: EDGE - 8.5 }}>
+        {title != null && title !== "" && (
+          <View pointerEvents="box-none" style={{ position: "absolute", left: 104, right: 128, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+            <Pressable onPress={onTitle} disabled={!onTitle} accessibilityRole={onTitle ? "button" : undefined} accessibilityLabel={titleLabel} hitSlop={10}
+              style={({ pressed }) => [{ maxWidth: "100%", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+              <Text numberOfLines={1} style={font(500, 14, { color: th.ink })}>{title}</Text>
             </Pressable>
-          )}
-          <View style={{ flexDirection: "row", alignItems: "center" }}>{right}</View>
-        </View>
-        <Menu open={menu} onClose={() => setMenu(false)} />
-      </Glass>
-    )
+          </View>
+        )}
+        {plain ?? (back ? (
+          <Pressable onPress={back} accessibilityRole="button" accessibilityLabel={t.back} hitSlop={10} style={({ pressed }) => [{ width: 36, height: 40, marginLeft: -5, justifyContent: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+            <Icon name="back" />
+          </Pressable>
+        ) : (
+          <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={t.menu} hitSlop={10}
+            style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 5, height: 40, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+            <Text style={(lang === "zh" ? cjk : inter)(600, 16, { color: th.ink })}>{label ?? t.appName}</Text>
+            <View style={{ marginTop: 1 }}><Icon name="down" size={12} sw={2} color={th.sub} /></View>
+            {s.sync === "error" && <View style={{ width: 5, height: 5, borderRadius: 3, marginLeft: 1, backgroundColor: th.danger }} />}
+          </Pressable>
+        ))}
+        <View style={{ flexDirection: "row", alignItems: "center" }}>{right}</View>
+      </View>
+      <Menu open={menu} onClose={() => setMenu(false)} extra={menuExtra?.(() => setMenu(false))} />
+    </View>
+  )
+}
+
+/** phones: the page's title block with the element beside it; it scrolls away with the content. `number` = the big
+ *  figure under the title (tag page, recap). `h` = the height it keeps free above the content. */
+export function Hero({ title, sub, onPress, pressLabel, number, unit, h, element = true, k = 1, color }: {
+  title: string; color?: string; sub?: string; onPress?: () => void; pressLabel?: string; number?: string; unit?: string; h?: number; element?: boolean; k?: number
+}) {
+  const { lang } = useT()
+  const th = useTheme()
+  const { short, hero, w } = useDims()
+  const zh = lang === "zh"
+  const kk = k * (short ? 0.84 : 1)
+  // the title's room: up to the element's body
+  const [s, r] = ELEMENTS[th.id].hero, x0 = ELEMENTS[th.id].box[0]
+  const room = element && th.element ? w - EDGE - (r + (s * (1 - kk)) / 2 + s * kk * (1 - x0)) - 6 : w - 2 * EDGE
+  const long = [...title].reduce((a, c) => a + (c > "⺀" ? 1.75 : 1), 0)
+  const size = Math.max(22, Math.min(33, 33 * Math.min(1, room / (long * 18.2))))
+  const font = zh || /[⺀-￿]/.test(title) ? cjk : inter
   return (
-    <View style={{ paddingTop: top + 18, paddingHorizontal: 24, flexDirection: "row", justifyContent: "space-between", alignItems: "center", zIndex: 5 }}>
-      {left ?? (
-        <Pressable onPress={() => setMenu(true)} accessibilityLabel={t.menu} hitSlop={10} style={{ flexDirection: "row", alignItems: "center" }}>
-          <Text style={cjk(700, 14, { color: C.text, letterSpacing: 0.3 })}>{t.appName}</Text>
-          {section && <Text style={font(zh ? 400 : 300, 13, { color: C.sub, letterSpacing: zh ? 1 : 1.8, marginLeft: 7 })}>{t.sections[section]}</Text>}
-          <View style={{ marginLeft: 4, marginTop: 1 }}><Icon name="down" size={11} color={C.sub} /></View>
-        </Pressable>
+    <View style={{ minHeight: h ?? hero }}>
+      {element && <HeroElement k={kk} dy={short ? -2 : 0} />}
+      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : "header"} accessibilityLabel={pressLabel ? `${title}, ${pressLabel}` : title}
+        style={({ pressed }) => [{ alignSelf: "flex-start", marginTop: short ? 16 : 32, opacity: pressed ? 0.6 : 1 }, NO_RING]}>
+        <Text numberOfLines={1} style={font(600, size, { color: color ?? th.ink, letterSpacing: font === cjk ? -0.3 : -0.028 * size, lineHeight: size * 1.16, maxWidth: room })}>{title}</Text>
+        {sub ? <Text numberOfLines={1} style={(zh ? cjk : inter)(400, 14, { color: th.sub, marginTop: 6, lineHeight: 19, maxWidth: room + 8 })}>{sub}</Text> : null}
+      </Pressable>
+      {number != null && (
+        <>
+          <Text style={inter(600, 58, { color: th.ink, letterSpacing: -2.6, lineHeight: 60, marginTop: sub ? 14 : 10 })}>{number}</Text>
+          <Text style={(zh ? cjk : inter)(400, 14, { color: th.sub, marginTop: 5 })}>{unit}</Text>
+        </>
       )}
-      {right}
-      <Menu open={menu} onClose={() => setMenu(false)} />
     </View>
   )
 }
 
-/** slim phone bar height (plus the safe area on top) */
-export const BAR_H = 46
-
-/** the big page title; on phones it lives in the top bar instead (Header `title`) */
-export function TitleBlock({ small, big, onPressSmall }: { small: string; big: string; onPressSmall?: () => void }) {
-  const zh = useT().lang === "zh"
-  if (usePhone()) return null
-  return (
-    <View style={{ paddingHorizontal: 26, marginTop: 22 }}>
-      <Text onPress={onPressSmall} style={zh ? [T.small, cjk(300, 13, { color: C.sub })] : T.small}>{small}</Text>
-      <Text style={zh ? [T.big, cjk(300, 42, { letterSpacing: -0.5 })] : T.big} numberOfLines={1} adjustsFontSizeToFit>{big}</Text>
-    </View>
-  )
-}
-
-/** `value` null = nothing selected (the web top row's views while in week / month); `large` = the top row's size */
-export function Segmented<K extends string>({ items, value, onChange, large }: { items: { key: K; label: string; font?: typeof inter }[]; value: K | null; onChange: (k: K) => void; large?: boolean }) {
+/** a choice written as plain words: the chosen one is ink, semibold and underlined. Widths are kept from the semibold
+ *  word, so nothing moves when the choice changes. `value` null = none chosen. */
+export function Tabs<K extends string>({ items, value, onChange, size = 15, gap = 26, underline = true }: {
+  items: { key: K; label: string }[]; value: K | null; onChange: (k: K) => void; size?: number; gap?: number; underline?: boolean
+}) {
   const { font } = useT()
+  const t = useTheme()
   return (
-    <Glass radius={20} style={{ flexDirection: "row", padding: 3, alignSelf: large ? "center" : "flex-start" }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: "row", gap }}>
       {items.map((it) => {
         const on = it.key === value
         return (
-          <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" accessibilityState={{ selected: on }}
-            style={[{ paddingVertical: 7, paddingHorizontal: large ? 13 : 11, borderRadius: 16, ...(on ? { backgroundColor: "rgba(255,255,255,0.9)", boxShadow: "0px 2px 8px rgba(0,0,0,0.08)" } : {}) }, NO_RING]}>
-            <Text style={(it.font ?? font)(500, large ? 12 : 11, { color: on ? C.text : C.sub })}>{it.label}</Text>
+          <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={{ top: 12, bottom: 10, left: gap / 2, right: gap / 2 }}
+            style={({ pressed }) => [{ paddingBottom: 5, borderBottomWidth: 1.6, borderBottomColor: on && underline ? t.ink : "transparent", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+            <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no" style={font(600, size, { opacity: 0 })}>{it.label}</Text>
+            <Text style={[font(on ? 600 : 400, size, { color: on ? t.ink : t.sub, textAlign: "center" }), { position: "absolute", left: -6, right: -6, top: 0 }]}>{it.label}</Text>
           </Pressable>
         )
       })}
-    </Glass>
+    </View>
   )
 }
 
-/** wide web: the one top row (72px), edges on the cards' edges: date · view switch · buttons. `chips(room)` goes just
- *  left of the buttons (the active filter); `room` = the width it may take while every other piece keeps its size. */
-export const TOP_ROW_H = 72
-export const TOP_ROW_PAD = 18
-export function TopRow({ left, centre, right, chips }: { left: ReactNode; centre?: ReactNode; right: ReactNode; chips?: (room: number) => ReactNode }) {
+/** wide web: the one top row (72px): title · words to switch · icons. `chips(room)` goes just left of the icons (the
+ *  active filter); `room` = the width it may take while every other piece keeps its size. */
+export const TOP_ROW_H = 74
+export function TopRow({ left, centre, right, chips }: { left: ReactNode; centre?: ReactNode; right?: ReactNode; chips?: (room: number) => ReactNode }) {
   const top = useSafeAreaInsets().top
   const [w, setW] = useState({ row: 0, left: 0, centre: 0, right: 0, chips: 0 })
   const on = (k: keyof typeof w) => (e: { nativeEvent: { layout: { width: number } } }) => {
     const x = Math.ceil(e.nativeEvent.layout.width)
     setW((o) => (o[k] === x ? o : { ...o, [k]: x }))
   }
-  const room = w.row ? w.row - 2 * TOP_ROW_PAD - w.left - w.centre - w.right - 24 - 20 : 0
-  // the switch sits exactly in the middle while both sides fit in their half; otherwise the spare space is shared
-  const half = (w.row - 2 * TOP_ROW_PAD - w.centre - 24) / 2
-  const even = w.row > 0 && w.left <= half && w.chips + w.right <= half
-  // spacers give way first (flexShrink), so the date is never cut and is measured at its natural width
+  const inner = w.row - 2 * EDGE + 8.5
+  const room = w.row ? inner - w.left - w.centre - w.right - 24 - 20 : 0
+  // the words sit exactly in the middle while both sides fit in their half; otherwise the spare space is shared
+  const half = (w.row - 2 * EDGE - (centre != null ? w.centre + 24 : 0)) / 2
+  const even = w.row > 0 && w.left <= half && w.chips + w.right - 8.5 <= half
+  // spacers give way first (flexShrink), so the title is never cut and is measured at its natural width
   const spacer = (x: number) => (even ? { width: Math.max(0, x), flexShrink: 1, minWidth: 0 } : { flex: 1 })
   return (
     <View style={{ paddingTop: top, zIndex: 5 }}>
-      <View onLayout={on("row")} style={{ height: TOP_ROW_H, paddingHorizontal: TOP_ROW_PAD, flexDirection: "row", alignItems: "center" }}>
+      <View onLayout={on("row")} style={{ height: TOP_ROW_H, paddingLeft: EDGE, paddingRight: EDGE - 8.5, flexDirection: "row", alignItems: "center" }}>
         <View onLayout={on("left")} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center" }}>{left}</View>
         <View style={spacer(half - w.left)} />
         {centre != null && <View onLayout={on("centre")} style={{ flexShrink: 0, marginHorizontal: 12 }}>{centre}</View>}
-        <View style={spacer(half - w.chips - w.right)} />
+        <View style={spacer(half - w.chips - w.right + 8.5)} />
         <View onLayout={on("chips")} style={{ flexShrink: 0 }}>{chips?.(Math.max(0, room))}</View>
-        <View onLayout={on("right")} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center" }}>{right}</View>
+        <View onLayout={on("right")} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 2 }}>{right}</View>
       </View>
     </View>
   )
 }
 
-/** the top row's date: "16 Dec" + a small grey "Today · Wed ⌄"; tap = the date menu */
-export function DateButton({ big, small, onPress, label }: { big: string; small: string; onPress: () => void; label: string }) {
-  const { lang } = useT()
-  const zh = lang === "zh"
+/** wide web: "16 Dec  Today ⌄" at the left of the top row; tap = the menu (pages, dates, settings) */
+export function TitleButton({ big, small, onPress, label }: { big: string; small?: string; onPress?: () => void; label?: string }) {
+  const zh = useT().lang === "zh"
+  const t = useTheme()
+  const s = useStore()
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={8}
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : "header"} accessibilityLabel={label} hitSlop={8}
       style={({ pressed }) => [{ flexDirection: "row", alignItems: "baseline", flexShrink: 1, minWidth: 0, opacity: pressed ? 0.55 : 1 }, NO_RING]}>
-      <Text numberOfLines={1} style={zh ? cjk(300, 21, { color: C.text }) : inter(300, 22, { color: C.text, letterSpacing: -0.2 })}>{big}</Text>
-      <Text numberOfLines={1} style={(zh ? cjk : inter)(400, 13, { color: C.sub, marginLeft: 9, flexShrink: 1 })}>{small}</Text>
-      <View style={{ marginLeft: 4, alignSelf: "center", marginTop: 3 }}><Icon name="down" size={10} color={C.sub} /></View>
+      <Text numberOfLines={1} style={(zh ? cjk : inter)(600, 22, { color: t.ink, letterSpacing: zh ? -0.2 : -0.44 })}>{big}</Text>
+      {small ? <Text numberOfLines={1} style={(zh ? cjk : inter)(400, 14, { color: t.sub, marginLeft: 10, flexShrink: 1 })}>{small}</Text> : null}
+      {onPress && <View style={{ marginLeft: 5, alignSelf: "center", marginTop: 5 }}><Icon name="down" size={12} sw={2} color={t.sub} /></View>}
+      {onPress && s.sync === "error" && <View style={{ width: 5, height: 5, borderRadius: 3, marginLeft: 5, alignSelf: "center", marginTop: 5, backgroundColor: t.danger }} />}
     </Pressable>
+  )
+}
+
+/** wide web, Board and Recap: the title (opens the menu) · Timeline Board Recap · icons */
+export function PageRow({ page, big, small, right }: { page: "board" | "recap"; big: string; small: string; right?: ReactNode }) {
+  const { t } = useT()
+  const [menu, setMenu] = useState(false)
+  return (
+    <>
+      <TopRow left={<TitleButton big={big} small={small} label={t.menu} onPress={() => setMenu(true)} />} right={right}
+        centre={<Tabs value={page as "timeline" | "board" | "recap"} size={14} gap={28} items={PAGES.map((p) => ({ key: p.key, label: t.menuItems[p.key] }))}
+          onChange={(k) => { if (k !== page) router.replace(PAGES.find((p) => p.key === k)!.path as any) }} />} />
+      <Menu open={menu} onClose={() => setMenu(false)} />
+    </>
   )
 }

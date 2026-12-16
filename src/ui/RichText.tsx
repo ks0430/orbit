@@ -4,9 +4,11 @@
 import { memo, useCallback, useRef } from "react"
 import { Linking, Platform, Pressable, Text, View, type TextStyle } from "react-native"
 import { isSimple, parseRich, type Block, type Span } from "../lib/rich"
+import { mix, type Tone } from "../lib/themes"
 import { Icon } from "./Icon"
-import { inlineTagColor, useTagColor } from "./tagColor"
-import { C, cjk, inter } from "./theme"
+import { tagText, useTagColor } from "./tagColor"
+import { useTheme } from "./ThemeProvider"
+import { cjk, inter } from "./theme"
 
 const web = Platform.OS === "web"
 const MONO = web ? "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" : Platform.OS === "ios" ? "Menlo" : "monospace"
@@ -15,9 +17,13 @@ type Look = {
   text: string
   size: number
   /** weight of normal words; bold is 600 (700 when the note itself is 500) */
-  weight: 300 | 400 | 500
-  dark?: boolean
+  weight?: 300 | 400 | 500
+  /** the surface it is written on (default: the page) */
+  tone?: Tone
+  /** a finished note is dimmed */
   done?: boolean
+  /** the note's trailing tags ("work trading"): they follow the last words, or get a line of their own under lists */
+  tail?: string
   /** select mode: links and checkboxes do nothing, a tap selects the note */
   inert?: boolean
 }
@@ -30,30 +36,34 @@ export function RichText({ onCheck, ...look }: Look & { /** tap a checklist item
   return <Blocks {...look} onCheck={onCheck && !look.inert ? check : undefined} />
 }
 
-const Blocks = memo(function Blocks({ text, size, weight, dark, done, inert, onCheck }: Look & { onCheck?: (line: number) => void }) {
+const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail, inert, onCheck }: Look & { onCheck?: (line: number) => void }) {
+  const theme = useTheme()
+  const on = tone ?? theme
   const blocks = parseRich(text)
-  const ink = done ? (dark ? "#7d838d" : "#949aa4") : dark ? "#fff" : C.text
-  const sub = done ? ink : dark ? C.darkSub : C.sub
+  const ink = done ? on.sub : on.ink
+  const sub = on.sub
   const line = size * 1.5
   const base = (extra?: TextStyle) => cjk(weight, size, { lineHeight: line, color: ink, flexShrink: 1, ...extra })
-  const look = { size, weight, dark, done, inert, ink }
+  const look = { size, weight, on, inert, ink }
+  const tags = tail ? tail.split(" ") : []
   if (isSimple(blocks)) {
     const b = blocks[0]
-    return b?.k === "p" ? <Text selectable style={base()}><Spans spans={b.spans} {...look} /></Text> : null
+    if (b?.k !== "p" && !tags.length) return null
+    return <Text selectable style={base()}>{b?.k === "p" && <Spans spans={b.spans} {...look} />}{tags.map((x, i) => <Text key={x}>{i || b?.k === "p" ? " " : ""}<Tag tag={x} on={on} size={size} /></Text>)}</Text>
   }
   const cols = columns(blocks, size)
   return (
     <View style={{ flexShrink: 1 }}>
       {blocks.map((b, i) => {
         const marginTop = space(blocks[i - 1], b, size)
-        if (b.k === "hr") return <View key={i} style={{ height: 1, marginTop: marginTop + 3, marginBottom: 3, backgroundColor: dark ? "rgba(255,255,255,0.14)" : C.line }} />
+        if (b.k === "hr") return <View key={i} style={{ height: 1, marginTop: marginTop + 3, marginBottom: 3, backgroundColor: on.hair }} />
         if (b.k === "code") return (
-          <View key={i} style={{ marginTop, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 11, backgroundColor: codeBg(dark) }}>
+          <View key={i} style={{ marginTop, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 11, backgroundColor: on.code }}>
             <Text selectable style={{ fontFamily: MONO, fontSize: size - 2.5, lineHeight: (size - 2.5) * 1.55, color: ink }}>{b.text}</Text>
           </View>
         )
         if (b.k === "quote") return (
-          <View key={i} style={{ marginTop, borderLeftWidth: 2, borderLeftColor: dark ? "rgba(255,255,255,0.22)" : "rgba(28,31,36,0.16)", paddingLeft: 11 }}>
+          <View key={i} style={{ marginTop, borderLeftWidth: 2, borderLeftColor: on.ring, paddingLeft: 11 }}>
             <Text selectable style={base({ color: sub })}><Spans spans={b.spans} {...look} /></Text>
           </View>
         )
@@ -68,13 +78,13 @@ const Blocks = memo(function Blocks({ text, size, weight, dark, done, inert, onC
         const row = (
           <>
             <View style={{ width, flexShrink: 0 }}>
-              {b.check !== undefined ? <Tick on={ticked} dark={dark} done={done} top={(line - 14) / 2 + size * 0.06} />
+              {b.check !== undefined ? <Tick on={ticked} tone={on} done={done} top={(line - 14) / 2 + size * 0.06} />
                 // not selectable: selecting text on the web copies the words, not loose markers
                 : b.marker === "•" ? <Text selectable={false} style={inter(400, size, { lineHeight: line, color: sub, marginLeft: 1, opacity: b.depth ? 0.5 : 1 })}>•</Text>
                 : b.marker ? <Text selectable={false} style={cjk(weight, size, { lineHeight: line, color: sub, fontVariant: ["tabular-nums"] })}>{b.marker}</Text> : null}
             </View>
             <View style={{ flexShrink: 1 }}>
-              <Text selectable style={base(ticked && !done ? { color: dark ? "#9aa2b0" : "#7b828e" } : undefined)}><Spans spans={b.spans} {...look} /></Text>
+              <Text selectable style={base(ticked && !done ? { color: sub } : undefined)}><Spans spans={b.spans} {...look} /></Text>
             </View>
           </>
         )
@@ -90,11 +100,15 @@ const Blocks = memo(function Blocks({ text, size, weight, dark, done, inert, onC
           </Pressable>
         )
       })}
+      {tags.length > 0 && <Text selectable style={base({ marginTop: 5 })}>{tags.map((x, i) => <Text key={x}>{i ? " " : ""}<Tag tag={x} on={on} size={size} /></Text>)}</Text>}
     </View>
   )
 })
 
-const codeBg = (dark?: boolean) => (dark ? "rgba(255,255,255,0.09)" : "rgba(28,31,36,0.055)")
+/** "#work": quiet grey, or the colour the user picked for it */
+function Tag({ tag, on, size, bold }: { tag: string; on: Tone; size: number; bold?: boolean }) {
+  return <Text style={cjk(bold ? 600 : 400, size, { color: tagText(useTagColor()(tag), on) })}>#{tag}</Text>
+}
 
 /** the gap above a block: list lines sit close, a blank line is about half a line, never a full empty one */
 function space(prev: Block | undefined, b: Block, size: number): number {
@@ -128,12 +142,11 @@ function columns(blocks: readonly Block[], size: number): { left: number; width:
   return out
 }
 
-/** a checklist box: a thin ring, or filled ink with a tick (white on dark panels) */
-function Tick({ on, dark, done, top }: { on: boolean; dark?: boolean; done?: boolean; top: number }) {
-  const fill = dark ? "#fff" : C.ink
+/** a checklist box: a thin ring, or filled with a tick */
+function Tick({ on, tone, done, top }: { on: boolean; tone: Tone; done?: boolean; top: number }) {
   return (
-    <View style={{ width: 14, height: 14, borderRadius: 4.5, marginTop: top, opacity: done ? 0.4 : on ? 0.62 : 1, alignItems: "center", justifyContent: "center", borderWidth: on ? 0 : 1.2, borderColor: dark ? "rgba(255,255,255,0.45)" : "rgba(28,31,36,0.38)", backgroundColor: on ? fill : "transparent" }}>
-      {on && <Icon name="check" size={10} color={dark ? C.ink : "#fff"} sw={2.2} />}
+    <View style={{ width: 14, height: 14, borderRadius: 4.5, marginTop: top, opacity: done ? 0.5 : 1, alignItems: "center", justifyContent: "center", borderWidth: on ? 0 : 1.2, borderColor: mix(tone.ink, tone.bg, 0.5), backgroundColor: on ? tone.sub : "transparent" }}>
+      {on && <Icon name="check" size={11} color={tone.bg} sw={3} />}
     </View>
   )
 }
@@ -148,18 +161,17 @@ const onLinkClick = (e: any) => {
 
 const open = (url: string) => { Linking.openURL(url).catch(() => {}) }
 
-function Spans({ spans, size, weight, dark, done, inert, ink, bold }: Omit<Look, "text"> & { spans: Span[]; ink: string; bold?: boolean }) {
-  const color = useTagColor()
+function Spans({ spans, size, weight, on, inert, bold }: { spans: Span[]; size: number; weight: number; on: Tone; inert?: boolean; ink: string; bold?: boolean }) {
   return spans.map((s, i) => {
-    if (s.tag) return <Text key={i} style={cjk(bold || s.b ? 600 : 500, size, { color: done ? ink : inlineTagColor(color(s.tag), dark) })}>{s.text}</Text>
+    if (s.tag) return <Tag key={i} tag={s.tag} on={on} size={size} bold={bold || s.b} />
     const st: { -readonly [K in keyof TextStyle]: TextStyle[K] } = {}
     if (s.b && !bold) st.fontWeight = weight === 500 ? "700" : "600"
     if (s.i) st.fontStyle = "italic"
-    if (s.code) Object.assign(st, { fontFamily: MONO, fontSize: size - 1.5, backgroundColor: codeBg(dark) }, web ? { borderRadius: 5, paddingHorizontal: 4, paddingVertical: 1 } : null)
-    if (s.s) { st.textDecorationLine = "line-through"; st.textDecorationColor = dark ? "rgba(255,255,255,0.5)" : "rgba(28,31,36,0.45)" }
+    if (s.code) Object.assign(st, { fontFamily: MONO, fontSize: size - 1.5, backgroundColor: on.code }, web ? { borderRadius: 5, paddingHorizontal: 4, paddingVertical: 1 } : null)
+    if (s.s) { st.textDecorationLine = "line-through"; st.textDecorationColor = on.sub }
     if (s.url) {
       st.textDecorationLine = s.s ? "underline line-through" : "underline"
-      st.textDecorationColor = dark ? "rgba(255,255,255,0.4)" : "rgba(28,31,36,0.3)"
+      st.textDecorationColor = on.ink
       if (web) Object.assign(st, { textUnderlineOffset: 3, color: "inherit" })
       if (inert) return <Text key={i} style={st}>{s.text}</Text>
       // web: a real link in a new tab (middle click and "copy link" work); the tap never reaches the card around it

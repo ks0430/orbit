@@ -1,0 +1,47 @@
+/** where the element sits when it isn't beside the date: low left behind Chat, at the right on wide web, low right in
+ *  Search. It stays still while the content scrolls over it. Put it first inside a flex: 1 area. */
+import { useState } from "react"
+import { StyleSheet, View } from "react-native"
+import { ELEMENTS } from "../lib/themes"
+import { ASIDE, useDims } from "./compact"
+import { ElementAt } from "./Element"
+import { Enter } from "./Enter"
+import { useTheme } from "./ThemeProvider"
+import { EDGE } from "./theme"
+
+export function Backdrop({ place, crowded = false, shown = true }: {
+  /** aside = right column (wide) · chat · corner = low right */
+  place: "aside" | "chat" | "corner"
+  /** Chat on phones: the bubbles reach down to it, so it moves into the margin they leave free */
+  crowded?: boolean
+  shown?: boolean
+}) {
+  const t = useTheme()
+  const { phone } = useDims()
+  const [a, setA] = useState({ w: 0, h: 0 })
+  const { hero: [s0], box: [x0, y0, x1, y1] } = ELEMENTS[t.id]
+  const half = (k: number) => ({ w: ((x1 - x0) * s0 * k) / 2, h: ((y1 - y0) * s0 * k) / 2 })
+  let k = 1, cx = 0, cy = 0
+  if (place === "chat" && phone) {
+    k = 1.05
+    const b = half(k)
+    cy = a.h - 10 - b.h
+    // free space beside the widest bubble (270 + its margin): the limb shows there, never under words
+    cx = crowded ? a.w - 290 - 10 - b.w : 13 + b.w
+  } else if (place === "corner" && phone) {
+    k = 1.79
+    cx = a.w - 100; cy = a.h - 70
+  } else {
+    k = Math.min(1.96, (ASIDE - 24) / (2 * half(1).w))
+    const b = half(k)
+    cx = place === "chat" ? EDGE + 8 + b.w : a.w - EDGE - Math.max(b.w, 160) + 10
+    cy = Math.max(b.h + 20, Math.min(a.h - b.h - 30, place === "chat" ? a.h * 0.6 : Math.min(a.h * 0.42, 330)))
+  }
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setA({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      {a.w > 0 && shown && t.element && (
+        <Enter key={`${place}${crowded}`} duration={320} layer style={StyleSheet.absoluteFill}><ElementAt cx={cx} cy={cy} k={k} /></Enter>
+      )}
+    </View>
+  )
+}

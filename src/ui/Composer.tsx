@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Enter } from "./Enter"
 import { Platform, Pressable, ScrollView, Text, TextInput, View, type TextInputInstance } from "react-native"
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -9,11 +8,14 @@ import { htmlToMd } from "../lib/htmlToMd"
 import { tagAtCursor } from "../lib/notes"
 import { prefs } from "../lib/prefs"
 import { inFence } from "../lib/rich"
-import { usePhone } from "./compact"
+import { CARET } from "../lib/themes"
+import { useDims } from "./compact"
+import { Enter } from "./Enter"
 import { Glass } from "./Glass"
 import { Icon, type IconName } from "./Icon"
-import { chipColors, useTagColor } from "./tagColor"
-import { C, cjk, inter } from "./theme"
+import { tagText, useTagColor } from "./tagColor"
+import { useTheme } from "./ThemeProvider"
+import { cjk, EDGE, inter, NO_RING } from "./theme"
 
 // a fine pointer (mouse/trackpad) = desktop browser with a keyboard
 const KEYBOARD_ENTER_SENDS = Platform.OS === "web" && typeof window !== "undefined" && !!window.matchMedia?.("(pointer: fine)").matches
@@ -23,7 +25,8 @@ const KEYBOARD_ENTER_SENDS = Platform.OS === "web" && typeof window !== "undefin
 const NATIVE_H = { minHeight: 22, maxHeight: 132 }
 
 type Format = "bold" | "italic" | "bullet" | "number" | "check" | "link"
-const FORMATS: [Format, IconName][] = [["bold", "bold"], ["italic", "italic"], ["bullet", "list"], ["number", "numbers"], ["check", "checklist"], ["link", "link"]]
+/** bold, italic and the numbered list are drawn as letters */
+const FORMATS: [Format, IconName | null][] = [["bold", null], ["italic", null], ["bullet", "list"], ["number", null], ["check", "check"], ["link", "link"]]
 const formatEdit = (f: Format, t: string, a: number, b: number): Edit =>
   f === "bold" ? toggleMark(t, a, b, "**") : f === "italic" ? toggleMark(t, a, b, "*") : f === "link" ? addLink(t, a, b) : toggleList(t, a, b, f)
 
@@ -32,10 +35,9 @@ const isWeb = Platform.OS === "web"
 const MAC = isWeb && typeof navigator !== "undefined" && /Mac|iP(hone|ad|od)/.test(navigator.platform)
 // web: a mouse down / tap on a format button must not take the focus (and the selection) away from the text
 const KEEP_FOCUS = isWeb ? ({ onMouseDown: (e: any) => e.preventDefault(), tabIndex: -1 } as object) : null
-const NO_RING = isWeb ? ({ outlineStyle: "none" } as object) : null
 
-/** the glass pill at the bottom: "Write a thought…", #tag suggestions or (behind "Aa") the format buttons above it, round
- *  dark send button. The text is the note's Markdown as it is stored. */
+/** the bottom of the page: a hairline, "Write a thought…" and the round send button; #tag suggestions or (behind "Aa",
+ *  which shows while writing) the format row above the text. The text is the note's Markdown as it is stored. */
 export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [] }: {
   value: string
   onChange: (s: string) => void
@@ -48,7 +50,10 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   onCancelEdit?: () => void
 }) {
   const bottom = useSafeAreaInsets().bottom
-  const compact = usePhone() // small phones: 48 tall pill, 38 send button, sits closer to the bottom
+  const { phone: compact, short } = useDims()
+  const th = useTheme()
+  const glass = th.surface === "glass"
+  const [focused, setFocused] = useState(false)
   const { t: tr, font } = useT()
   const [sel, setSel] = useState({ start: value.length, end: value.length })
   const [h, setH] = useState(22)
@@ -172,64 +177,71 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     input.current?.focus()
   }
   const canSend = value.trim().length > 0
-
-  return (
-    <View style={{ paddingHorizontal: compact ? 14 : 18, paddingBottom: compact ? bottom + 8 : Math.max(bottom, 10) + 16, paddingTop: compact ? 6 : 8 }}>
-      {(editing || formats || sugg.length > 0) && (
-        <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
+  const writing = focused || canSend || !!editing
+  const row = editing || sugg.length > 0 || (formats && writing)
+  const aa = (
+    <Pressable onPress={toggleFormats} accessibilityRole="button" accessibilityLabel={tr.format.toggle} accessibilityState={{ expanded: formats }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 8 }} {...KEEP_FOCUS}
+      style={({ pressed }) => [{ justifyContent: "center", opacity: pressed ? 0.4 : 1 }, NO_RING]}>
+      <Text selectable={false} style={inter(500, 13, { color: formats ? th.ink : th.sub })}>Aa</Text>
+    </Pressable>
+  )
+  const letter = (f: Format) => (
+    <Text selectable={false} style={f === "bold" ? inter(700, 16, { color: th.ink }) : f === "italic" ? inter(500, 16, { color: th.ink, fontStyle: "italic" }) : inter(500, 13.5, { color: th.ink })}>{f === "bold" ? "B" : f === "italic" ? "I" : "1."}</Text>
+  )
+  const padTop = short ? 10 : 13
+  const body = (
+    <>
+      {row && (
+        <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ flexDirection: "row", alignItems: "center", minHeight: 24, marginBottom: 9, gap: 14 }}>
           {editing && (
-            <Glass dark radius={14} style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, paddingRight: 4, height: 28 }}>
-              <Text style={font(500, 11.5, { color: "#fff" })}>{tr.editing}</Text>
-              <Pressable onPress={onCancelEdit} accessibilityLabel={tr.cancelEdit} hitSlop={8} style={{ marginLeft: 6, padding: 4 }}>
-                <Icon name="close" size={11} color="#fff" />
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Text style={font(600, 13, { color: th.ink })}>{tr.editing}</Text>
+              <Pressable onPress={onCancelEdit} accessibilityRole="button" accessibilityLabel={tr.cancelEdit} hitSlop={10} style={[{ marginLeft: 5 }, NO_RING]}>
+                <Icon name="close" size={14} color={th.sub} />
               </Pressable>
-            </Glass>
+            </View>
           )}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, paddingRight: 8 }}>
-            {formats && sugg.length === 0 && FORMATS.map(([f, icon]) => (
-              <Pressable key={f} onPress={() => format(f)} accessibilityRole="button" accessibilityLabel={tr.format[f]} hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }} {...KEEP_FOCUS}
-                style={({ pressed }) => [{ opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-                <Glass radius={14} style={{ width: 38, height: 28, alignItems: "center", justifyContent: "center" }}>
-                  <Icon name={icon} size={15} color={C.text} sw={1.3} />
-                </Glass>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flex: 1 }} contentContainerStyle={{ gap: sugg.length ? 18 : compact ? 14 : 12, alignItems: "center", paddingRight: 8 }}>
+            {formats && sugg.length === 0 && FORMATS.map(([f, icon], i) => (
+              <Pressable key={f} onPress={() => format(f)} accessibilityRole="button" accessibilityLabel={tr.format[f]} hitSlop={{ top: 8, bottom: 8, left: 5, right: 5 }} {...KEEP_FOCUS}
+                style={({ pressed }) => [{ minWidth: i ? 28 : 18, height: 24, alignItems: i ? "center" : "flex-start", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+                {icon ? <Icon name={icon} size={17} /> : letter(f)}
               </Pressable>
             ))}
             {sugg.map((t) => (
-              <Enter key={t} scale={0.9} duration={160}>
-                <Pressable onPress={() => pick(t)} {...KEEP_FOCUS}>
-                  <Glass radius={14} style={{ height: 28, paddingHorizontal: 11, justifyContent: "center" }}>
-                    <Text style={cjk(500, 12, { color: C.text })}>#{t}</Text>
-                  </Glass>
+              <Enter key={t} dy={4} duration={160} layer={false}>
+                <Pressable onPress={() => pick(t)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} {...KEEP_FOCUS} style={({ pressed }) => [{ opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+                  <Text style={cjk(500, 15, { color: color(t) ? tagText(color(t), th) : th.ink })}>#{t}</Text>
                 </Pressable>
               </Enter>
             ))}
           </ScrollView>
+          {formats && sugg.length === 0 && aa}
         </Animated.View>
       )}
-      <Glass radius={compact ? 24 : 29} style={{ minHeight: compact ? 48 : 58, paddingLeft: compact ? 18 : 22, paddingRight: compact ? 5 : 7, paddingVertical: compact ? 5 : 7 }}>
-        {adds.length > 0 && (
-          <Enter duration={160} layer={false} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingTop: compact ? 5 : 6, paddingBottom: 2 }}>
-            <Text style={font(400, 11.5, { color: C.sub, marginRight: 2 })}>{tr.adds}</Text>
-            {adds.map((t) => {
-              const c = chipColors(color(t), "light")
-              return (
-                <Pressable key={t} onPress={() => setSkip((x) => [...x, t])} accessibilityLabel={tr.skipAutoTag(t)}
-                  style={[{ flexDirection: "row", alignItems: "center", height: 24, paddingLeft: 9, paddingRight: 7, borderRadius: 12, backgroundColor: c.bg, ...(c.shadow ? { boxShadow: c.shadow } : {}) }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}>
-                  <Text style={cjk(500, 12, { color: c.fg })}>{t}</Text>
-                  <View style={{ marginLeft: 4 }}><Icon name="close" size={9} color={c.fg} sw={1.8} /></View>
-                </Pressable>
-              )
-            })}
-          </Enter>
-        )}
-        <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+      {adds.length > 0 && (
+        <Enter duration={160} layer={false} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4, paddingBottom: 7 }}>
+          <Text style={font(400, 13, { color: th.sub })}>{tr.adds}</Text>
+          {adds.map((t) => (
+            <Pressable key={t} onPress={() => setSkip((x) => [...x, t])} accessibilityRole="button" accessibilityLabel={tr.skipAutoTag(t)} hitSlop={6}
+              style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+              <Text style={cjk(500, 13, { color: color(t) ? tagText(color(t), th) : th.ink })}>#{t}</Text>
+              <View style={{ marginLeft: 3 }}><Icon name="close" size={11} color={th.sub} sw={2} /></View>
+            </Pressable>
+          ))}
+        </Enter>
+      )}
+      <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
         <TextInput
           ref={input}
           value={value}
           onChangeText={onText}
           onSelectionChange={(e) => setSel(e.nativeEvent.selection)}
           placeholder={tr.writePlaceholder}
-          placeholderTextColor={C.faint}
+          placeholderTextColor={th.sub}
+          selectionColor={isWeb ? undefined : CARET}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           multiline
           onKeyPress={(e: any) => {
             // web with a real keyboard: Enter sends, Shift+Enter = new line. Never while an IME (pinyin…) is composing:
@@ -250,20 +262,26 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
             e.preventDefault?.()
             if (canSend) send()
           }}
-          style={[cjk(300, 15, { color: C.text, lineHeight: 22 }), { flex: 1, ...(Platform.OS === "web" ? { height: h } : NATIVE_H), marginBottom: compact ? 8 : 11, paddingTop: 0, paddingBottom: 0, outlineStyle: "none" } as any]}
+          style={[cjk(400, 15, { color: th.ink, lineHeight: 22 }), { flex: 1, ...(Platform.OS === "web" ? { height: h } : NATIVE_H), marginBottom: 7, paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]}
           accessibilityLabel={tr.write}
         />
-        {/* quiet "Aa": shows / hides the format buttons. Narrow (it takes 20px from the text), with a taller, wider tap area */}
-        <Pressable onPress={toggleFormats} accessibilityRole="button" accessibilityLabel={tr.format.toggle} accessibilityState={{ expanded: formats }} hitSlop={{ top: 4, bottom: 4, left: 8, right: 4 }} {...KEEP_FOCUS}
-          style={({ pressed }) => [{ width: 24, height: compact ? 38 : 44, marginLeft: compact ? 2 : 6, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.4 : 1 }, NO_RING]}>
-          <Text selectable={false} style={inter(formats ? 600 : 400, 13.5, { color: formats ? C.text : C.faint })}>Aa</Text>
+        {/* quiet "Aa" beside the send button while writing; when the format row is open it sits at that row's end */}
+        {writing && !(row && formats && sugg.length === 0) && <View style={{ height: 36, justifyContent: "center", marginLeft: 12 }}>{aa}</View>}
+        <Pressable onPress={() => canSend && send()} accessibilityRole="button" accessibilityLabel={editing ? tr.save : tr.send} hitSlop={6}
+          style={({ pressed }) => [{ width: 36, height: 36, borderRadius: 18, backgroundColor: th.inverse.bg, alignItems: "center", justifyContent: "center", marginLeft: 14, transform: [{ scale: pressed ? 0.9 : 1 }] }, NO_RING]}>
+          <Icon name={editing ? "check" : "up"} size={16} color={th.inverse.ink} sw={2.1} />
         </Pressable>
-        <Pressable onPress={() => canSend && send()} accessibilityLabel={editing ? tr.save : tr.send} hitSlop={6}
-          style={({ pressed }) => ({ width: compact ? 38 : 44, height: compact ? 38 : 44, borderRadius: compact ? 19 : 22, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", marginLeft: compact ? 2 : 6, opacity: canSend ? 1 : 0.85, transform: [{ scale: pressed ? 0.9 : 1 }] })}>
-          <Icon name={editing ? "check" : "up"} size={15} color="#fff" sw={1.7} />
-        </Pressable>
-        </View>
-      </Glass>
+      </View>
+    </>
+  )
+  if (glass) return (
+    <View style={{ paddingHorizontal: EDGE - 12, paddingTop: 6, paddingBottom: bottom + (compact ? 8 : 18) }}>
+      <Glass dark={th.dark} radius={26} style={{ paddingTop: 8, paddingBottom: 8, paddingLeft: 18, paddingRight: 8 }}>{body}</Glass>
+    </View>
+  )
+  return (
+    <View style={{ paddingHorizontal: EDGE }}>
+      <View style={{ borderTopWidth: 1, borderTopColor: th.hair, paddingTop: padTop, paddingBottom: Math.max(bottom, 0) + (compact ? (short ? 10 : bottom ? 6 : 16) : 20) }}>{body}</View>
     </View>
   )
 }

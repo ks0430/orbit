@@ -1,11 +1,12 @@
 /** Timeline: Day (List / Sessions / Tags / Chat), Week, Month. Swipe left / right for the next / previous day, week or month. */
 import * as Clipboard from "expo-clipboard"
 import { router, useLocalSearchParams } from "expo-router"
-import { useEffect, useMemo, useRef, useState } from "react"
-import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance } from "react-native"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeOut, LayoutAnimationConfig, runOnJS } from "react-native-reanimated"
 import { tidyDraft } from "../lib/compose"
+import { excerpt, highlight } from "../lib/highlight"
 import { DAY_VIEWS, initialDayView, type DayView } from "../lib/dayView"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
@@ -13,44 +14,37 @@ import { prefs } from "../lib/prefs"
 import { plain, toggleCheck } from "../lib/rich"
 import { useStore } from "../lib/store"
 import {
-  addDays, addTag, dayKey, filterNotes, filterSessions, filterTagGroups, live, nextStatus, notesOnDay, parseDayKey, parseTags, removeTag, sessions as toSessions,
+  addDays, addTag, dayKey, filterNotes, filterSessions, filterTagGroups, live, monthRange, nextStatus, notesInRange, notesOnDay, parseDayKey, parseTags, removeTag, sessions as toSessions,
   sortNotes, startOfDay, stripTrailingTags, tagCounts, tagGroups, toggleFilter, toggleGroup, withAutoTags, week, withStatus, STATUSES, type Note, type Status,
 } from "../lib/notes"
-import type { OrbSpec } from "../ui/Background"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { usePhone } from "../ui/compact"
+import { STATUS_PHASE } from "../lib/moon"
+import { CARET } from "../lib/themes"
+import { Backdrop } from "../ui/Backdrop"
+import { ASIDE, useDims } from "../ui/compact"
 import { Composer } from "../ui/Composer"
 import { DayChat, DayList, DaySessions, DayTags, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
-import { Glass } from "../ui/Glass"
-import { DateButton, Header, RoundButton, Segmented, TopRow, TOP_ROW_H } from "../ui/Header"
-import { Icon, type IconName } from "../ui/Icon"
+import { Bar, Hero, IconButton, Tabs, TitleButton, TopRow } from "../ui/Header"
+import { Icon, Phase, type IconName } from "../ui/Icon"
 import { Menu, PickMenu } from "../ui/Menu"
 import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
-import { chipColors, useTagColor } from "../ui/tagColor"
-import { Screen } from "../ui/Screen"
-import { Divider, Sheet, SheetAction, SheetTitle } from "../ui/Sheet"
+import { tagText, tagTitle, useTagColor } from "../ui/tagColor"
+import { COLUMN_MAX, Screen } from "../ui/Screen"
+import { Divider, Row, Sheet, useSheetTone } from "../ui/Sheet"
+import { useTheme } from "../ui/ThemeProvider"
 import { useToast } from "../ui/Toast"
-import { C, cjk, inter, T } from "../ui/theme"
+import { cjk, EDGE, inter, NO_RING, small } from "../ui/theme"
 import { MonthView, WeekView } from "../ui/ZoomViews"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 type Scope = "day" | "week" | "month"
-
-const NO_RING = Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null
-
-const ORBS: Record<string, OrbSpec[]> = {
-  list: [{ left: -90, top: 240, size: 280 }, { dark: true, right: -70, top: 470, size: 240 }],
-  sessions: [{ dark: true, right: -80, top: 220, size: 260 }, { left: -60, top: 560, size: 220 }],
-  tags: [{ dark: true, right: -80, top: 220, size: 260 }, { left: -60, top: 560, size: 220 }],
-  chat: [{ dark: true, left: -70, top: 430, size: 230 }, { right: -80, top: 200, size: 240 }],
-  week: [{ left: -90, top: 160, size: 260 }],
-  month: [{ dark: true, right: -90, top: 560, size: 260 }],
-}
 
 export default function Timeline() {
   const s = useStore()
   const toast = useToast()
   const { t, lang } = useT()
-  const params = useLocalSearchParams<{ date?: string; view?: string; scope?: string; session?: string }>()
+  const params = useLocalSearchParams<{ date?: string; view?: string; scope?: string; session?: string; from?: string }>()
+  // opened from a Recap bar: the day is taken once, so reloading later starts at today again
+  useEffect(() => { if (params.from) router.setParams({ date: undefined, view: undefined, from: undefined }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const today = startOfDay(Date.now())
   const [date, setDate] = useState(() => (params.date && parseDayKey(params.date)) || today)
   const [scope, setScope] = useState<Scope>((["day", "week", "month"].includes(params.scope ?? "") ? params.scope : "day") as Scope)
@@ -60,18 +54,17 @@ export default function Timeline() {
   const [draft, setDraft] = useState("")
   const [editing, setEditing] = useState<Note | null>(null)
   const [sheet, setSheet] = useState<Note | null>(null)
-  const [quickFor, setQuickFor] = useState<string | null>(null)
   const [search, setSearch] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
   // the tag filter: global (every day / week / month view), notes with ANY of these tags; [] = off
   const [filter, setFilterRaw] = useState<string[]>([])
   const [filterMenu, setFilterMenu] = useState(false)
   const scroll = useRef<ScrollViewInstance>(null)
-  const phone = usePhone() // chat-style: one slim top bar, no big title / segmented row
-  // wide web: the scroll area reaches 32px past the centred column on each side, so card / bubble shadows fade out
-  // instead of being cut in a hard line at the column edge (content stays aligned with the header and composer)
-  const winW = useWindowDimensions().width
-  const BLEED = Platform.OS === "web" && winW >= 840 ? 32 : 0
+  const th = useTheme()
+  const { w: winW, phone, short, aside, wideWeb } = useDims()
+  // wide web: the scroll area reaches 32px past the centred column on each side, so nothing (a glass shadow, a bubble's
+  // outline) is cut in a hard line at the column edge (content stays aligned with the header and composer)
+  const BLEED = wideWeb ? 32 : 0
   const [viewMenu, setViewMenu] = useState(false)
   const [dateMenu, setDateMenu] = useState(false)
   const [chipsFit, setChipsFit] = useState(true) // wide web: false = the filter chips don't fit, the button shows a count
@@ -80,7 +73,28 @@ export default function Timeline() {
   // only follow content growth while the reader is at the bottom: once they scroll up (e.g. to read an expanded
   // session), size changes must not yank the list back down
   const atBottom = useRef(true)
-  useEffect(() => { atBottom.current = true }, [date, view, scope]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [titleGone, setTitleGone] = useState(false) // phones: the big date has scrolled away, the bar shows a short one
+  // opening a day / view: today lands on the newest note, everything else (and Tags, not in time order) at the top. The
+  // rows arrive and measure over the next frames, and the browser sends late scroll events for the old content, so the
+  // landing is repeated on every size change for a moment, until the reader scrolls
+  const landUntil = useRef(0)
+  const toEnd = scope === "day" && dayKey(date) === dayKey(today) && view !== "tags"
+  const land = () => (toEnd ? scroll.current?.scrollToEnd({ animated: false }) : scroll.current?.scrollTo({ y: 0, animated: false }))
+  useLayoutEffect(() => {
+    landUntil.current = Date.now() + 700
+    atBottom.current = true
+    if (!toEnd) setTitleGone(false)
+    land()
+    const raf = requestAnimationFrame(land)
+    return () => cancelAnimationFrame(raf)
+  }, [date, view, scope, search == null]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (Platform.OS !== "web") return
+    const stop = () => { landUntil.current = 0 }
+    const on = ["wheel", "touchmove", "keydown"] as const
+    for (const e of on) window.addEventListener(e, stop, { passive: true, capture: true })
+    return () => { for (const e of on) window.removeEventListener(e, stop, { capture: true }) }
+  }, [])
 
   // the draft survives closing the app
   useEffect(() => { prefs.get("draft").then((d) => d && setDraft(d)) }, [])
@@ -122,12 +136,10 @@ export default function Timeline() {
   const dayTags = useMemo(() => filterTagGroups(tagGroups(dayAll), filter), [dayAll, filter])
   const tagList = useMemo(() => tagCounts(all), [all])
   const recentTags = useMemo(() => [...tagList].sort((a, b) => b.last - a.last).map((t) => t.tag), [tagList])
-  const topTags = tagList.map((t) => t.tag)
 
   const move = (n: number) => {
     setDir(n)
     setWantSession(null)
-    setQuickFor(null)
     const step = scope === "day" ? n : scope === "week" ? n * 7 : 0
     let next = scope === "month" ? new Date(new Date(date).getFullYear(), new Date(date).getMonth() + n, 1).getTime() : startOfDay(addDays(date, step))
     if (scope === "month" && next > today) next = today
@@ -182,7 +194,6 @@ export default function Timeline() {
   }
   const startSelect = (n: Note) => {
     setSheet(null)
-    setQuickFor(null)
     Keyboard.dismiss()
     setSelected([n.id])
   }
@@ -199,10 +210,6 @@ export default function Timeline() {
   }
   const h: RowHandlers = {
     onLongPress: (n) => { Keyboard.dismiss(); setSheet(n) }, // the sheet / select bar replace the composer: close the keyboard first
-    onSwipe: (n) => setQuickFor((q) => (q === n.id ? null : n.id)),
-    quickFor,
-    quickTags: topTags,
-    onQuickTag: (n, t) => { toggleTag(n, t); setQuickFor(null) },
     lastAdded: s.lastAdded,
     selected: selSet,
     onToggle: (n) => setSelected((x) => (x ? toggleGroup(x, [n.id]) : x)),
@@ -211,27 +218,30 @@ export default function Timeline() {
     onCheck: (n, line) => s.edit(n.id, toggleCheck(n.body, line)),
   }
 
-  // ---- titles (wide web: the top row's date; phones: the bar title) ----
-  let small = "", big = ""
+  // ---- titles (phones: the big title block, later the bar; wide web: the top row) ----
+  const isToday = dayKey(date) === dayKey(today)
+  const inView = scope === "week" ? notesInRange(filtered, addDays(date, -6), addDays(date, 1)).length : scope === "month" ? notesInRange(filtered, ...monthRange(date)).length : 0
+  let big = "", sub = "", webSmall = "", bar = ""
   if (scope === "day") {
-    small = dates.daySmall(lang, date, dayKey(date) === dayKey(today))
     big = dates.dayMonth(lang, date)
+    sub = view === "sessions" && daySessions.length ? `${t.nSessions(daySessions.length)} · ${t.nNotes(dayNotes.length)}` : view === "tags" && dayTags.some((g) => g.tag) ? t.tags(dayTags.filter((g) => g.tag).length) : dates.daySmall(lang, date, isToday)
+    webSmall = dates.dayShort(lang, date, isToday)
+    bar = dates.dayBar(lang, date, isToday)
   } else if (scope === "week") {
-    small = dayKey(date) === dayKey(today) ? t.thisWeek : t.week
-    big = dates.range(lang, addDays(date, -6), date)
+    const range = dates.range(lang, addDays(date, -6), date)
+    big = isToday ? t.thisWeek : range
+    sub = webSmall = isToday ? `${range} · ${t.nNotes(inView)}` : t.nNotes(inView)
+    bar = big
   } else {
-    small = dates.year(lang, date)
     big = dates.month(lang, date)
+    sub = webSmall = `${dates.year(lang, date)} · ${t.nNotes(inView)}`
+    bar = dates.monthYear(lang, date)
   }
-  const webSmall = scope === "day" ? dates.dayShort(lang, date, dayKey(date) === dayKey(today)) : small
-  const empty = filter.length && dayAll.length ? t.filterEmpty : dayKey(date) === dayKey(today) ? t.emptyToday : t.emptyDay
-  const orbs = ORBS[scope === "day" ? view : scope]
+  const empty = filter.length && dayAll.length ? t.filterEmpty : isToday ? t.emptyToday : t.emptyDay
 
   const setDayView = (v: DayView) => { setView(v); prefs.set("dayView", v) }
-  const isToday = dayKey(date) === dayKey(today)
-  // phone top bar: centre = the day ("Today" / "Tue 15 Dec"), tap = week & month (what the calendar button did); in week /
-  // month the range, tap = back to the day. Right: the view button (current view's icon) opens List / Sessions / Chat · Week / Month
-  const barTitle = scope === "day" ? dates.dayBar(lang, date, isToday) : scope === "week" ? big : dates.monthYear(lang, date)
+  // phones: the view button (the current view's icon) opens List / Sessions / Tags / Chat · Week / Month; the date (big,
+  // or short in the bar) goes to the week and back
   const VIEW_ICON: Record<DayView, IconName> = { list: "list", sessions: "sessions", tags: "tag", chat: "chat" }
   const pickView = (k: string) => {
     Keyboard.dismiss() // switching view with the keyboard up crashed in Expo Go on iOS
@@ -239,116 +249,139 @@ export default function Timeline() {
     setScope("day")
     setDayView(k as DayView)
   }
-  const filterBtn = <RoundButton icon="filter" dark={filter.length > 0} badge={!phone && !chipsFit ? filter.length : undefined} label={t.filterTags} onPress={() => (Keyboard.dismiss(), setFilterMenu(true))} />
-  const searchBtn = <RoundButton icon={search == null ? "search" : "close"} label={search == null ? t.search : t.closeSearch} onPress={() => setSearch(search == null ? "" : null)} />
+  const zoom = () => { setDir(0); if (scope === "day") { setScope("week"); setDate((x) => (x > today ? today : x)) } else setScope("day") }
+  const filterBtn = <IconButton icon="filter" on={filter.length > 0} badge={!phone && !chipsFit ? filter.length : undefined} label={t.filterTags} onPress={() => (Keyboard.dismiss(), setFilterMenu(true))} />
+  const searchBtn = <IconButton icon="search" label={t.search} onPress={() => setSearch("")} />
   const q = search?.trim().toLowerCase() ?? ""
   const results = q ? all.filter((n) => n.body.toLowerCase().includes(q) || plain(n.body).toLowerCase().includes(q)).reverse().slice(0, 60) : []
 
+  /** the menu's Timeline part: back to today, and Day / Week / Month */
+  const menuExtra = (close: () => void) => {
+    const atToday = isToday && scope === "day"
+    return (
+      <View>
+        {(!phone || !atToday) && (
+          <Row compact={!phone} label={t.today} on={atToday} right={dates.dayMonth(lang, today)} onPress={() => { close(); setDir(isToday ? 0 : 1); setScope("day"); setDate(today) }} />
+        )}
+        <View style={{ paddingVertical: phone ? 6 : 7 }}>
+          <Tabs value={scope} size={phone ? 15 : 14} onChange={(k) => { close(); setDir(0); setScope(k); if (k !== "day") setDate((x) => (x > today ? today : x)) }}
+            items={(["day", "week", "month"] as const).map((k) => ({ key: k, label: t.scopes[k] }))} />
+        </View>
+      </View>
+    )
+  }
+  const selecting = selected ? (
+    <Text style={(lang === "zh" ? cjk : inter)(600, phone ? 16 : 20, { color: th.ink })}>{selected.length ? t.selected(selected.length) : t.selectThoughts}</Text>
+  ) : undefined
+  const cancelBtn = (
+    <Pressable onPress={() => setSelected(null)} accessibilityRole="button" accessibilityLabel={t.cancelSelection} hitSlop={12} style={({ pressed }) => [{ paddingRight: 8.5, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+      <Text style={cjk(400, 14, { color: th.sub })}>{t.cancel}</Text>
+    </Pressable>
+  )
+
+  // ---- layout ----
+  const chat = scope === "day" && view === "chat"
+  const colW = Math.min(winW, COLUMN_MAX) - 2 * EDGE
+  // wide: long lines never run under the element (its own column on the right); Chat's bubbles keep to the right themselves
+  const textW = phone || chat ? undefined : aside && th.element ? colW - ASIDE : Math.min(colW, 720)
+  const [area, setArea] = useState(0)
+  const [chatH, setChatH] = useState(0)
+  const crowded = phone && chat && area > 0 && chatH > area - (short ? 84 : 92)
+
+  if (search != null) return (
+    <Screen>
+      <SearchPanel q={search} setQ={setSearch} results={results} onClose={() => setSearch(null)} textW={textW ?? (aside && th.element ? colW - ASIDE : phone ? undefined : 720)}
+        onPick={(n) => { setSearch(null); setScope("day"); setDate(startOfDay(n.created)); setView("list") }} />
+    </Screen>
+  )
+
   return (
-    <Screen orbs={orbs}>
+    <Screen>
       {phone ? (
-        <Header title={barTitle} titleLabel={scope === "day" ? t.weekAndMonth : t.scopes.day}
-          onTitle={search == null ? () => { setDir(0); setScope(scope === "day" ? "week" : "day") } : undefined}
-          right={<>
-            {search == null && <RoundButton icon={scope === "day" ? VIEW_ICON[view] : "zoom"} label={t.changeView} onPress={() => (Keyboard.dismiss(), setViewMenu(true))} />}
-            {search == null && filterBtn}
+        <Bar plain={selecting} title={selected ? "" : chat || titleGone ? bar : ""} titleLabel={scope === "day" ? t.weekAndMonth : t.scopes.day} onTitle={zoom} menuExtra={menuExtra}
+          right={selected ? cancelBtn : <>
+            <IconButton icon={scope === "day" ? VIEW_ICON[view] : "calendar"} label={t.changeView} onPress={() => (Keyboard.dismiss(), setViewMenu(true))} />
+            {filterBtn}
             {searchBtn}
           </>} />
       ) : (
         <TopRow
-          left={<DateButton big={big} small={webSmall} label={t.dateMenu} onPress={() => (Keyboard.dismiss(), setDateMenu(true))} />}
-          centre={search == null ? (
-            <Segmented large value={scope === "day" ? view : null} onChange={(k) => pickView(k)}
-              items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k] }))} />
-          ) : undefined}
-          chips={search == null ? (room) => <FilterChips room={room} filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} onFit={setChipsFit} /> : undefined}
-          right={<>
-            <View style={{ flexDirection: "row", gap: 10, flexShrink: 0 }}>
-              {search == null && <RoundButton icon="zoom" label={scope === "day" ? t.weekAndMonth : t.scopes.day}
-                onPress={() => { setDir(0); if (scope === "day") { setScope("week"); setDate((x) => (x > today ? today : x)) } else setScope("day") }} />}
-              {search == null && filterBtn}
-              {searchBtn}
-            </View>
+          left={selecting ?? <TitleButton big={big} small={webSmall} label={t.dateMenu} onPress={() => (Keyboard.dismiss(), setDateMenu(true))} />}
+          centre={selected ? undefined : <Tabs value={scope === "day" ? view : null} onChange={pickView} size={14} gap={28} items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k] }))} />}
+          chips={selected ? undefined : (room) => <FilterChips room={room} filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} onFit={setChipsFit} />}
+          right={selected ? cancelBtn : <>
+            <IconButton icon="calendar" label={scope === "day" ? t.weekAndMonth : t.scopes.day} onPress={zoom} />
+            {filterBtn}
+            {searchBtn}
           </>} />
       )}
-      {!phone && (
-        <Menu open={dateMenu} onClose={() => setDateMenu(false)} y={TOP_ROW_H - 6} extra={
-          <View style={{ paddingHorizontal: 6 }}>
-            <Pressable onPress={() => { setDateMenu(false); setDir(dayKey(date) === dayKey(today) ? 0 : 1); setDate(today) }} accessibilityRole="button"
-              style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, height: 42, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-              <Text style={(lang === "zh" ? cjk : inter)(isToday && scope === "day" ? 600 : 400, 15, { color: C.text, flex: 1 })}>{t.today}</Text>
-              <Text style={(lang === "zh" ? cjk : inter)(400, 12, { color: C.sub })}>{dates.dayMonth(lang, today)}</Text>
-            </Pressable>
-            <View style={{ paddingHorizontal: 9, paddingTop: 4, paddingBottom: 6 }}>
-              <Segmented value={scope} onChange={(k) => { setDateMenu(false); setDir(0); setScope(k); if (k !== "day") setDate((x) => (x > today ? today : x)) }}
-                items={(["day", "week", "month"] as const).map((k) => ({ key: k, label: t.scopes[k] }))} />
-            </View>
-          </View>
-        } />
-      )}
+      {!phone && <Menu open={dateMenu} onClose={() => setDateMenu(false)} extra={menuExtra(() => setDateMenu(false))} />}
       <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={pickView} groups={[
         DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: scope === "day" && view === k })),
-        (["week", "month"] as const).map((k) => ({ key: k, label: t.scopes[k], icon: "zoom" as const, on: scope === k })),
+        (["week", "month"] as const).map((k) => ({ key: k, label: t.scopes[k], icon: "calendar" as const, on: scope === k })),
       ]} />
-
-      {search == null && phone && <FilterStrip filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} />}
-      <TagFilterMenu open={filterMenu} onClose={() => setFilterMenu(false)} tags={topTags} filter={filter}
+      {phone && !selected && <FilterStrip filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} />}
+      <TagFilterMenu open={filterMenu} onClose={() => setFilterMenu(false)} tags={tagList} total={all.length} filter={filter}
         onToggle={(tg) => setFilter(toggleFilter(filter, tg))} onAll={() => setFilter([])} />
-      {search != null ? (
-        <SearchPanel q={search} setQ={setSearch} results={results} onPick={(n) => { setSearch(null); setScope("day"); setDate(startOfDay(n.created)); setView("list") }} />
-      ) : (
-        <>
 
-          <GestureDetector gesture={swipe} touchAction="pan-y">
-            <View style={{ flex: 1 }}>
-              <ScrollView ref={scroll} {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1, marginHorizontal: -BLEED }} contentContainerStyle={{ paddingHorizontal: (phone ? 12 : 18) + BLEED, paddingTop: 12, paddingBottom: phone ? 10 : 24, flexGrow: 1 }}
-                keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-                scrollEventThrottle={32}
-                onScroll={(e) => {
-                  const { contentOffset: o, contentSize: c, layoutMeasurement: m } = e.nativeEvent
-                  atBottom.current = o.y + m.height >= c.height - 48
-                }}
-                onContentSizeChange={() => {
-                  if (scope !== "day" || dayKey(date) !== dayKey(today)) return
-                  if (view === "tags") return // tag cards are not in time order: stay at the top
-                  if (!atBottom.current && !justSent.current && Date.now() >= pinUntil.current) return
-                  // after sending: one smooth scroll; otherwise (first load, day switch) jump straight to the newest
-                  if (Date.now() < pinUntil.current) return scroll.current?.scrollToEnd({ animated: false })
-                  scroll.current?.scrollToEnd({ animated: justSent.current })
-                  justSent.current = false
-                }}>
-                <Animated.View key={`${scope}-${dayKey(date)}-${view}`} entering={dir > 0 ? FadeInRight.duration(260).easing(Easing.out(Easing.cubic)) : dir < 0 ? FadeInLeft.duration(260).easing(Easing.out(Easing.cubic)) : FadeIn.duration(160)}>
-                  {/* switching view / day unmounts every row at once: skip their per-row exit fades (they are only meant
-                      for deleting a note) — on iOS a mass of exit animations here crashed Expo Go */}
-                  <LayoutAnimationConfig skipExiting>
-                  {scope === "day" && view === "list" && <DayList notes={dayNotes} sessions={daySessions} h={h} empty={empty} />}
-                  {scope === "day" && view === "tags" && <DayTags groups={dayTags} h={h} empty={empty} />}
-                  {scope === "day" && view === "sessions" && <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />}
-                  {scope === "day" && view === "chat" && <DayChat sessions={daySessions} h={h} empty={empty} />}
-                  {scope === "week" && (
-                    <WeekView days={week(filtered, date)} today={today}
-                      onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }}
-                      onDot={(day, ss) => { setDir(0); setScope("day"); setDate(day); setView("sessions"); setWantSession(ss.id) }} />
-                  )}
-                  {scope === "month" && <MonthView notes={filtered} month={date} today={today} onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }} />}
-                  </LayoutAnimationConfig>
-                </Animated.View>
-              </ScrollView>
-            </View>
-          </GestureDetector>
-        </>
-      )}
+      <GestureDetector gesture={swipe} touchAction="pan-y">
+        <View style={{ flex: 1 }} onLayout={(e) => {
+          setArea(e.nativeEvent.layout.height)
+          // the composer grew (a longer draft, the Aa row) or the keyboard came up: the newest note stays in sight
+          if (toEnd && atBottom.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
+        }}>
+          {phone ? chat && dayNotes.length > 0 && <Backdrop place="chat" crowded={crowded} /> : aside && <Backdrop place={chat ? "chat" : "aside"} />}
+          <ScrollView ref={scroll} {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1, marginHorizontal: -BLEED }}
+            contentContainerStyle={{ paddingHorizontal: (chat && phone ? 20 : EDGE) + BLEED, paddingTop: phone ? (chat ? 12 : 0) : 14, paddingBottom: phone ? 14 : 24, flexGrow: 1 }}
+            keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+            scrollEventThrottle={32}
+            onScrollBeginDrag={() => { landUntil.current = 0 }}
+            onScroll={(e) => {
+              const { contentOffset: o, contentSize: c, layoutMeasurement: m } = e.nativeEvent
+              if (Date.now() >= landUntil.current) atBottom.current = o.y + m.height >= c.height - 48
+              setTitleGone(o.y > (short ? 44 : 64))
+            }}
+            onContentSizeChange={() => {
+              if (Date.now() < landUntil.current && !justSent.current) return land()
+              if (!toEnd) return
+              if (!atBottom.current && !justSent.current && Date.now() >= pinUntil.current) return
+              // after sending: one smooth scroll; a session growing: stay pinned
+              if (Date.now() < pinUntil.current) return scroll.current?.scrollToEnd({ animated: false })
+              scroll.current?.scrollToEnd({ animated: justSent.current })
+              justSent.current = false
+            }}>
+            {phone && !chat && <Hero title={big} sub={sub} onPress={zoom} pressLabel={scope === "day" ? t.weekAndMonth : t.scopes.day} element={scope !== "month"} k={scope === "week" ? 0.89 : 1}
+              h={scope === "month" ? (short ? 96 : 138) : scope === "week" && !short ? 162 : undefined} />}
+            <Animated.View key={`${scope}-${dayKey(date)}-${view}`} style={textW ? { maxWidth: textW } : null} onLayout={(e) => chat && setChatH(e.nativeEvent.layout.height)}
+              entering={dir > 0 ? FadeInRight.duration(260).easing(Easing.out(Easing.cubic)) : dir < 0 ? FadeInLeft.duration(260).easing(Easing.out(Easing.cubic)) : FadeIn.duration(160)}>
+              {/* switching view / day unmounts every row at once: skip their per-row exit fades (they are only meant
+                  for deleting a note) — on iOS a mass of exit animations here crashed Expo Go */}
+              <LayoutAnimationConfig skipExiting>
+              {scope === "day" && view === "list" && <DayList notes={dayNotes} h={h} empty={empty} />}
+              {scope === "day" && view === "tags" && <DayTags groups={dayTags} h={h} empty={empty} />}
+              {scope === "day" && view === "sessions" && <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />}
+              {scope === "day" && view === "chat" && <DayChat sessions={daySessions} h={h} empty={empty} />}
+              {scope === "week" && (
+                <WeekView days={week(filtered, date)} today={today}
+                  onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }}
+                  onDot={(day, ss) => { setDir(0); setScope("day"); setDate(day); setView("sessions"); setWantSession(ss.id) }} />
+              )}
+              {scope === "month" && <MonthView notes={filtered} month={date} today={today} onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }} />}
+              </LayoutAnimationConfig>
+            </Animated.View>
+          </ScrollView>
+        </View>
+      </GestureDetector>
 
-      {scope !== "month" && search == null && (selected ? (
+      {selected ? (
         <Animated.View key="select" entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
-          <SelectBar count={selected.length} onCancel={() => setSelected(null)} onDelete={delSelected} />
+          <DeleteBar count={selected.length} onDelete={delSelected} />
         </Animated.View>
-      ) : (
+      ) : scope === "day" ? (
         <Animated.View key="compose" entering={FadeIn.duration(160)}>
           <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={filter} editing={!!editing} onCancelEdit={cancelEdit} />
         </Animated.View>
-      ))}
-      {(scope === "month" || search != null) && <View style={{ height: phone ? 10 : 30 }} />}
+      ) : null}
 
       <NoteSheet note={sheet} onClose={() => setSheet(null)} recent={recentTags}
         onStatus={(n, st) => { s.setStatus(n.id, st); setSheet((x) => (x ? withStatus(x, st, Date.now()) : x)) }}
@@ -359,111 +392,136 @@ export default function Timeline() {
   )
 }
 
-function SearchPanel({ q, setQ, results, onPick }: { q: string; setQ: (s: string) => void; results: Note[]; onPick: (n: Note) => void }) {
+/** search takes the whole page: the words on a line at the top, then the results with only the match in ink */
+function SearchPanel({ q, setQ, results, onPick, onClose, textW }: { q: string; setQ: (s: string) => void; results: Note[]; onPick: (n: Note) => void; onClose: () => void; textW?: number }) {
   const { t, lang } = useT()
+  const th = useTheme()
+  const { phone, aside } = useDims()
+  const top = useSafeAreaInsets().top
+  const [area, setArea] = useState(0)
+  const [used, setUsed] = useState(0)
+  const on = q.trim() !== ""
+  useEffect(() => {
+    if (Platform.OS !== "web") return
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.isComposing && onClose()
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <View style={{ flex: 1, paddingHorizontal: 18, marginTop: 12 }}>
-      <Glass radius={24} style={{ height: 48, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Icon name="search" size={15} color={C.sub} />
-        <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t.searchPlaceholder} placeholderTextColor={C.faint}
-          style={[cjk(300, 15, { color: C.text }), { flex: 1, outlineStyle: "none" } as any]} />
-      </Glass>
-      <ScrollView style={{ flex: 1, marginTop: 14 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 30 }}>
-        {q.trim() !== "" && (
-          <Glass radius={26} style={{ paddingHorizontal: 20, paddingVertical: 6 }}>
-            {results.length === 0 && <Text style={cjk(300, 14, { color: C.sub, paddingVertical: 14 })}>{t.nothingFound}</Text>}
-            {results.map((n, i) => {
-              return (
-                <Pressable key={n.id} onPress={() => onPick(n)} style={{ paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: "rgba(255,255,255,0.7)" }}>
-                  <Text style={lang === "zh" ? [T.time, cjk(500, 11, { color: C.sub })] : T.time}>{dates.dayTime(lang, n.created)}</Text>
-                  <Text numberOfLines={2} style={cjk(400, 14.5, { color: C.text, marginTop: 3, lineHeight: 21 })}>{plain(n.body)}</Text>
-                </Pressable>
-              )
-            })}
-          </Glass>
-        )}
-      </ScrollView>
-    </View>
+    <>
+      <View style={{ paddingTop: top + (phone ? 4 : 16), paddingHorizontal: EDGE }}>
+        <View style={{ height: 46, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1.5, borderBottomColor: th.ink }}>
+          <Icon name="search" />
+          <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t.searchPlaceholder} placeholderTextColor={th.sub} selectionColor={Platform.OS === "web" ? undefined : CARET} returnKeyType="search" autoCorrect={false}
+            style={[cjk(400, 18, { color: th.ink }), { flex: 1, minWidth: 0, height: 44, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t.closeSearch} hitSlop={8} style={({ pressed }) => [{ width: 36, height: 44, marginRight: -9, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+            <Icon name="close" size={17} color={th.sub} />
+          </Pressable>
+        </View>
+      </View>
+      <View style={{ flex: 1 }} onLayout={(e) => setArea(e.nativeEvent.layout.height)}>
+        {/* on phones only while the results leave room for it: grey words on a black planet would not read */}
+        {phone ? <Backdrop place="corner" shown={area > 300 && used < area - 170} /> : aside && <Backdrop place="aside" />}
+        <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: EDGE, paddingBottom: 30 }}>
+          <View onLayout={(e) => setUsed(e.nativeEvent.layout.height)} style={[{ paddingTop: 30 }, textW ? { maxWidth: textW } : null]}>
+            {on && <Text style={small(th.sub, { marginBottom: 12 })}>{results.length ? t.nNotes(results.length) : t.nothingFound}</Text>}
+            {on && results.map((n) => (
+              <Pressable key={n.id} onPress={() => onPick(n)} accessibilityRole="button" style={({ pressed }) => [{ paddingVertical: 12, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+                <Text style={[small(th.sub), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, n.created)}</Text>
+                <Text numberOfLines={2} style={cjk(400, 15.5, { color: th.sub, marginTop: 5, lineHeight: 23.25 })}>
+                  {highlight(excerpt(plain(n.body), q), q).map((x, i) => (x.hit ? <Text key={i} style={cjk(600, 15.5, { color: th.ink })}>{x.text}</Text> : x.text))}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
+      </View>
+    </>
   )
 }
 
-/** select mode: replaces the composer. "3 selected" · Cancel · Delete */
-function SelectBar({ count, onCancel, onDelete }: { count: number; onCancel: () => void; onDelete: () => void }) {
+/** select mode: one big button in place of the composer (Cancel is at the top) */
+function DeleteBar({ count, onDelete }: { count: number; onDelete: () => void }) {
   const bottom = useSafeAreaInsets().bottom
-  const compact = usePhone()
-  const { t, font } = useT()
+  const { phone, short } = useDims()
+  const { t } = useT()
+  const { inverse: inv } = useTheme()
   const can = count > 0
   return (
-    <View style={{ paddingHorizontal: compact ? 14 : 18, paddingBottom: compact ? bottom + 8 : Math.max(bottom, 10) + 16, paddingTop: compact ? 6 : 8 }}>
-      <Glass radius={compact ? 24 : 29} style={{ height: compact ? 48 : 58, flexDirection: "row", alignItems: "center", paddingLeft: 22, paddingRight: 7 }}>
-        <Text style={font(500, 14, { color: can ? C.text : C.sub, flex: 1 })}>{can ? t.selected(count) : t.selectThoughts}</Text>
-        <Pressable onPress={onCancel} accessibilityLabel={t.cancelSelection} hitSlop={8} style={{ paddingHorizontal: 14, height: compact ? 38 : 44, justifyContent: "center" }}>
-          <Text style={font(500, 14, { color: C.sub })}>{t.cancel}</Text>
-        </Pressable>
-        <Pressable onPress={() => can && onDelete()} accessibilityLabel={t.deleteN(count)} accessibilityState={{ disabled: !can }} hitSlop={6}
-          style={({ pressed }) => ({ height: compact ? 38 : 44, paddingHorizontal: 20, borderRadius: compact ? 19 : 22, backgroundColor: C.ink, justifyContent: "center", opacity: can ? 1 : 0.3, transform: [{ scale: pressed && can ? 0.95 : 1 }] })}>
-          <Text style={font(600, 14, { color: "#fff" })}>{t.delete}</Text>
-        </Pressable>
-      </Glass>
+    <View style={{ paddingHorizontal: EDGE, paddingTop: 10, paddingBottom: Math.max(bottom, short ? 14 : 26) }}>
+      <Pressable onPress={() => can && onDelete()} accessibilityRole="button" accessibilityLabel={t.deleteN(count)} accessibilityState={{ disabled: !can }}
+        style={({ pressed }) => [{ height: 52, borderRadius: 26, backgroundColor: inv.bg, alignItems: "center", justifyContent: "center", opacity: can ? (pressed ? 0.8 : 1) : 0.3, width: phone ? "100%" : 320, alignSelf: "center" }, NO_RING]}>
+        <Text style={cjk(500, 15.5, { color: inv.ink })}>{can ? t.deleteN(count) : t.delete}</Text>
+      </Pressable>
     </View>
   )
 }
 
+/** long press a note: its words, tags, status as moon phases, and what to do with it */
 function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, onToggleTag, onStatus }: {
   note: Note | null; onClose: () => void; recent: string[]; onStatus: (n: Note, s: Status | undefined) => void
   onEdit: (n: Note) => void; onSelect: (n: Note) => void; onDelete: (n: Note) => void; onCopy: (n: Note) => void; onToggleTag: (n: Note, t: string) => void
 }) {
-  const [newTag, setNewTag] = useState("")
+  const [newTag, setNewTag] = useState<string | null>(null)
   const { t: tr, lang, font } = useT()
+  const tone = useSheetTone()
+  const { phone } = useDims()
   const colorOf = useTagColor()
+  const added = useRef(false) // Enter also blurs the field: add the tag only once
+  useEffect(() => setNewTag(null), [note?.id])
   if (!note) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
   const has = parseTags(note.body).map((t) => t.toLowerCase())
-  const shown = [...new Set([...parseTags(note.body), ...recent])].slice(0, 10)
-  const lab = font(500, 10, { letterSpacing: lang === "zh" ? 0.6 : 1.6, color: C.sub, marginLeft: 6, marginBottom: 8, marginTop: 2, textTransform: "uppercase" })
+  const shown = [...new Map([...parseTags(note.body), ...recent].map((x) => [x.toLowerCase(), x])).values()].slice(0, 8)
   const addNew = () => {
-    const t = newTag.trim().replace(/^#/, "").replace(/\s+/g, "")
-    if (t) onToggleTag(note, t)
-    setNewTag("")
+    if (added.current) return
+    added.current = true
+    const t = (newTag ?? "").trim().replace(/^#/, "").replace(/\s+/g, "")
+    if (t && !has.includes(t.toLowerCase())) onToggleTag(note, t)
+    setNewTag(null)
   }
+  const text = plain(stripTrailingTags(note.body))
   return (
     <Sheet open onClose={onClose}>
-      <SheetTitle>{dates.stamp(lang, note.created)}</SheetTitle>
-      <Text numberOfLines={3} style={cjk(400, 14.5, { color: C.text, marginHorizontal: 6, marginBottom: 10, lineHeight: 21 })}>{plain(stripTrailingTags(note.body))}</Text>
-      <Text style={lab}>{tr.statusLabel}</Text>
-      <View style={{ flexDirection: "row", gap: 6, marginHorizontal: 2, marginBottom: 14 }}>
-        {([undefined, ...STATUSES] as (Status | undefined)[]).map((st) => {
+      <Text style={[small(tone.sub, { marginBottom: 6 }), lang === "zh" && cjk(400, 12)]}>{dates.stamp(lang, note.created)}</Text>
+      {text !== "" && <Text numberOfLines={3} style={cjk(400, 17, { color: tone.ink, lineHeight: 25 })}>{text}</Text>}
+      <View accessibilityLabel={tr.tagsLabel} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 16, rowGap: 10, marginTop: 14, marginBottom: 2 }}>
+        {shown.map((t) => {
+          const on = has.includes(t.toLowerCase()), c = colorOf(t)
+          return (
+            <Pressable key={t} onPress={() => onToggleTag(note, t)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={t} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={({ pressed }) => [{ opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+              <Text style={cjk(on ? 600 : 400, 14.5, { color: on ? tagTitle(c, tone) : tagText(c, tone), lineHeight: 20 })}>#{t}</Text>
+            </Pressable>
+          )
+        })}
+        {newTag == null ? (
+          <Pressable onPress={() => { added.current = false; setNewTag("") }} accessibilityRole="button" hitSlop={6} style={NO_RING}><Text style={cjk(400, 14.5, { color: tone.sub, lineHeight: 20 })}>+ {tr.newTag}</Text></Pressable>
+        ) : (
+          <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1.5, borderBottomColor: tone.ink, marginBottom: -1.5 }}>
+            <Text style={cjk(400, 14.5, { color: tone.sub, lineHeight: 20 })}>#</Text>
+            <TextInput autoFocus value={newTag} onChangeText={setNewTag} onSubmitEditing={addNew} onBlur={addNew} returnKeyType="done" autoCapitalize="none" accessibilityLabel={tr.newTag} selectionColor={Platform.OS === "web" ? undefined : CARET}
+              style={[cjk(400, 14.5, { color: tone.ink }), { width: 90, height: 20, marginLeft: 1, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
+          </View>
+        )}
+      </View>
+      <Divider gap={13} />
+      <View accessibilityRole="radiogroup" accessibilityLabel={tr.statusLabel} style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 8, paddingVertical: 5 }}>
+        {STATUSES.map((st) => {
           const on = note.status === st
           return (
-            <Pressable key={st ?? "none"} onPress={() => onStatus(note, st)} accessibilityRole="radio" accessibilityState={{ checked: on }}
-              style={[{ flex: 1, alignItems: "center", paddingVertical: 9, borderRadius: 14, backgroundColor: on ? C.ink : "rgba(28,31,36,0.05)" }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}>
-              <Text style={font(500, 12, { color: on ? "#fff" : C.sub })}>{st ? tr.status[st] : tr.statusNone}</Text>
+            // tapping the chosen one again takes the status off
+            <Pressable key={st} onPress={() => onStatus(note, on ? undefined : st)} accessibilityRole="radio" accessibilityState={{ checked: on }} hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+              style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 8, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+              <Phase r={8} f={STATUS_PHASE[st]} color={on ? tone.ink : tone.sub} ring={on ? tone.ink : tone.ring} />
+              <Text style={font(on ? 600 : 400, 14, { color: on ? tone.ink : tone.sub })}>{tr.status[st]}</Text>
             </Pressable>
           )
         })}
       </View>
-      <Text style={lab}>{tr.tagsLabel}</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginHorizontal: 2, marginBottom: 8 }}>
-        {shown.map((t) => {
-          const on = has.includes(t.toLowerCase())
-          const c = chipColors(colorOf(t), "light")
-          return (
-            <Pressable key={t} onPress={() => onToggleTag(note, t)} accessibilityState={{ selected: on }}
-              style={[{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: on ? C.ink : c.bg, ...(!on && c.shadow ? { boxShadow: c.shadow } : {}) }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}>
-              <Text style={cjk(500, 12, { color: on ? "#fff" : c.fg })}>{on ? "✓ " : ""}{t}</Text>
-            </Pressable>
-          )
-        })}
-        <Glass radius={14} style={{ paddingHorizontal: 10, flexDirection: "row", alignItems: "center", height: 30, minWidth: 110 }}>
-          <Text style={inter(500, 12, { color: C.sub })}>#</Text>
-          <TextInput value={newTag} onChangeText={setNewTag} onSubmitEditing={addNew} placeholder={tr.newTag} placeholderTextColor={C.faint} returnKeyType="done"
-            style={[cjk(400, 12, { color: C.text }), { width: 80, marginLeft: 2, outlineStyle: "none", paddingVertical: 0 } as any]} />
-        </Glass>
-      </View>
-      <Divider />
-      <SheetAction label={tr.edit} onPress={() => onEdit(note)} />
-      <SheetAction label={tr.copy} onPress={() => onCopy(note)} />
-      <SheetAction label={tr.select} onPress={() => onSelect(note)} />
-      <SheetAction label={tr.delete} danger onPress={() => onDelete(note)} />
+      <Divider gap={13} />
+      <Row compact={!phone} label={tr.edit} onPress={() => onEdit(note)} />
+      <Row compact={!phone} label={tr.copy} onPress={() => onCopy(note)} />
+      <Row compact={!phone} label={tr.select} onPress={() => onSelect(note)} />
+      <Row compact={!phone} label={tr.delete} danger onPress={() => onDelete(note)} />
     </Sheet>
   )
 }

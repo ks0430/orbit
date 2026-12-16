@@ -6,12 +6,13 @@ import { finishRedirect } from "../../lib/google"
 import { useT } from "../../lib/lang"
 import { useStore } from "../../lib/store"
 import { Background } from "../../ui/Background"
-import { C, inter } from "../../ui/theme"
+import { useTheme } from "../../ui/ThemeProvider"
 
 export default function Callback() {
   const s = useStore()
   const [err, setErr] = useState("")
   const { t, font } = useT()
+  const th = useTheme()
   useEffect(() => {
     if (s.mode === "loading") return
     finishRedirect()
@@ -24,8 +25,8 @@ export default function Callback() {
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
       <Background />
-      <Text style={font(300, 15, { color: C.sub, padding: 30, textAlign: "center" })}>{err ? t.signInFailed(err) : t.signingIn}</Text>
-      {err !== "" && <Text onPress={() => router.replace("/login")} style={font(500, 14, { color: C.text })}>{t.back}</Text>}
+      <Text style={font(400, 15.5, { color: th.sub, lineHeight: 24, padding: 30, textAlign: "center" })}>{err ? t.signInFailed(err) : t.signingIn}</Text>
+      {err !== "" && <Text onPress={() => router.replace("/login")} style={font(500, 14, { color: th.ink })}>{t.back}</Text>}
     </View>
   )
 }

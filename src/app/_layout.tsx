@@ -15,9 +15,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context"
 import { LangProvider } from "../lib/lang"
 import { StoreProvider, useStore } from "../lib/store"
 import { Background } from "../ui/Background"
+import { DOCUMENT_CSS, ThemeProvider, useTheme } from "../ui/ThemeProvider"
 import { ToastProvider } from "../ui/Toast"
 
-/** web: Inter + Noto Sans SC from Google Fonts, phone viewport, home-screen app tags */
+/** web: Inter + Noto Sans SC from Google Fonts, home-screen app tags (the viewport and first colours: public/index.html) */
 function useWebHead() {
   useEffect(() => {
     if (Platform.OS !== "web") return
@@ -30,25 +31,19 @@ function useWebHead() {
     add("link", { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap" })
     add("meta", { name: "apple-mobile-web-app-capable", content: "yes" })
     add("meta", { name: "apple-mobile-web-app-title", content: "Orbit" })
-    add("meta", { name: "theme-color", content: "#DFE3E9" })
-    const vp = document.querySelector('meta[name="viewport"]')
-    vp?.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content")
     // no browser focus ring on tap / click (backdrops, rows, buttons); keyboard focus keeps a subtle one
     const css = document.createElement("style")
     css.textContent = [
-      "[role=button]:focus:not(:focus-visible),[role=tab]:focus:not(:focus-visible),[role=checkbox]:focus:not(:focus-visible),[tabindex]:focus:not(:focus-visible){outline:none}",
+      "[role=button]:focus:not(:focus-visible),[role=tab]:focus:not(:focus-visible),[role=checkbox]:focus:not(:focus-visible),[role=radio]:focus:not(:focus-visible),[role=switch]:focus:not(:focus-visible),[tabindex]:focus:not(:focus-visible){outline:none}",
       // no rubber-band overscroll (Mac Chrome): scrolling near the top / bottom stays steady. Only on the page and the
       // real scrollers: on every element it also hit clipped boxes (an expanded session's overflow:hidden reveal) and
       // stopped the wheel from reaching the list
       "html,body,[data-scroller]{overscroll-behavior:none}",
       // links in notes: a long press opens the note's sheet, not the browser's link preview; a drag selects text
       "[data-scroller] a{-webkit-touch-callout:none;-webkit-user-drag:none}",
-      "[role=button]:focus-visible,[role=tab]:focus-visible,[role=checkbox]:focus-visible{outline:2px solid rgba(28,31,36,0.35);outline-offset:2px}",
+      DOCUMENT_CSS,
     ].join("")
     document.head.appendChild(css)
-    // the page behind the app: same cool grey gradient, so nothing shows a seam under Safari's floating bars
-    document.documentElement.style.backgroundColor = "#C9CFD8"
-    document.body.style.background = "linear-gradient(170deg, #DFE3E9 0%, #C9CFD8 55%, #B9C0CA 100%)"
   }, [])
 }
 
@@ -57,7 +52,7 @@ function useWebHead() {
 function usePreloadPages() {
   useEffect(() => {
     if (Platform.OS !== "web") return
-    const t = setTimeout(() => { import("./board"); import("./recap"); import("./review/[tag]") }, 1200)
+    const t = setTimeout(() => { import("./board"); import("./recap"); import("./review/[tag]"); import("./appearance") }, 1200)
     return () => clearTimeout(t)
   }, [])
 }
@@ -65,10 +60,16 @@ function usePreloadPages() {
 function Gate() {
   usePreloadPages()
   const { mode } = useStore()
+  const theme = useTheme()
   const path = usePathname()
   if (mode === "loading") return <View style={{ flex: 1 }}><Background /></View>
   if (mode === "signed-out" && path !== "/login" && !path.startsWith("/auth")) return <Redirect href="/login" />
-  return <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: "#C9CFD8" } }} />
+  return (
+    <>
+      <StatusBar style={theme.dark ? "light" : "dark"} />
+      <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: theme.page } }} />
+    </>
+  )
 }
 
 export default function Layout() {
@@ -79,12 +80,13 @@ export default function Layout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <LangProvider>
-          <StoreProvider>
-            <ToastProvider>
-              <StatusBar style="dark" />
-              <Gate />
-            </ToastProvider>
-          </StoreProvider>
+          <ThemeProvider>
+            <StoreProvider>
+              <ToastProvider>
+                <Gate />
+              </ToastProvider>
+            </StoreProvider>
+          </ThemeProvider>
         </LangProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

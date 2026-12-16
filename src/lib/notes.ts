@@ -375,5 +375,22 @@ export function arcLine(notes: Note[], lang?: "en" | "zh"): string {
   return cjk ? `从 “${a}” 到 “${b}”` : `From “${a}” to “${b}”`
 }
 
+/** the month in a line: its two most used tags, and whether the weekends were clearly quieter (or busier) than the
+ *  weekdays. Only says so with enough notes on both kinds of day to mean something. */
+export function monthMood(notes: Note[]): { tags: string[]; weekend: "quieter" | "busier" | null } {
+  const tags = tagCounts(live(notes)).slice(0, 2).map((t) => t.tag)
+  const c = countsByDay(notes)
+  if (notes.length < 8 || c.size < 4) return { tags, weekend: null }
+  const times = [...notes].map((n) => n.created)
+  let wd = 0, we = 0, wdDays = 0, weDays = 0
+  for (let d = startOfDay(Math.min(...times)), end = startOfDay(Math.max(...times)); d <= end; d = startOfDay(addDays(d, 1))) {
+    const x = c.get(dayKey(d)) ?? 0
+    if ([0, 6].includes(new Date(d).getDay())) { we += x; weDays++ } else { wd += x; wdDays++ }
+  }
+  if (!weDays || !wdDays) return { tags, weekend: null }
+  const a = we / weDays, b = wd / wdDays
+  return { tags, weekend: a < b * 0.6 ? "quieter" : a > b * 1.6 ? "busier" : null }
+}
+
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
 export { DAY }

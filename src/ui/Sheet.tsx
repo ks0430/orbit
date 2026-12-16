@@ -1,40 +1,106 @@
-import type { ReactNode } from "react"
-import { Modal, Pressable, Text, View } from "react-native"
+import { useRef, type ReactNode } from "react"
+import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { useT } from "../lib/lang"
+import { alpha, sheetTone } from "../lib/themes"
+import { usePhone } from "./compact"
 import { Enter } from "./Enter"
 import { Glass } from "./Glass"
-import { useT } from "../lib/lang"
-import { C, cjk, inter } from "./theme"
+import { useTheme } from "./ThemeProvider"
+import { cjk, EDGE, NO_RING } from "./theme"
 
-/** a glass sheet from the bottom */
+/** the colours on a sheet or menu panel */
+export const useSheetTone = () => sheetTone(useTheme())
+
+/** a sheet from the bottom: full width on phones (drag the handle down or tap outside to close), a floating panel on
+ *  wide screens. The page fades to its own colour behind it. */
 export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const bottom = useSafeAreaInsets().bottom
+  const H = useWindowDimensions().height
+  const phone = usePhone()
   const { t } = useT()
+  const th = useTheme()
+  const y0 = useRef<number | null>(null)
+  const glass = th.surface === "glass"
+  const body = (
+    <>
+      {phone && (
+        <View accessibilityLabel={t.close} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true}
+          onResponderGrant={(e) => { y0.current = e.nativeEvent.pageY }}
+          onResponderRelease={(e) => { const d = e.nativeEvent.pageY - (y0.current ?? e.nativeEvent.pageY); if (d > 24 || Math.abs(d) < 4) onClose() }}
+          style={{ position: "absolute", left: 0, right: 0, top: 0, height: 28, alignItems: "center", zIndex: 2 }}>
+          <View style={{ width: 36, height: 4, marginTop: 10, borderRadius: 2, backgroundColor: th.ring, opacity: 0.8 }} />
+        </View>
+      )}
+      <ScrollView style={{ maxHeight: H * (phone ? 0.88 : 0.8), flexGrow: 0 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingTop: phone ? 30 : 24, paddingHorizontal: EDGE, paddingBottom: phone ? bottom + 22 : 20 }}>
+        {children}
+      </ScrollView>
+    </>
+  )
+  const box: StyleProp<ViewStyle> = phone ? { borderTopLeftRadius: 30, borderTopRightRadius: 30 } : { borderRadius: 28 }
   return (
     <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
-      <Enter duration={180} style={{ flex: 1, backgroundColor: "rgba(20,22,26,0.22)", justifyContent: "flex-end" }}>
-        <Pressable style={{ flex: 1, outlineStyle: "none" } as any} onPress={onClose} accessibilityLabel={t.close} />
-        <Enter dy={36} duration={240}>
-          <Glass radius={30} blur style={{ marginHorizontal: 10, marginBottom: bottom + 10, padding: 18, maxWidth: 520, alignSelf: "center", width: "95%" }}>
-            {children}
-          </Glass>
+      <Enter duration={200} style={{ flex: 1, backgroundColor: th.dim, justifyContent: "flex-end" }}>
+        <Pressable style={[{ flex: 1 }, NO_RING]} onPress={onClose} accessibilityLabel={t.close} />
+        <Enter dy={40} duration={260} layer={false} style={phone ? null : { width: 420, maxWidth: "92%", alignSelf: "center", marginBottom: 28 }}>
+          {glass ? <Glass dark={th.dark} radius={phone ? 30 : 28} style={phone ? { marginHorizontal: 8, marginBottom: 8 } : null}>{body}</Glass>
+            : <View style={[box, { backgroundColor: th.sheet, overflow: "hidden", boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.08)" : phone ? "0px -14px 50px rgba(16,17,20,0.10)" : "0px 14px 50px rgba(16,17,20,0.14)" }]}>{body}</View>}
         </Enter>
       </Enter>
     </Modal>
   )
 }
 
-export function SheetAction({ label, onPress, danger }: { label: string; onPress: () => void; danger?: boolean }) {
+/** a small panel near what was tapped (wide screens, the colour picker) */
+export function Popover({ open, onClose, at, width, origin, children, pad = 20 }: {
+  open: boolean; onClose: () => void; at: ViewStyle; width: number; origin: string; children: ReactNode; pad?: number
+}) {
+  const th = useTheme()
+  const { t } = useT()
+  const H = useWindowDimensions().height
+  const body = <ScrollView style={{ maxHeight: H - Number(at.top ?? 0) - 24, flexGrow: 0 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: pad, paddingVertical: pad * 0.7 }}>{children}</ScrollView>
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ paddingVertical: 13, paddingHorizontal: 6, opacity: pressed ? 0.5 : 1 })}>
-      <Text style={cjk(400, 15, { color: danger ? "#a3333d" : C.text })}>{label}</Text>
+    <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
+      <Pressable style={[{ flex: 1 }, NO_RING]} onPress={onClose} accessibilityLabel={t.close}>
+        <Enter duration={160} style={{ flex: 1, backgroundColor: alpha(th.page, 0.5) }} />
+      </Pressable>
+      <Enter scale={0.97} dy={-6} duration={200} layer={false} style={[{ position: "absolute", width, transformOrigin: origin }, at]}>
+        {th.surface === "glass" ? <Glass dark={th.dark} radius={22}>{body}</Glass>
+          : <View style={{ borderRadius: 22, backgroundColor: th.sheet, overflow: "hidden", boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.10), 0px 16px 50px rgba(0,0,0,0.5)" : "0px 0px 0px 0.5px rgba(16,17,20,0.08), 0px 16px 50px rgba(16,17,20,0.13)" }}>{body}</View>}
+      </Enter>
+    </Modal>
+  )
+}
+
+/** one line of a sheet or menu: a word, and something quiet at the right */
+export function Row({ label, onPress, on, danger, right, left, role = "button", compact, checked, onLongPress }: {
+  label: ReactNode; onPress?: () => void; on?: boolean; danger?: boolean; right?: ReactNode; left?: ReactNode; role?: "button" | "checkbox" | "radio"; compact?: boolean; checked?: boolean; onLongPress?: () => void
+}) {
+  const th = useTheme()
+  const { font } = useT()
+  return (
+    <Pressable onPress={onPress} onLongPress={onLongPress} disabled={!onPress} accessibilityRole={role} accessibilityState={role === "button" ? { selected: !!on } : { checked: checked ?? !!on }}
+      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", minHeight: compact ? 38 : 43, opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+      {left}
+      {typeof label === "string" ? <Text numberOfLines={1} style={font(on ? 600 : 400, compact ? 15 : 17, { color: danger ? th.danger : th.ink, flexShrink: 1 })}>{label}</Text> : label}
+      <View style={{ flex: 1, minWidth: 12 }} />
+      {typeof right === "string" ? <Text numberOfLines={1} style={font(400, compact ? 13 : 14, { color: sheetTone(th).sub, flexShrink: 1 })}>{right}</Text> : right}
     </Pressable>
   )
 }
 
-export function SheetTitle({ children }: { children: ReactNode }) {
-  const { font, lang } = useT()
-  return <Text style={font(500, 10.5, { letterSpacing: lang === "zh" ? 0.6 : 1.9, color: C.sub, marginBottom: 6, marginLeft: 6, textTransform: "uppercase" })}>{children}</Text>
+export function SheetTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  const th = useTheme()
+  const { lang } = useT()
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 2, marginBottom: 8, gap: 12 }}>
+      <Text numberOfLines={1} style={cjk(600, 24, { color: th.ink, letterSpacing: lang === "zh" ? 0 : -0.48, flexShrink: 1 })}>{children}</Text>
+      {right}
+    </View>
+  )
 }
 
-export const Divider = () => <View style={{ height: 1, backgroundColor: "rgba(28,31,36,0.08)", marginVertical: 6 }} />
+export function Divider({ gap = 12 }: { gap?: number }) {
+  return <View style={{ height: 1, backgroundColor: useTheme().hair, marginVertical: gap }} />
+}

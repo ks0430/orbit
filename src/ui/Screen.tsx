@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { Platform, View } from "react-native"
 import Animated, { KeyboardState, useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { Background, type OrbSpec } from "./Background"
+import { Background } from "./Background"
 import { Enter } from "./Enter"
 
 const editable = (el: Element | null) =>
@@ -49,11 +49,11 @@ const COLUMN = { flex: 1, width: "100%", maxWidth: COLUMN_MAX, alignSelf: "cente
 /** left edge of the centred column in window coordinates (overlays such as the menu anchor to it) */
 export const columnLeft = (windowWidth: number) => Math.max(0, (windowWidth - COLUMN_MAX) / 2)
 
-export function Screen({ orbs, children }: { orbs?: OrbSpec[]; children: ReactNode }) {
+export function Screen({ children }: { children: ReactNode }) {
   const kb = useWebKeyboardBox()
   const inner = (
     <View style={{ flex: 1, overflow: "hidden" }}>
-      <Background orbs={orbs} />
+      <Background />
       {/* web page switch: the new page fades in with a short rise (native uses the Stack's own fade) */}
       {Platform.OS === "web" ? <Enter dy={12} duration={280} layer={false} style={COLUMN}>{children}</Enter> : children}
     </View>
