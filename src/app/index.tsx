@@ -27,6 +27,7 @@ import { Bar, Hero, IconButton, Tabs, TitleButton, TopRow } from "../ui/Header"
 import { Icon, Phase, type IconName } from "../ui/Icon"
 import { Menu, PickMenu } from "../ui/Menu"
 import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
+import { rememberCopy, unmark } from "../lib/rawHash"
 import { TagChip } from "../ui/TagChip"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { Divider, Row, Sheet, useSheetTone } from "../ui/Sheet"
@@ -386,7 +387,7 @@ export default function Timeline() {
       <NoteSheet note={sheet} onClose={() => setSheet(null)} recent={recentTags}
         onStatus={(n, st) => { s.setStatus(n.id, st); setSheet((x) => (x ? withStatus(x, st, Date.now()) : x)) }}
         onEdit={startEdit} onDelete={del} onSelect={startSelect}
-        onCopy={(n) => { Clipboard.setStringAsync(n.body); setSheet(null); toast(t.copied) }}
+        onCopy={(n) => { rememberCopy(n.body); Clipboard.setStringAsync(unmark(n.body)); setSheet(null); toast(t.copied) }}
         onToggleTag={(n, t) => { toggleTag(n, t); setSheet((x) => (x ? { ...x, body: parseTags(x.body).some((y) => y.toLowerCase() === t.toLowerCase()) ? removeTag(x.body, t) : addTag(x.body, t) } : x)) }} />
     </Screen>
   )

@@ -129,6 +129,8 @@ export function inFence(text: string, pos: number): boolean {
 }
 
 // ---- tags ----
+/** an invisible mark after a # that is only text (pasted, see rawHash.ts): "#\u2060word" is not a tag */
+export const RAW = "\u2060"
 /** #tag: letters (any script), digits, _ - and . inside; ends at space or punctuation */
 const TAG_RE = /(^|[\s(（,，。;；、])#([\p{L}\p{N}_][\p{L}\p{N}_\-.]*)/gu
 /** "PR #87": a number is not a tag (#2026plan is) */
@@ -359,4 +361,4 @@ export function toggleCheck(body: string, line: number): string {
 /** the words only, for short previews and labels: no markers, one line per block line, no empty lines */
 export const plain = memo((body: string): string =>
   parseRich(body).map((b) => (b.k === "hr" ? "" : b.k === "code" ? b.text : b.spans.map((s) => s.text).join(""))).join("\n")
-    .split("\n").map((l) => l.trimEnd()).filter((l) => l.trim()).join("\n"))
+    .split(RAW).join("").split("\n").map((l) => l.trimEnd()).filter((l) => l.trim()).join("\n"))

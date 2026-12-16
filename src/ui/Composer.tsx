@@ -7,7 +7,8 @@ import { addLink, applyEdit, newLine, newLineTyped, pasteBlocks, pasteUrl, toggl
 import { htmlToMd } from "../lib/htmlToMd"
 import { tagAtCursor } from "../lib/notes"
 import { prefs } from "../lib/prefs"
-import { inFence } from "../lib/rich"
+import { pasteRaw, rememberCopy, typed, unmark } from "../lib/rawHash"
+import { inFence, RAW } from "../lib/rich"
 import { CARET } from "../lib/themes"
 import { useDims } from "./compact"
 import { Enter } from "./Enter"
@@ -115,6 +116,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       el.focus()
       el.setSelectionRange(e.from, e.to)
       applying.current = true
+      pending.current = p // before the edit: React may render inside it, and a leftover would move the cursor at the next key
       try {
         if (e.insert.length < 20000) document.execCommand(e.insert ? "insertText" : "delete", false, e.insert)
         if (el.value !== next) {
@@ -123,7 +125,6 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
           el.dispatchEvent(new Event("input", { bubbles: true }))
         }
       } finally { applying.current = false }
-      pending.current = p
       select(p)
       return
     }
@@ -133,9 +134,13 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const onText = (next: string) => {
     // phones (and keyboards without a usable Enter key event): a new line typed in a list continues it
     const e = applying.current ? null : newLineTyped(value, next, sel)
-    if (!e) return onChange(next)
-    pending.current = { start: e.start, end: e.end }
-    onChange(applyEdit(value, e))
+    if (e) {
+      pending.current = { start: e.start, end: e.end }
+      return onChange(applyEdit(value, e))
+    }
+    const fix = applying.current ? null : typed(value, next)
+    if (fix) pending.current = { start: fix.cursor, end: fix.cursor }
+    onChange(fix ? fix.text : next)
   }
   const format = (f: Format) => {
     const { text, start, end } = now()
@@ -144,7 +149,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   }
   const toggleFormats = () => { setFormats(!formats); prefs.set("formatRow", formats ? null : "1") }
 
-  // web paste: a URL over selected words = a link; rich text with real structure = this Markdown; else the plain text
+  // web paste: a URL over selected words = a link; rich text with real structure = this Markdown; else the plain text.
+  // A pasted # stays text, it never makes a tag (rawHash.ts)
   const onPaste = useRef<(e: ClipboardEvent) => void>(() => {})
   onPaste.current = (ev) => {
     const d = ev.clipboardData
@@ -156,16 +162,39 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       const md = htmlToMd(d.getData("text/html"))
       if (md && md !== words.trim()) e = pasteBlocks(text, start, end, md)
     }
+    if (!e && words.includes("#")) {
+      const insert = words.replace(/\r\n?/g, "\n"), c = start + insert.length
+      e = { from: start, to: end, insert, start: c, end: c }
+    }
     if (!e) return
     ev.preventDefault()
-    apply(text, e)
+    apply(text, pasteRaw(text, e))
+  }
+  // web copy (here or from the notes): without the invisible marks; pasted back here, tags stay tags
+  const onCopy = useRef<(e: ClipboardEvent) => void>(() => {})
+  onCopy.current = (ev) => {
+    const { text, start, end } = now()
+    const mine = document.activeElement === (area() as unknown as Element) && start !== end
+    const words = mine ? text.slice(start, end) : String(window.getSelection?.() ?? "")
+    if (mine) rememberCopy(words)
+    if (!words.includes(RAW) || !ev.clipboardData) return
+    ev.clipboardData.setData("text/plain", unmark(words))
+    ev.preventDefault()
+    if (mine && ev.type === "cut") apply(text, { from: start, to: end, insert: "", start, end: start })
   }
   useEffect(() => {
     const el = area()
     if (!el?.addEventListener) return
     const f = (e: Event) => onPaste.current(e as ClipboardEvent)
+    const g = (e: Event) => onCopy.current(e as ClipboardEvent)
     el.addEventListener("paste", f)
-    return () => el.removeEventListener("paste", f)
+    document.addEventListener("copy", g)
+    document.addEventListener("cut", g)
+    return () => {
+      el.removeEventListener("paste", f)
+      document.removeEventListener("copy", g)
+      document.removeEventListener("cut", g)
+    }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (t: string) => {
