@@ -43,11 +43,12 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
   const blocks = parseRich(text)
   const ink = done ? on.sub : on.ink
   const sub = on.sub
-  const line = size * 1.5
+  const simple = isSimple(blocks)
+  const line = size * (simple ? 1.5 : 1.6) // longer notes get more air
   const base = (extra?: TextStyle) => cjk(weight, size, { lineHeight: line, color: ink, flexShrink: 1, ...extra })
   const look = { size, weight, on, inert, ink }
   const tags = tail ? tail.split(" ") : []
-  if (isSimple(blocks)) {
+  if (simple) {
     const b = blocks[0]
     if (b?.k !== "p" && !tags.length) return null
     const words = b?.k === "p" ? <Text selectable style={base()}><Spans spans={b.spans} {...look} /></Text> : null
@@ -55,10 +56,11 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
     return tags.length ? <Chips tags={tags} on={on} size={size} done={done}>{words}</Chips> : words
   }
   const cols = columns(blocks, size)
+  const labels = blocks.map((_, i) => isLabel(blocks, i))
   return (
     <View style={{ flexShrink: 1 }}>
       {blocks.map((b, i) => {
-        const marginTop = space(blocks[i - 1], b, size)
+        const marginTop = space(blocks[i - 1], b, size, labels[i], !!labels[i - 1])
         if (b.k === "hr") return <View key={i} style={{ height: 1, marginTop: marginTop + 3, marginBottom: 3, backgroundColor: on.hair }} />
         if (b.k === "code") return (
           <View key={i} style={{ marginTop, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 11, backgroundColor: on.code }}>
@@ -72,8 +74,8 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
         )
         if (b.k !== "li") return (
           <Text key={i} selectable accessibilityRole={b.k === "h" ? "header" : undefined}
-            style={b.k === "h" ? cjk(600, size + (3 - b.level), { lineHeight: line, color: ink, marginTop }) : base({ marginTop })}>
-            <Spans spans={b.spans} {...look} {...(b.k === "h" ? { bold: true, size: size + 3 - b.level } : {})} />
+            style={b.k === "h" ? cjk(600, size + 1 + (3 - b.level) * 1.5, { lineHeight: line + 2, color: ink, marginTop }) : labels[i] ? cjk(600, size, { lineHeight: line, color: ink, marginTop }) : base({ marginTop })}>
+            <Spans spans={b.spans} {...look} {...(b.k === "h" ? { bold: true, size: size + 1 + (3 - b.level) * 1.5 } : labels[i] ? { bold: true } : {})} />
           </Text>
         )
         const { left, width } = cols[i]
@@ -94,7 +96,7 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
         const style = { flexDirection: "row" as const, marginTop, marginLeft: left }
         if (b.check === undefined || !onCheck) return <View key={i} style={style}>{row}</View>
         return (
-          <Pressable key={i} style={[style, web ? ({ outlineStyle: "none", cursor: "pointer" } as object) : null]} hitSlop={{ left: 8, right: 8, top: 2, bottom: 2 }}
+          <Pressable key={i} style={[style, web ? ({ outlineStyle: "none", cursor: "pointer" } as object) : null]} hitSlop={{ left: 8, right: 8, top: 4, bottom: 4 }}
             accessibilityRole="checkbox" accessibilityState={{ checked: ticked }} accessibilityLabel={b.spans.map((s) => s.text).join("")}
             // a long press belongs to the note's sheet: this only keeps the release from ticking the item
             delayLongPress={380} onLongPress={() => {}}
@@ -103,7 +105,7 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
           </Pressable>
         )
       })}
-      {tags.length > 0 && <View style={{ marginTop: 6 }}><Chips tags={tags} on={on} size={size} done={done} /></View>}
+      {tags.length > 0 && <View style={{ marginTop: size * 0.7 }}><Chips tags={tags} on={on} size={size} done={done} /></View>}
     </View>
   )
 })
@@ -126,14 +128,24 @@ function Tag({ tag, on, size, bold }: { tag: string; on: Tone; size: number; bol
   return <Text style={cjk(bold ? 600 : 500, web ? size - 2 : size, { color: text, ...(web ? { backgroundColor: fill, borderRadius: 99, paddingHorizontal: 7, paddingVertical: 1.5, whiteSpace: "nowrap" } as object : null) })}>#{tag}</Text>
 }
 
-/** the gap above a block: list lines sit close, a blank line is about half a line, never a full empty one */
-function space(prev: Block | undefined, b: Block, size: number): number {
+/** the gap above a block: clearly more than the gap between two lines, so every item and section reads as its own;
+ *  most above a title, so it belongs to what follows. `label` / `after` = this block / the one above is a label */
+function space(prev: Block | undefined, b: Block, size: number, label: boolean, after: boolean): number {
   if (!prev) return 0
-  if (prev.k === "h") return b.gap ? 5 : 3
-  if (b.k === "h") return b.gap ? size * 0.95 : size * 0.6
-  if (b.k === "li" && prev.k === "li") return b.gap ? 7 : 3
-  if (b.k === "code" || prev.k === "code" || b.k === "quote" || prev.k === "quote" || b.k === "hr" || prev.k === "hr") return b.gap ? size * 0.65 : 6
-  return b.gap ? size * 0.65 : 3
+  if (prev.k === "h") return b.k === "h" ? size * 0.5 : size * 0.45
+  if (b.k === "h" || label) return size * 1.5
+  if (after) return size * 0.45
+  if (b.k === "li" && prev.k === "li") return b.gap ? size * 0.75 : b.depth || prev.depth ? size * 0.4 : size * 0.52
+  return b.gap ? size * 0.95 : size * 0.55
+}
+
+/** a short line right above a list ("Before we go") is that list's title: drawn semibold, like a small heading */
+function isLabel(blocks: readonly Block[], i: number): boolean {
+  const b = blocks[i], next = blocks[i + 1], prev = blocks[i - 1]
+  if (b.k !== "p" || next?.k !== "li" || next.marker === "" || (prev && prev.k !== "h" && !b.gap && prev.k !== "li")) return false
+  const text = b.spans.map((x) => (x.tag ? `#${x.tag}` : x.text)).join("").trim()
+  const wide = text.replace(/[^\u2e80-\uffef]/g, "").length // Chinese characters take two places
+  return text.length + wide <= 60 && !/\n/.test(text) && !/[.。!！?？,，;；]$/.test(text)
 }
 
 /** marker columns: per list and level the width of its widest marker; deeper levels start under the text above */
@@ -146,7 +158,7 @@ function columns(blocks: readonly Block[], size: number): { left: number; width:
     for (; end < blocks.length; end++) {
       const b = blocks[end]
       if (b.k !== "li") break
-      const one = b.check !== undefined ? 23 : b.marker === "•" ? size + 1 : b.marker ? (b.marker.length - 1) * size * 0.58 + size * 0.75 : 0
+      const one = b.check !== undefined ? 23 : b.marker === "•" ? size + 2 : b.marker ? (b.marker.length - 1) * size * 0.58 + size * 0.75 : 0
       w[b.depth] = Math.max(w[b.depth], Math.round(one))
     }
     for (; i < end; i++) {
