@@ -1,7 +1,8 @@
 /** where the element sits when it isn't beside the date: low left behind Chat, at the right on wide web, low right in
  *  Search. It stays still while the content scrolls over it. Put it first inside a flex: 1 area. */
-import { useState } from "react"
-import { StyleSheet, View } from "react-native"
+import { useEffect, useState } from "react"
+import { StyleSheet } from "react-native"
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import { ELEMENTS } from "../lib/themes"
 import { ASIDE, useDims } from "./compact"
 import { ElementAt } from "./Element"
@@ -9,15 +10,20 @@ import { Enter } from "./Enter"
 import { useTheme } from "./ThemeProvider"
 import { EDGE } from "./theme"
 
-export function Backdrop({ place, crowded = false, shown = true }: {
+export function Backdrop({ place, crowded = false, shown = true, dim = false }: {
   /** aside = right column (wide) · chat · corner = low right */
   place: "aside" | "chat" | "corner"
   /** Chat on phones: the bubbles reach down to it, so it moves into the margin they leave free */
   crowded?: boolean
   shown?: boolean
+  /** fades it out for a while, so controls that open over it stay readable */
+  dim?: boolean
 }) {
   const t = useTheme()
   const { phone } = useDims()
+  const o = useSharedValue(dim ? 0 : 1)
+  useEffect(() => { o.value = withTiming(dim ? 0 : 1, { duration: 260 }) }, [dim, o])
+  const fade = useAnimatedStyle(() => ({ opacity: o.value }))
   const [a, setA] = useState({ w: 0, h: 0 })
   const { hero: [s0], box: [x0, y0, x1, y1] } = ELEMENTS[t.id]
   const half = (k: number) => ({ w: ((x1 - x0) * s0 * k) / 2, h: ((y1 - y0) * s0 * k) / 2 })
@@ -38,10 +44,10 @@ export function Backdrop({ place, crowded = false, shown = true }: {
     cy = Math.max(b.h + 20, Math.min(a.h - b.h - 30, place === "chat" ? a.h * 0.6 : Math.min(a.h * 0.42, 330)))
   }
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setA({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]} onLayout={(e) => setA({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {a.w > 0 && shown && t.element && (
         <Enter key={`${place}${crowded}`} duration={320} layer style={StyleSheet.absoluteFill}><ElementAt cx={cx} cy={cy} k={k} /></Enter>
       )}
-    </View>
+    </Animated.View>
   )
 }

@@ -1,0 +1,31 @@
+/** the tray under a note (pure): its tags, and whether a change would take the note away from where the tray is open */
+import { matchesFilter, parseTags, type Note } from "./notes"
+
+/** where a note is drawn: a note can stand under several tags, so the tray belongs to one `key` */
+export type Place = {
+  key: string
+  /** Tags view: the group's tag (null = "No tag"); finished notes are folded away there */
+  group?: string | null
+}
+
+const low = (t: string) => t.toLowerCase()
+
+/** `shown` with the tags of `more` it does not have yet at the end. Nothing moves under the finger while the tray is open:
+ *  the order stays, only a brand-new tag joins */
+export const keepOrder = (shown: string[], more: string[]): string[] => {
+  const has = new Set(shown.map(low))
+  const added = more.filter((t) => !has.has(low(t)))
+  return added.length ? [...shown, ...added] : shown
+}
+
+/** the tags on offer when the tray opens: the note's own first, then the recent ones */
+export const trayTags = (own: string[], recent: string[], max = 12): string[] => keepOrder(own, recent).slice(0, Math.max(max, own.length))
+
+/** after this change, is the note still drawn at the same place? */
+export function staysPut(before: Note, after: Note, place: Place, filter: string[]): boolean {
+  if (!matchesFilter(after, filter)) return false
+  if (place.group === undefined) return true
+  const tags = parseTags(after.body).map(low)
+  if (place.group === null ? tags.length > 0 : !tags.includes(low(place.group))) return false
+  return (before.status === "done") === (after.status === "done")
+}

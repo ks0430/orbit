@@ -1,6 +1,6 @@
 import { router, usePathname } from "expo-router"
 import { useEffect, useState, type ReactNode } from "react"
-import { Text, useWindowDimensions, View } from "react-native"
+import { Pressable, Text, useWindowDimensions, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
 import { useStore } from "../lib/store"
@@ -10,7 +10,7 @@ import { columnLeft } from "./Screen"
 import { Divider, Popover, Row, Sheet, SheetTitle, useSheetTone } from "./Sheet"
 import { useTheme } from "./ThemeProvider"
 import { useToast } from "./Toast"
-import { cjk } from "./theme"
+import { cjk, NO_RING } from "./theme"
 
 export const PAGES = [
   { path: "/", key: "timeline" },
@@ -19,8 +19,9 @@ export const PAGES = [
 ] as const
 
 /** what the title opens: the three pages, `extra` (Timeline: Today and Day / Week / Month), then Appearance, Language and
- *  Account. A sheet on phones, a panel under the title on wide screens. */
-export function Menu({ open, onClose, extra }: { open: boolean; onClose: () => void; extra?: ReactNode }) {
+ *  Account. A sheet on phones, a panel under the title on wide screens. With `calendar` (the Timeline's date on wide
+ *  screens) that comes first and the rest is one line of words under it. */
+export function Menu({ open, onClose, extra, calendar }: { open: boolean; onClose: () => void; extra?: ReactNode; calendar?: ReactNode }) {
   const top = useSafeAreaInsets().top
   const phone = usePhone()
   const winW = useWindowDimensions().width
@@ -44,6 +45,12 @@ export function Menu({ open, onClose, extra }: { open: boolean; onClose: () => v
   const sync = s.sync === "syncing" ? t.sync.syncing : s.sync === "offline" ? t.sync.offline : s.sync === "error" ? t.sync.error : t.sync.synced
   const state = s.mode === "account" ? sync : s.mode === "demo" ? t.demoShort : t.onThisDevice
   const c = !phone
+  const word = (label: string, onPress: () => void, dot?: boolean) => (
+    <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8} style={({ pressed }) => [{ flexDirection: "row", gap: 4, paddingVertical: 4, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+      <Text style={font(400, 13, { color: tone.sub })}>{label}</Text>
+      {dot && <View style={{ width: 5, height: 5, borderRadius: 3, marginTop: 2, backgroundColor: th.danger }} />}
+    </Pressable>
+  )
   const body = account ? (
     <>
       <SheetTitle>{t.account}</SheetTitle>
@@ -54,6 +61,16 @@ export function Menu({ open, onClose, extra }: { open: boolean; onClose: () => v
       {s.mode === "account" && <Row compact={c} label={t.signOut} onPress={out} danger />}
       {s.mode === "local" && <Row compact={c} label={t.signInToSync} onPress={signIn} />}
       <Row compact={c} label={t.back} onPress={() => setAccount(false)} />
+    </>
+  ) : calendar ? (
+    <>
+      {calendar}
+      <View style={{ flexDirection: "row", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: tone.hair, marginTop: 4, marginHorizontal: 10, paddingTop: 9 }}>
+        {PAGES.slice(1).map((it) => <View key={it.path}>{word(t.menuItems[it.key], () => go(it.path))}</View>)}
+        {word(t.appearance, () => { onClose(); router.push("/appearance") })}
+        {word(lang === "zh" ? "English" : "中文", () => setLang(lang === "zh" ? "en" : "zh"))}
+        {word(t.account, () => setAccount(true), s.sync === "error" && s.mode === "account")}
+      </View>
     </>
   ) : (
     <>
@@ -70,7 +87,7 @@ export function Menu({ open, onClose, extra }: { open: boolean; onClose: () => v
     </>
   )
   if (phone) return <Sheet open={open} onClose={onClose}>{body}</Sheet>
-  return <Popover open={open} onClose={onClose} width={272} origin="top left" at={{ top: top + 64, left: columnLeft(winW) + 8 }}>{body}</Popover>
+  return <Popover open={open} onClose={onClose} width={calendar && !account ? 336 : 272} pad={calendar && !account ? 16 : undefined} light={!!calendar} origin="top left" at={{ top: top + 62, left: columnLeft(winW) + (calendar && !account ? 0 : 8) }}>{body}</Popover>
 }
 
 export type PickItem = { key: string; label: string; icon: IconName; on: boolean }

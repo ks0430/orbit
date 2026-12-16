@@ -4,6 +4,9 @@ A thought timeline: write many short thoughts a day, like chatting with yourself
 time (a **session** = notes less than 20 minutes apart) and shows them as a day list, session cards,
 chat bubbles, a week of dots, a month calendar, a board of tag bubbles, and a recap.
 
+Swipe a note left for its tray (status, tags, edit, copy, select, delete), right to mark it done; with a mouse the same
+actions appear beside the note on hover. ‹ › step through the days, and the date opens a month calendar.
+
 - **App**: Expo (SDK 58) + React Native + TypeScript + Expo Router, Reanimated, Gesture Handler,
   expo-blur, react-native-svg. Runs on iOS, Android and the web.
 - **Offline first**: notes save to the device at once (expo-sqlite on phones, localStorage on the web)
@@ -17,10 +20,11 @@ chat bubbles, a week of dots, a month calendar, a board of tag bubbles, and a re
 ```
 src/app/        screens (Expo Router): index (Timeline), board, review/[tag], recap, appearance, login, auth/callback
 src/lib/        notes.ts (tags, sessions, day/week/month; unit-tested), store.tsx (state + sync),
-                rich.ts (Markdown subset in notes), compose.ts (list / bold / paste edits), htmlToMd.ts (pasted HTML),
+                swipe.ts + tray.ts (how far a swipe goes, what a note's tray holds), rich.ts (Markdown subset in notes), compose.ts (list / bold / paste edits), htmlToMd.ts (pasted HTML),
                 themes.ts (12 element themes + Clear Glass, contrast), moon.ts (phases), photo.web.ts (background photo, kept in
                 this browser), db.ts / db.web.ts (local store), tokens.ts, google(.web).ts, email.ts (sign-in)
-src/ui/         ThemeProvider (tokens, cross-fade), Element + Backdrop (the artwork), header, composer, sheets, day / week / month views
+src/ui/         ThemeProvider (tokens, cross-fade), Element + Backdrop (the artwork), header, composer, sheets, calendar, day / week / month views,
+                NoteRow (swipe + hover actions), NoteTray
 assets/elements/ the artwork: full size (only the active one loads) and thumbs (Appearance page)
 public/         index.html: sets the saved page colour before the first paint
 api/            lambda_function.py (JWT check with the standard library, /sync, /notes, AI hooks)

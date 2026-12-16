@@ -14,12 +14,17 @@ const PATHS = {
   calendar: "M5 6h14v13H5zM5 10h14M9 4v3M15 4v3",
   down: "M6 9l6 6 6-6",
   chev: "M9 6l6 6-6 6",
+  left: "M15 6l-6 6 6 6",
   back: "M15 5l-7 7 7 7",
   up: "M12 19V5M6 11l6-6 6 6",
   close: "M6 6l12 12M18 6L6 18",
   check: "M5 12.5l4.5 4.5L19 7.5",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   plus: "M12 5v14M5 12h14",
+  edit: "M4 20l1-4L16.5 4.5l3 3L8 19zM14 7l3 3",
+  trash: "M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7",
+  undo: "M8.5 5.5L4.5 9.5l4 4M4.5 9.5H14a5 5 0 0 1 0 10h-3",
+  done: "M7.8 12.2l2.9 2.9 5.5-6",
   shuffle: "M4 7h3l9 10h4M4 17h3l2.5-2.8M13.5 9.8L16 7h4M18 5l2 2-2 2M18 15l2 2-2 2",
   numbers: "M10.5 6.75h9.75M10.5 17.25h9.75M3.9 4.8l1.5-1v6M3.6 15.3c.3-1.5 2.85-1.5 2.85.15 0 1.2-2.85 2.4-2.85 4.05h3",
   checklist: "M3.3 6.9l1.65 1.65 3-3.45M3.3 16.8l1.65 1.65 3-3.45M12 6.75h8.25M12 16.8h8.25",
@@ -42,6 +47,7 @@ export function Icon({ name, size = 18, color, sw = 1.7 }: { name: IconName; siz
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {name === "search" ? <><Circle cx="11" cy="11" r="6.5" {...p} /><Path d="M16 16l4.5 4.5" {...p} /></>
         : name === "copy" ? <><Rect x="8" y="8" width="11" height="11" rx="2" {...p} /><Path d="M5 15V5h10" {...p} /></>
+        : name === "done" ? <><Circle cx="12" cy="12" r="9" {...p} /><Path d={PATHS.done} {...p} /></>
         : <Path d={PATHS[name]} {...p} />}
     </Svg>
   )

@@ -1,14 +1,15 @@
 import { router } from "expo-router"
-import { useState, type ReactNode } from "react"
-import { Pressable, Text, View } from "react-native"
+import { useRef, useState, type ReactNode } from "react"
+import { Platform, Pressable, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
-import { ELEMENTS } from "../lib/themes"
+import { ELEMENTS, mix } from "../lib/themes"
 import { useStore } from "../lib/store"
 import { useDims, usePhone } from "./compact"
 import { HeroElement } from "./Element"
 import { Icon, type IconName } from "./Icon"
 import { Menu, PAGES } from "./Menu"
+import { tip } from "./NoteTray"
 import { useTheme } from "./ThemeProvider"
 import { cjk, EDGE, inter, NO_RING } from "./theme"
 
@@ -25,9 +26,44 @@ export function IconButton({ icon, onPress, label, on, badge, size = 18 }: { ico
   )
 }
 
+export type Steps = { back: () => void; next: () => void; /** nothing after today */ last: boolean; labels: [string, string] }
+/** ‹ and › beside a date: thin, no circle. `box` = the touch target of each, with the arrow placed inside it by `pad` (the
+ *  space outside the two, and half the space between them); in a narrow bar they give way down to 28px */
+function Arrows({ steps, size, box, color, children, pad, sw = 1.7 }: { steps: Steps; size: number; box: { h: number }; color: string; children?: ReactNode; pad: [number, number]; sw?: number }) {
+  const t = useTheme()
+  const off = mix(t.ink, t.bg, 0.77)
+  const one = (next: boolean) => {
+    const no = next && steps.last
+    return (
+      <Pressable onPress={next ? steps.next : steps.back} disabled={no} accessibilityRole="button" accessibilityLabel={steps.labels[next ? 1 : 0]} aria-disabled={no} {...tip(steps.labels[next ? 1 : 0])}
+        style={({ pressed }) => [{ width: size + pad[0] + pad[1], minWidth: 28, flexShrink: 1, height: box.h, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, pad[0] !== pad[1] && { alignItems: next ? "flex-start" as const : "flex-end" as const, [next ? "paddingLeft" : "paddingRight"]: pad[1] }, NO_RING]}>
+        <Icon name={next ? "chev" : "left"} size={size} sw={sw} color={no ? off : color} />
+      </Pressable>
+    )
+  }
+  return <>{one(false)}{children}{one(true)}</>
+}
+
+/** wide: "15 Dec Today · Tue ⌄  ‹ ›". The arrows keep their place while they are used: the title's width changes from day to
+ *  day, and they must not slip away from under the mouse */
+export function DateSteps({ steps, children }: { steps: Steps; children: ReactNode }) {
+  const t = useTheme()
+  const w = useRef(0)
+  const [hold, setHold] = useState(0)
+  const keep = (f: () => void) => () => { setHold((x) => Math.max(x, w.current)); f() }
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center" }} {...(Platform.OS === "web" ? { onPointerLeave: () => setHold(0) } : null)}>
+      <View style={{ minWidth: hold }} ><View onLayout={(e) => { w.current = e.nativeEvent.layout.width }} style={{ alignSelf: "flex-start" }}>{children}</View></View>
+      <View style={{ flexDirection: "row", marginLeft: 10 }}>
+        <Arrows steps={{ ...steps, back: keep(steps.back), next: keep(steps.next) }} size={16} sw={1.9} box={{ h: 40 }} pad={[9, 9]} color={t.ink} />
+      </View>
+    </View>
+  )
+}
+
 /** phones: the slim top bar (plus the safe area): "Orbit ⌄" or a back arrow · centre title · icons */
-export function Bar({ label, back, title, onTitle, titleLabel, right, menuExtra, plain }: {
-  label?: string; back?: () => void; title?: string; onTitle?: () => void; titleLabel?: string; right?: ReactNode
+export function Bar({ label, back, title, onTitle, titleLabel, steps, right, menuExtra, plain }: {
+  label?: string; back?: () => void; title?: string; onTitle?: () => void; titleLabel?: string; /** ‹ title › */ steps?: Steps; right?: ReactNode
   /** Timeline's Day / Week / Month row inside the menu */
   menuExtra?: (close: () => void) => ReactNode
   /** replaces the label (select mode: "2 selected") */
@@ -39,15 +75,18 @@ export function Bar({ label, back, title, onTitle, titleLabel, right, menuExtra,
   const s = useStore()
   const { barH } = useDims()
   const [menu, setMenu] = useState(false)
+  const word = (
+    <Pressable onPress={onTitle} disabled={!onTitle} accessibilityRole={onTitle ? "button" : undefined} accessibilityLabel={titleLabel} hitSlop={{ top: 12, bottom: 12 }}
+      style={({ pressed }) => [{ maxWidth: "100%", height: steps ? 44 : undefined, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+      <Text numberOfLines={1} style={font(500, 14, { color: th.ink })}>{title}</Text>
+    </Pressable>
+  )
   return (
     <View style={{ paddingTop: top, zIndex: 5 }}>
       <View style={{ height: barH, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: EDGE, paddingRight: EDGE - 8.5 }}>
         {title != null && title !== "" && (
           <View pointerEvents="box-none" style={{ position: "absolute", left: 104, right: 128, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
-            <Pressable onPress={onTitle} disabled={!onTitle} accessibilityRole={onTitle ? "button" : undefined} accessibilityLabel={titleLabel} hitSlop={10}
-              style={({ pressed }) => [{ maxWidth: "100%", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-              <Text numberOfLines={1} style={font(500, 14, { color: th.ink })}>{title}</Text>
-            </Pressable>
+            {steps ? <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%" }}><Arrows steps={steps} size={18} box={{ h: 44 }} pad={[11, 11]} color={th.sub}>{word}</Arrows></View> : word}
           </View>
         )}
         {plain ?? (back ? (
@@ -71,7 +110,9 @@ export function Bar({ label, back, title, onTitle, titleLabel, right, menuExtra,
 
 /** phones: the page's title block with the element beside it; it scrolls away with the content. `number` = the big
  *  figure under the title (tag page, recap). `h` = the height it keeps free above the content. */
-export function Hero({ title, sub, onPress, pressLabel, number, unit, h, element = true, k = 1, color }: {
+export function Hero({ title, sub, onPress, pressLabel, steps, number, unit, h, element = true, k = 1, color }: {
+  /** ‹ › beside the title; where that has no room next to the element, beside the line under it, or on a line of their own */
+  steps?: Steps
   title: string; color?: string; sub?: string; onPress?: () => void; pressLabel?: string; number?: string; unit?: string; h?: number; element?: boolean; k?: number
 }) {
   const { lang } = useT()
@@ -85,14 +126,30 @@ export function Hero({ title, sub, onPress, pressLabel, number, unit, h, element
   const long = [...title].reduce((a, c) => a + (c > "⺀" ? 1.75 : 1), 0)
   const size = Math.max(22, Math.min(33, 33 * Math.min(1, room / (long * 18.2))))
   const font = zh || /[⺀-￿]/.test(title) ? cjk : inter
+  // judged by the longest date of the language, so the arrows do not change places from day to day
+  const [subW, setSubW] = useState(0)
+  const ARROWS = 12 + 20 + 14 + 20 + (th.id === "pearl" ? 14 : 0) /* its small moon hangs outside the body */, longest = Math.max(long, zh ? 7.5 : 6) * 18.2 * (size / 33)
+  const at = !steps ? null : longest + ARROWS <= room ? "title" : subW + ARROWS <= room + 8 ? "sub" : "below"
+  const arrows = steps && <Arrows steps={steps} size={20} box={{ h: 44 }} pad={[12, 7]} color={th.sub} />
   return (
     <View style={{ minHeight: h ?? hero }}>
       {element && <HeroElement k={kk} dy={short ? -2 : 0} />}
-      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : "header"} accessibilityLabel={pressLabel ? `${title}, ${pressLabel}` : title}
-        style={({ pressed }) => [{ alignSelf: "flex-start", marginTop: short ? 16 : 32, opacity: pressed ? 0.6 : 1 }, NO_RING]}>
-        <Text numberOfLines={1} style={font(600, size, { color: color ?? th.ink, letterSpacing: font === cjk ? -0.3 : -0.028 * size, lineHeight: size * 1.16, maxWidth: room })}>{title}</Text>
-        {sub ? <Text numberOfLines={1} style={(zh ? cjk : inter)(400, 14, { color: th.sub, marginTop: 6, lineHeight: 19, maxWidth: room + 8 })}>{sub}</Text> : null}
-      </Pressable>
+      <View style={{ marginTop: short ? 16 : 32, alignSelf: "flex-start" }}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : "header"} accessibilityLabel={pressLabel ? `${title}, ${pressLabel}` : title} hitSlop={{ top: 10, bottom: sub ? 30 : 10 }}
+            style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }, NO_RING]}>
+            <Text numberOfLines={1} style={font(600, size, { color: color ?? th.ink, letterSpacing: font === cjk ? -0.3 : -0.028 * size, lineHeight: size * 1.16, maxWidth: room })}>{title}</Text>
+          </Pressable>
+          {at === "title" && <View style={{ flexDirection: "row", marginVertical: -10 }}>{arrows}</View>}
+        </View>
+        {sub ? (
+          <View style={{ flexDirection: "row", alignItems: "center", marginTop: 6 }}>
+            <Text numberOfLines={1} onPress={onPress} onLayout={(e) => setSubW(e.nativeEvent.layout.width)} accessible={false} style={(zh ? cjk : inter)(400, 14, { color: th.sub, lineHeight: 19, maxWidth: room + 8 })}>{sub}</Text>
+            {at === "sub" && <View style={{ flexDirection: "row", marginVertical: -13 }}>{arrows}</View>}
+          </View>
+        ) : null}
+        {at === "below" && <View style={{ flexDirection: "row", marginLeft: -19, marginTop: -4 }}>{arrows}</View>}
+      </View>
       {number != null && (
         <>
           <Text style={inter(600, 58, { color: th.ink, letterSpacing: -2.6, lineHeight: 60, marginTop: sub ? 14 : 10 })}>{number}</Text>

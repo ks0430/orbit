@@ -314,6 +314,13 @@ export function week(notes: Note[], end: number): { day: number; sessions: Sessi
   return out
 }
 
+/** ‹ and ›: a day, week or month back or forward, never past today. A month is shown by its first day, this month by today */
+export function stepDate(scope: "day" | "week" | "month", date: number, n: number, today: number): number {
+  if (scope !== "month") return Math.min(today, startOfDay(addDays(date, scope === "week" ? n * 7 : n)))
+  const d = new Date(date), first = new Date(d.getFullYear(), d.getMonth() + n, 1).getTime()
+  return first >= monthRange(today)[0] ? today : first
+}
+
 /** the month of `t` as calendar weeks (Monday first); null cells pad the first and last week */
 export function monthGrid(t: number): (number | null)[][] {
   const d = new Date(t)

@@ -1,8 +1,9 @@
-/** Timeline: Day (List / Sessions / Tags / Chat), Week, Month. Swipe left / right for the next / previous day, week or month. */
+/** Timeline: Day (List / Sessions / Tags / Chat), Week, Month. ‹ › beside the date go a day (week, month) back or forward,
+ *  the date opens a calendar. In Day a swipe belongs to the note under it (ui/NoteRow); in Week and Month it changes the date. */
 import * as Clipboard from "expo-clipboard"
 import { router, useLocalSearchParams } from "expo-router"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native"
+import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type ViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeOut, LayoutAnimationConfig, runOnJS } from "react-native-reanimated"
 import { tidyDraft } from "../lib/compose"
@@ -14,30 +15,34 @@ import { prefs } from "../lib/prefs"
 import { plain, toggleCheck } from "../lib/rich"
 import { useStore } from "../lib/store"
 import {
-  addDays, addTag, dayKey, filterNotes, filterSessions, filterTagGroups, live, monthRange, nextStatus, notesInRange, notesOnDay, parseDayKey, parseTags, removeTag, sessions as toSessions,
-  sortNotes, startOfDay, stripTrailingTags, tagCounts, tagGroups, toggleFilter, toggleGroup, withAutoTags, week, withStatus, STATUSES, type Note, type Status,
+  addDays, dayKey, filterNotes, filterSessions, filterTagGroups, live, monthRange, nextStatus, notesInRange, notesOnDay, parseDayKey, sessions as toSessions,
+  sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleFilter, toggleGroup, withAutoTags, week, type Note,
 } from "../lib/notes"
-import { STATUS_PHASE } from "../lib/moon"
-import { CARET, statusOn } from "../lib/themes"
+import { CARET } from "../lib/themes"
+import { staysPut } from "../lib/tray"
 import { Backdrop } from "../ui/Backdrop"
+import { Calendar, type Scope } from "../ui/Calendar"
 import { ASIDE, useDims } from "../ui/compact"
 import { Composer } from "../ui/Composer"
 import { DayChat, DayList, DaySessions, DayTags, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
-import { Bar, Hero, IconButton, Tabs, TitleButton, TopRow } from "../ui/Header"
-import { Icon, Phase, type IconName } from "../ui/Icon"
+import { Bar, DateSteps, Hero, IconButton, Tabs, TitleButton, TopRow, type Steps } from "../ui/Header"
+import { Icon, type IconName } from "../ui/Icon"
 import { Menu, PickMenu } from "../ui/Menu"
 import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
 import { rememberCopy, unmark } from "../lib/rawHash"
-import { TagChip } from "../ui/TagChip"
+import { TRAY_H, TRAY_MS } from "../ui/NoteTray"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
-import { Divider, Row, Sheet, useSheetTone } from "../ui/Sheet"
+import { Drop, Row } from "../ui/Sheet"
 import { useTheme } from "../ui/ThemeProvider"
 import { useToast } from "../ui/Toast"
 import { cjk, EDGE, inter, NO_RING, small } from "../ui/theme"
 import { MonthView, WeekView } from "../ui/ZoomViews"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
-type Scope = "day" | "week" | "month"
+const web = Platform.OS === "web"
+const CALM = Easing.bezier(0.215, 0.61, 0.355, 1) // ease-out cubic; as Easing.out() the web would play it linear
+/** web: the scrolling element itself (its position is exact, events come late) */
+const node = (s: ScrollViewInstance | null) => (web ? (((s as any)?.getScrollableNode?.() ?? null) as HTMLElement | null) : null)
 
 export default function Timeline() {
   const s = useStore()
@@ -54,7 +59,7 @@ export default function Timeline() {
   const [wantSession, setWantSession] = useState<string | null>(params.session ?? null)
   const [draft, setDraft] = useState("")
   const [editing, setEditing] = useState<Note | null>(null)
-  const [sheet, setSheet] = useState<Note | null>(null)
+  const [tray, setTrayRaw] = useState<string | null>(null) // the place (lib/tray) whose tray is open
   const [search, setSearch] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
   // the tag filter: global (every day / week / month view), notes with ANY of these tags; [] = off
@@ -62,7 +67,8 @@ export default function Timeline() {
   const [filterMenu, setFilterMenu] = useState(false)
   const scroll = useRef<ScrollViewInstance>(null)
   const th = useTheme()
-  const { w: winW, phone, short, aside, wideWeb } = useDims()
+  const { w: winW, phone, short, barH, aside, wideWeb } = useDims()
+  const top = useSafeAreaInsets().top
   // wide web: the scroll area reaches 32px past the centred column on each side, so nothing (a glass shadow, a bubble's
   // outline) is cut in a hard line at the column edge (content stays aligned with the header and composer)
   const BLEED = wideWeb ? 32 : 0
@@ -139,15 +145,15 @@ export default function Timeline() {
   const recentTags = useMemo(() => [...tagList].sort((a, b) => b.last - a.last).map((t) => t.tag), [tagList])
 
   const move = (n: number) => {
+    const next = stepDate(scope, date, n, today)
+    if (next === date) return
+    Keyboard.dismiss()
     setDir(n)
     setWantSession(null)
-    const step = scope === "day" ? n : scope === "week" ? n * 7 : 0
-    let next = scope === "month" ? new Date(new Date(date).getFullYear(), new Date(date).getMonth() + n, 1).getTime() : startOfDay(addDays(date, step))
-    if (scope === "month" && next > today) next = today
-    if (next > today) return
-    setDate(scope === "month" && new Date(next).getMonth() === new Date(today).getMonth() && new Date(next).getFullYear() === new Date(today).getFullYear() ? today : next)
+    setDate(next)
   }
   const swipe = Gesture.Pan()
+    .enabled(scope !== "day")
     .activeOffsetX([-30, 30])
     .failOffsetY([-14, 14])
     .onEnd((e) => {
@@ -179,7 +185,7 @@ export default function Timeline() {
     else justSent.current = true // one smooth scroll when the new note lands (see onContentSizeChange)
   }
   const startEdit = (n: Note) => {
-    setSheet(null)
+    setTray(null)
     prefs.set("draftBeforeEdit", draft || null)
     setEditing(n)
     setDraft(n.body)
@@ -189,14 +195,14 @@ export default function Timeline() {
     prefs.get("draftBeforeEdit").then((d) => { setDraft(d ?? ""); prefs.set("draftBeforeEdit", null) })
   }
   const del = (n: Note) => {
-    setSheet(null)
+    setTray(null)
     const undo = s.remove(n.id)
     toast(t.noteDeleted, undo)
   }
   const startSelect = (n: Note) => {
-    setSheet(null)
+    setTray(null)
     Keyboard.dismiss()
-    setSelected([n.id])
+    setTimeout(() => setSelected([n.id]), TRAY_MS) // the tray closes first: select mode draws the rows anew
   }
   const delSelected = () => {
     if (!selected?.length) return
@@ -205,19 +211,101 @@ export default function Timeline() {
     setSelected(null)
   }
   const selSet = useMemo(() => (selected ? new Set(selected) : null), [selected])
-  const toggleTag = (n: Note, tag: string) => {
-    const has = parseTags(n.body).some((t) => t.toLowerCase() === tag.toLowerCase())
-    s.edit(n.id, has ? removeTag(n.body, tag) : addTag(n.body, tag))
+
+  // ---- the tray under a note ----
+  const area = useRef<ViewInstance>(null)
+  const at = useRef({ y: 0, h: 0, all: 0 }) // the list's scroll position, height and content height
+  const room = () => { const el = node(scroll.current); return el ? { y: el.scrollTop, h: el.clientHeight, all: el.scrollHeight } : at.current }
+  const setTray = (key: string | null) => {
+    if (key === tray) return
+    if (key) {
+      Keyboard.dismiss()
+      // it opens where it is: the list must not hold on to its end and push the note away
+      landUntil.current = pinUntil.current = 0
+      atBottom.current = false
+      setTimeout(() => showTray.current(true), TRAY_MS + 80)
+    } else {
+      const r = room()
+      atBottom.current = r.y + r.h >= r.all - TRAY_H - 64
+    }
+    setTrayRaw(key)
   }
-  const h: RowHandlers = {
-    onLongPress: (n) => { Keyboard.dismiss(); setSheet(n) }, // the sheet / select bar replace the composer: close the keyboard first
+  /** scroll just enough to keep the tray above the composer: a little with every frame while it grows */
+  const trayBox = useRef<ViewInstance | null>(null)
+  const showTray = useRef<(calm: boolean) => void>(() => {})
+  showTray.current = (calm) => {
+    if (tray && trayBox.current) trayBox.current.measureInWindow((_x, y, _w, h) => area.current?.measureInWindow((_ax, ay, _aw, ah) => {
+      const over = y + h - (ay + ah)
+      if (!h || over < 1) return
+      const to = room().y + over
+      if (!web) at.current.y = to
+      scroll.current?.scrollTo({ y: to, animated: calm })
+    }))
+  }
+  useEffect(() => setTrayRaw(null), [date, view, scope, search != null])
+  // a tap anywhere else closes it (a scroll does not), so does Esc
+  useEffect(() => {
+    if (!web || !tray) return
+    const click = (e: MouseEvent) => { if (!(e.target as Element | null)?.closest?.("[data-tray]")) act.current.setTray(null) }
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.isComposing) act.current.setTray(null) }
+    document.addEventListener("click", click, true)
+    window.addEventListener("keydown", key)
+    return () => { document.removeEventListener("click", click, true); window.removeEventListener("keydown", key) }
+  }, [tray])
+  const touch = useRef({ x: 0, y: 0, t: 0, inside: false })
+  const tapAway = web ? null : {
+    onTouchStart: (e: any) => { const n = e.nativeEvent; touch.current = { x: n.pageX, y: n.pageY, t: Date.now(), inside: touch.current.inside } },
+    onTouchEnd: (e: any) => {
+      const n = e.nativeEvent, a = touch.current
+      if (tray && !a.inside && Math.hypot(n.pageX - a.x, n.pageY - a.y) < 10 && Date.now() - a.t < 400) setTray(null)
+      a.inside = false
+    },
+  }
+  // web: a mouse drag selects text, so the notes' swipe never hears of the mouse (a finger or pen still swipes)
+  useEffect(() => {
+    const el = area.current as unknown as HTMLElement | null
+    if (!web || !el?.addEventListener || scope !== "day") return
+    const f = (e: PointerEvent) => { if (e.pointerType === "mouse") e.stopPropagation() }
+    el.addEventListener("pointerdown", f, true)
+    return () => el.removeEventListener("pointerdown", f, true)
+  }, [scope, search != null])
+  const [reader, setReader] = useState(false)
+  useEffect(() => {
+    if (web) return
+    AccessibilityInfo.isScreenReaderEnabled().then(setReader)
+    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", setReader)
+    return () => sub.remove()
+  }, [])
+
+  const handlers: RowHandlers = {
     lastAdded: s.lastAdded,
     selected: selSet,
+    tray, reader, recent: recentTags,
+    setTray,
+    onTrayGrow: (box) => { trayBox.current = box; showTray.current(false) },
+    onTrayTouch: () => { touch.current.inside = true },
     onToggle: (n) => setSelected((x) => (x ? toggleGroup(x, [n.id]) : x)),
     onToggleSession: (ss) => setSelected((x) => (x ? toggleGroup(x, ss.notes.map((n) => n.id)) : x)),
     onStatus: (n) => s.setStatus(n.id, nextStatus(n.status)),
+    onDone: (n) => s.setStatus(n.id, n.status === "done" ? undefined : "done"),
     onCheck: (n, line) => s.edit(n.id, toggleCheck(n.body, line)),
+    onChange: (before, after, place) => {
+      const write = () => { if (after.body !== before.body) s.edit(before.id, after.body); else s.setStatus(before.id, after.status) }
+      if (staysPut(before, after, place, filter)) return write()
+      setTray(null) // the note moves away (to the finished ones, another tag, out of the filter): close first
+      setTimeout(write, TRAY_MS)
+    },
+    onEdit: startEdit, onDelete: del, onSelect: startSelect,
+    onCopy: (n) => { setTray(null); rememberCopy(n.body); Clipboard.setStringAsync(unmark(n.body)); toast(t.copied) },
   }
+  // the rows get one lasting set of handlers, so typing in the composer does not draw every note again
+  const act = useRef(handlers)
+  act.current = handlers
+  const h = useMemo(() => {
+    const out: any = {}
+    for (const k of Object.keys(act.current) as (keyof RowHandlers)[]) out[k] = typeof act.current[k] === "function" ? (...a: unknown[]) => (act.current[k] as any)(...a) : act.current[k]
+    return out as RowHandlers
+  }, [s.lastAdded, selSet, tray, reader, recentTags])
 
   // ---- titles (phones: the big title block, later the bar; wide web: the top row) ----
   const isToday = dayKey(date) === dayKey(today)
@@ -250,6 +338,29 @@ export default function Timeline() {
     setScope("day")
     setDayView(k as DayView)
   }
+  const steps: Steps = { back: () => move(-1), next: () => move(1), last: isToday, labels: [t.back1[scope], t.next1[scope]] }
+  const pickDate = () => { Keyboard.dismiss(); setTray(null); setDateMenu(true) }
+  const calendar = dateMenu ? (
+    <Calendar notes={filtered} date={date} today={today} scope={scope}
+      onDay={(d) => { setDateMenu(false); setDir(d > date ? 1 : d < date ? -1 : 0); setWantSession(null); setScope("day"); setDate(d) }}
+      onScope={(k) => { setDateMenu(false); setDir(0); setScope(k) }} />
+  ) : null
+  // web: ← and → like ‹ and ›, unless the keys have something else to do
+  const idle = search == null && !selected && !tray && !dateMenu && !filterMenu && !viewMenu
+  const step = useRef(move)
+  step.current = move
+  useEffect(() => {
+    if (!web || !idle) return
+    const key = (e: KeyboardEvent) => {
+      const n = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0, el = document.activeElement as HTMLElement | null
+      if (!n || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented) return
+      if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return
+      if (window.getSelection()?.toString() || document.querySelector("[aria-modal=true]")) return
+      step.current(n)
+    }
+    window.addEventListener("keydown", key)
+    return () => window.removeEventListener("keydown", key)
+  }, [idle])
   const zoom = () => { setDir(0); if (scope === "day") { setScope("week"); setDate((x) => (x > today ? today : x)) } else setScope("day") }
   const filterBtn = <IconButton icon="filter" on={filter.length > 0} badge={!phone && !chipsFit ? filter.length : undefined} label={t.filterTags} onPress={() => (Keyboard.dismiss(), setFilterMenu(true))} />
   const searchBtn = <IconButton icon="search" label={t.search} onPress={() => setSearch("")} />
@@ -280,14 +391,20 @@ export default function Timeline() {
     </Pressable>
   )
 
+  const notesView = useMemo(() => {
+    if (view === "tags") return <DayTags groups={dayTags} h={h} empty={empty} />
+    if (view === "sessions") return <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />
+    return view === "chat" ? <DayChat sessions={daySessions} h={h} empty={empty} /> : <DayList notes={dayNotes} h={h} empty={empty} />
+  }, [view, dayTags, daySessions, dayNotes, h, open, setOpen, empty])
+
   // ---- layout ----
   const chat = scope === "day" && view === "chat"
   const colW = Math.min(winW, COLUMN_MAX) - 2 * EDGE
   // wide: long lines never run under the element (its own column on the right); Chat's bubbles keep to the right themselves
   const textW = phone || chat ? undefined : aside && th.element ? colW - ASIDE : Math.min(colW, 720)
-  const [area, setArea] = useState(0)
+  const [areaH, setAreaH] = useState(0)
   const [chatH, setChatH] = useState(0)
-  const crowded = phone && chat && area > 0 && chatH > area - (short ? 84 : 92)
+  const crowded = phone && chat && areaH > 0 && chatH > areaH - (short ? 84 : 92)
 
   if (search != null) return (
     <Screen>
@@ -298,8 +415,9 @@ export default function Timeline() {
 
   return (
     <Screen>
+      <View style={{ flex: 1 }} {...tapAway}>
       {phone ? (
-        <Bar plain={selecting} title={selected ? "" : chat || titleGone ? bar : ""} titleLabel={scope === "day" ? t.weekAndMonth : t.scopes.day} onTitle={zoom} menuExtra={menuExtra}
+        <Bar plain={selecting} title={selected ? "" : chat || titleGone ? bar : ""} titleLabel={scope === "day" ? `${bar}, ${t.calendar}` : t.scopes.day} onTitle={scope === "day" ? pickDate : zoom} steps={steps} menuExtra={menuExtra}
           right={selected ? cancelBtn : <>
             <IconButton icon={scope === "day" ? VIEW_ICON[view] : "calendar"} label={t.changeView} onPress={() => (Keyboard.dismiss(), setViewMenu(true))} />
             {filterBtn}
@@ -307,8 +425,8 @@ export default function Timeline() {
           </>} />
       ) : (
         <TopRow
-          left={selecting ?? <TitleButton big={big} small={webSmall} label={t.dateMenu} onPress={() => (Keyboard.dismiss(), setDateMenu(true))} />}
-          centre={selected ? undefined : <Tabs value={scope === "day" ? view : null} onChange={pickView} size={14} gap={28} items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k] }))} />}
+          left={selecting ?? <DateSteps steps={steps}><TitleButton big={big} small={winW < 760 ? undefined : webSmall} label={t.dateMenu} onPress={pickDate} /></DateSteps>}
+          centre={selected ? undefined : <Tabs value={scope === "day" ? view : null} onChange={pickView} size={14} gap={winW < 700 ? 16 : 28} items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k] }))} />}
           chips={selected ? undefined : (room) => <FilterChips room={room} filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} onFit={setChipsFit} />}
           right={selected ? cancelBtn : <>
             <IconButton icon="calendar" label={scope === "day" ? t.weekAndMonth : t.scopes.day} onPress={zoom} />
@@ -316,7 +434,8 @@ export default function Timeline() {
             {searchBtn}
           </>} />
       )}
-      {!phone && <Menu open={dateMenu} onClose={() => setDateMenu(false)} extra={menuExtra(() => setDateMenu(false))} />}
+      {phone ? <Drop open={dateMenu} onClose={() => setDateMenu(false)} top={top + barH}>{calendar}</Drop>
+        : <Menu open={dateMenu} onClose={() => setDateMenu(false)} calendar={calendar} />}
       <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={pickView} groups={[
         DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: scope === "day" && view === k })),
         (["week", "month"] as const).map((k) => ({ key: k, label: t.scopes[k], icon: "calendar" as const, on: scope === k })),
@@ -326,12 +445,14 @@ export default function Timeline() {
         onToggle={(tg) => setFilter(toggleFilter(filter, tg))} onAll={() => setFilter([])} />
 
       <GestureDetector gesture={swipe} touchAction="pan-y">
-        <View style={{ flex: 1 }} onLayout={(e) => {
-          setArea(e.nativeEvent.layout.height)
+        <View ref={area} style={{ flex: 1 }} onLayout={(e) => {
+          setAreaH(e.nativeEvent.layout.height)
+          at.current.h = e.nativeEvent.layout.height
+          if (tray) showTray.current(false)
           // the composer grew (a longer draft, the Aa row) or the keyboard came up: the newest note stays in sight
           if (toEnd && atBottom.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
         }}>
-          {phone ? chat && <Backdrop place="chat" crowded={crowded} /> : aside && <Backdrop place={chat ? "chat" : "aside"} />}
+          {phone ? chat && <Backdrop place="chat" crowded={crowded} dim={!!tray} /> : aside && <Backdrop place={chat ? "chat" : "aside"} />}
           <ScrollView ref={scroll} {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1, marginHorizontal: -BLEED }}
             contentContainerStyle={{ paddingHorizontal: (chat && phone ? 20 : EDGE) + BLEED, paddingTop: phone ? (chat ? 12 : 0) : 14, paddingBottom: phone ? 14 : 24, flexGrow: 1 }}
             keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
@@ -339,10 +460,12 @@ export default function Timeline() {
             onScrollBeginDrag={() => { landUntil.current = 0 }}
             onScroll={(e) => {
               const { contentOffset: o, contentSize: c, layoutMeasurement: m } = e.nativeEvent
-              if (Date.now() >= landUntil.current) atBottom.current = o.y + m.height >= c.height - 48
+              at.current = { y: o.y, h: m.height, all: c.height }
+              if (Date.now() >= landUntil.current && !tray) atBottom.current = o.y + m.height >= c.height - 48
               setTitleGone(o.y > (short ? 44 : 64))
             }}
-            onContentSizeChange={() => {
+            onContentSizeChange={(_w, all) => {
+              at.current.all = all
               if (Date.now() < landUntil.current && !justSent.current) return land()
               if (!toEnd) return
               if (!atBottom.current && !justSent.current && Date.now() >= pinUntil.current) return
@@ -351,17 +474,14 @@ export default function Timeline() {
               scroll.current?.scrollToEnd({ animated: justSent.current })
               justSent.current = false
             }}>
-            {phone && !chat && <Hero title={big} sub={sub} onPress={zoom} pressLabel={scope === "day" ? t.weekAndMonth : t.scopes.day} element={scope !== "month"} k={scope === "week" ? 0.89 : 1}
+            {phone && !chat && <Hero title={big} sub={sub} steps={selected ? undefined : steps} onPress={scope === "day" ? pickDate : zoom} pressLabel={scope === "day" ? t.calendar : t.scopes.day} element={scope !== "month"} k={scope === "week" ? 0.89 : 1}
               h={scope === "month" ? (short ? 96 : 138) : scope === "week" && !short ? 162 : undefined} />}
             <Animated.View key={`${scope}-${dayKey(date)}-${view}`} style={textW ? { maxWidth: textW } : null} onLayout={(e) => chat && setChatH(e.nativeEvent.layout.height)}
-              entering={dir > 0 ? FadeInRight.duration(260).easing(Easing.out(Easing.cubic)) : dir < 0 ? FadeInLeft.duration(260).easing(Easing.out(Easing.cubic)) : FadeIn.duration(160)}>
+              entering={dir > 0 ? FadeInRight.duration(260).easing(CALM) : dir < 0 ? FadeInLeft.duration(260).easing(CALM) : FadeIn.duration(160)}>
               {/* switching view / day unmounts every row at once: skip their per-row exit fades (they are only meant
                   for deleting a note) — on iOS a mass of exit animations here crashed Expo Go */}
               <LayoutAnimationConfig skipExiting>
-              {scope === "day" && view === "list" && <DayList notes={dayNotes} h={h} empty={empty} />}
-              {scope === "day" && view === "tags" && <DayTags groups={dayTags} h={h} empty={empty} />}
-              {scope === "day" && view === "sessions" && <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />}
-              {scope === "day" && view === "chat" && <DayChat sessions={daySessions} h={h} empty={empty} />}
+              {scope === "day" && notesView}
               {scope === "week" && (
                 <WeekView days={week(filtered, date)} today={today}
                   onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }}
@@ -383,12 +503,7 @@ export default function Timeline() {
           <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={filter} editing={!!editing} onCancelEdit={cancelEdit} />
         </Animated.View>
       ) : null}
-
-      <NoteSheet note={sheet} onClose={() => setSheet(null)} recent={recentTags}
-        onStatus={(n, st) => { s.setStatus(n.id, st); setSheet((x) => (x ? withStatus(x, st, Date.now()) : x)) }}
-        onEdit={startEdit} onDelete={del} onSelect={startSelect}
-        onCopy={(n) => { rememberCopy(n.body); Clipboard.setStringAsync(unmark(n.body)); setSheet(null); toast(t.copied) }}
-        onToggleTag={(n, t) => { toggleTag(n, t); setSheet((x) => (x ? { ...x, body: parseTags(x.body).some((y) => y.toLowerCase() === t.toLowerCase()) ? removeTag(x.body, t) : addTag(x.body, t) } : x)) }} />
+      </View>
     </Screen>
   )
 }
@@ -455,73 +570,5 @@ function DeleteBar({ count, onDelete }: { count: number; onDelete: () => void })
         <Text style={cjk(500, 15.5, { color: inv.ink })}>{can ? t.deleteN(count) : t.delete}</Text>
       </Pressable>
     </View>
-  )
-}
-
-/** long press a note: its words, tags, status as moon phases, and what to do with it */
-function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, onToggleTag, onStatus }: {
-  note: Note | null; onClose: () => void; recent: string[]; onStatus: (n: Note, s: Status | undefined) => void
-  onEdit: (n: Note) => void; onSelect: (n: Note) => void; onDelete: (n: Note) => void; onCopy: (n: Note) => void; onToggleTag: (n: Note, t: string) => void
-}) {
-  const [newTag, setNewTag] = useState<string | null>(null)
-  const { t: tr, lang, font } = useT()
-  const tone = useSheetTone()
-  const { phone } = useDims()
-  const added = useRef(false) // Enter also blurs the field: add the tag only once
-  useEffect(() => setNewTag(null), [note?.id])
-  if (!note) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
-  const has = parseTags(note.body).map((t) => t.toLowerCase())
-  const shown = [...new Map([...parseTags(note.body), ...recent].map((x) => [x.toLowerCase(), x])).values()].slice(0, 8)
-  const addNew = () => {
-    if (added.current) return
-    added.current = true
-    const t = (newTag ?? "").trim().replace(/^#/, "").replace(/\s+/g, "")
-    if (t && !has.includes(t.toLowerCase())) onToggleTag(note, t)
-    setNewTag(null)
-  }
-  const text = plain(stripTrailingTags(note.body))
-  return (
-    <Sheet open onClose={onClose}>
-      <Text style={[small(tone.sub, { marginBottom: 6 }), lang === "zh" && cjk(400, 12)]}>{dates.stamp(lang, note.created)}</Text>
-      {text !== "" && <Text numberOfLines={3} style={cjk(400, 17, { color: tone.ink, lineHeight: 25 })}>{text}</Text>}
-      <View accessibilityLabel={tr.tagsLabel} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 9, marginTop: 14, marginBottom: 2 }}>
-        {shown.map((t) => {
-          const on = has.includes(t.toLowerCase())
-          return (
-            <Pressable key={t} onPress={() => onToggleTag(note, t)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={t} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={({ pressed }) => [{ opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-              <TagChip tag={t} on={tone} size={14.5} solid={on} />
-            </Pressable>
-          )
-        })}
-        {newTag == null ? (
-          <Pressable onPress={() => { added.current = false; setNewTag("") }} accessibilityRole="button" hitSlop={6} style={NO_RING}><Text style={cjk(400, 14.5, { color: tone.sub, lineHeight: 20 })}>+ {tr.newTag}</Text></Pressable>
-        ) : (
-          <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1.5, borderBottomColor: tone.ink, marginBottom: -1.5 }}>
-            <Text style={cjk(400, 14.5, { color: tone.sub, lineHeight: 20 })}>#</Text>
-            <TextInput autoFocus value={newTag} onChangeText={setNewTag} onSubmitEditing={addNew} onBlur={addNew} returnKeyType="done" autoCapitalize="none" accessibilityLabel={tr.newTag} selectionColor={Platform.OS === "web" ? undefined : CARET}
-              style={[cjk(400, 14.5, { color: tone.ink }), { width: 90, height: 20, marginLeft: 1, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
-          </View>
-        )}
-      </View>
-      <Divider gap={13} />
-      <View accessibilityRole="radiogroup" accessibilityLabel={tr.statusLabel} style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 8, paddingVertical: 5 }}>
-        {STATUSES.map((st) => {
-          const on = note.status === st, c = statusOn(st, tone)
-          return (
-            // tapping the chosen one again takes the status off
-            <Pressable key={st} onPress={() => onStatus(note, on ? undefined : st)} accessibilityRole="radio" accessibilityState={{ checked: on }} hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
-              style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 8, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-              <Phase r={8} f={STATUS_PHASE[st]} color={c.moon} ring={c.moon} />
-              <Text style={font(on ? 600 : 400, 14, { color: on ? c.word : tone.sub })}>{tr.status[st]}</Text>
-            </Pressable>
-          )
-        })}
-      </View>
-      <Divider gap={13} />
-      <Row compact={!phone} label={tr.edit} onPress={() => onEdit(note)} />
-      <Row compact={!phone} label={tr.copy} onPress={() => onCopy(note)} />
-      <Row compact={!phone} label={tr.select} onPress={() => onSelect(note)} />
-      <Row compact={!phone} label={tr.delete} danger onPress={() => onDelete(note)} />
-    </Sheet>
   )
 }

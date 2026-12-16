@@ -97,8 +97,8 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
         if (b.check === undefined || !onCheck) return <View key={i} style={style}>{row}</View>
         return (
           <Pressable key={i} style={[style, web ? ({ outlineStyle: "none", cursor: "pointer" } as object) : null]} hitSlop={{ left: 8, right: 8, top: 4, bottom: 4 }}
-            accessibilityRole="checkbox" accessibilityState={{ checked: ticked }} accessibilityLabel={b.spans.map((s) => s.text).join("")}
-            // a long press belongs to the note's sheet: this only keeps the release from ticking the item
+            accessibilityRole="checkbox" aria-checked={ticked} accessibilityLabel={b.spans.map((s) => s.text).join("")}
+            // a long press selects the words: without this its release would also tick the item
             delayLongPress={380} onLongPress={() => {}}
             onPress={() => { if (!(web && window.getSelection?.()?.toString())) onCheck(b.line) }}>
             {row}
@@ -183,14 +183,6 @@ function Tick({ on, tone, done, top }: { on: boolean; tone: Tone; done?: boolean
   )
 }
 
-// web: releasing a long press (420 ms, it opens the note's sheet) on a link still counts as a click: ignore that one
-let downAt = 0
-if (web && typeof window !== "undefined") window.addEventListener("pointerdown", () => { downAt = Date.now() }, true)
-const onLinkClick = (e: any) => {
-  e.stopPropagation()
-  if ((e.nativeEvent?.detail ?? e.detail) && Date.now() - downAt >= 400) e.preventDefault()
-}
-
 const open = (url: string) => { Linking.openURL(url).catch(() => {}) }
 
 function Spans({ spans, size, weight, on, inert, bold }: { spans: Span[]; size: number; weight: number; on: Tone; inert?: boolean; ink: string; bold?: boolean }) {
@@ -208,7 +200,7 @@ function Spans({ spans, size, weight, on, inert, bold }: { spans: Span[]; size: 
       if (inert) return <Text key={i} style={st}>{s.text}</Text>
       // web: a real link in a new tab (middle click and "copy link" work); the tap never reaches the card around it
       const link = web
-        ? { href: s.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" }, onClick: onLinkClick }
+        ? { href: s.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" }, onClick: (e: any) => e.stopPropagation() }
         : { onPress: () => open(s.url!) }
       return <Text key={i} accessibilityRole="link" {...(link as object)} style={st}>{s.text}</Text>
     }

@@ -1,22 +1,25 @@
 /** Timeline · Day: List (a line with a dot per note, the time, the words), Sessions (headers that open to the same rows), Tags, Chat (bubbles).
+ *  Swiping, the tray and the mouse icons of a note: NoteRow and NoteTray.
  *  Flat themes put the text straight on the page; Clear Glass puts the same blocks on glass panels (Surface). */
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native"
-import { Gesture, GestureDetector } from "react-native-gesture-handler"
-import Animated, { Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
+import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 import { useT } from "../lib/lang"
 import { STATUS_PHASE } from "../lib/moon"
 import { hhmm, parseTags, stripTrailingTags, type Note, type Session, type Status, type TagGroup } from "../lib/notes"
 import { plain } from "../lib/rich"
 import { mix, statusOn, type Tone } from "../lib/themes"
+import type { Place } from "../lib/tray"
 import { useDims } from "./compact"
 import { Glass, Surface } from "./Glass"
 import { Icon, Phase } from "./Icon"
+import { SwipeRow, Words, type SwipeHandlers } from "./NoteRow"
+import { NoteTray, TRAY_MS } from "./NoteTray"
 import { RichText } from "./RichText"
 import { tagTitle, useTagColor } from "./tagColor"
 import { TagColorPopover } from "./TagColorPicker"
 import { useTheme } from "./ThemeProvider"
-import { cjk, NO_RING, small } from "./theme"
+import { cjk, CLIP_Y, NO_RING, small } from "./theme"
 
 /** a new note rises a little and fades in (gentle ease-out, no spring bounce, so the list doesn't jump) */
 function SlideIn({ on, children, style }: { on: boolean; children: ReactNode; style?: any }) {
@@ -35,11 +38,8 @@ function NewRow({ on, children }: { on: boolean; children: ReactNode }) {
   return on ? <Animated.View entering={FadeIn.duration(220).delay(60)}>{children}</Animated.View> : <>{children}</>
 }
 
-export type RowHandlers = {
-  onLongPress: (n: Note) => void
+export type RowHandlers = SwipeHandlers & {
   lastAdded: string | null
-  /** select mode (bulk delete): null = off */
-  selected: Set<string> | null
   onToggle: (n: Note) => void
   /** select mode: tap a session / tag heading = toggle all its notes */
   onToggleSession: (s: { notes: Note[] }) => void
@@ -72,38 +72,30 @@ export function StatusMark({ status, tone, onPress, bare }: { status: Status; to
   const th = useTheme()
   const on = tone ?? th
   const c = statusOn(status, on)
-  return (
-    <Pressable onPress={onPress} disabled={!onPress} hitSlop={{ top: 8, bottom: 8, left: 8, right: 12 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[status])}
-      style={[{ flexDirection: "row", alignItems: "center", gap: 5 }, Platform.OS === "web" ? ({ outlineStyle: "none", cursor: onPress ? "pointer" : "default" } as object) : null]}>
+  const row = { flexDirection: "row", alignItems: "center", gap: 5 } as const
+  const body = (
+    <>
       <Phase r={4.5} f={STATUS_PHASE[status]} color={c.moon} ring={c.moon} />
       {!bare && <Text style={font(500, 12, { color: c.word, letterSpacing: 0.24 })}>{t.status[status]}</Text>}
-    </Pressable>
+    </>
+  )
+  if (!onPress) return <View style={row}>{body}</View> // not even a disabled button: a phone's browser would give it the taps meant for the row
+  return (
+    <Pressable onPress={onPress} hitSlop={{ top: 8, bottom: 8, left: 8, right: 12 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[status])} style={[row, NO_RING]}>{body}</Pressable>
   )
 }
 
-/** long press: the note sheet; in select mode a tap selects the row and `check` shows its moon at the left */
+/** in select mode a tap selects the row and `check` shows its moon at the left */
 function NoteRow({ note, h, children, check = true }: { note: Note; h: RowHandlers; children: ReactNode; check?: boolean }) {
-  if (h.selected) {
-    const on = h.selected.has(note.id)
-    return (
-      <Pressable onPress={() => h.onToggle(note)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={plain(stripTrailingTags(note.body)).slice(0, 60)} style={NO_RING}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-          {check && <Check on={on} />}
-          <View style={check ? { flex: 1 } : { flexShrink: 1 }}>{children}</View>
-        </View>
-      </Pressable>
-    )
-  }
-  return <HoldRow note={note} h={h}>{children}</HoldRow>
-}
-
-function HoldRow({ note, h, children }: { note: Note; h: RowHandlers; children: ReactNode }) {
-  // only long press here: a horizontal swipe always changes the day
-  const long = Gesture.LongPress().minDuration(420).onStart(() => runOnJS(h.onLongPress)(note))
+  if (!h.selected) return <>{children}</>
+  const on = h.selected.has(note.id)
   return (
-    <GestureDetector gesture={long} touchAction="pan-y">
-      <View>{children}</View>
-    </GestureDetector>
+    <Pressable onPress={() => h.onToggle(note)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={plain(stripTrailingTags(note.body)).slice(0, 60)} style={NO_RING}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+        {check && <Check on={on} />}
+        <View style={check ? { flex: 1 } : { flexShrink: 1 }}>{children}</View>
+      </View>
+    </Pressable>
   )
 }
 
@@ -118,41 +110,40 @@ function Body({ note, tone, size = 15.5, h, hideTag }: { note: Note; tone?: Tone
   return <RichText text={text} tail={tail} size={size} tone={tone} done={note.status === "done"} inert={off} onCheck={off ? undefined : (line) => h.onCheck(note, line)} />
 }
 
-const RAIL = 23, DOT_Y = 11.5 // the dots' column; a dot's centre is the middle of the first line
-/** a note on the timeline: a dot (its moon when it has a status) on a thin line that runs from note to note, the time,
- *  the words. Wide screens give the time a column of its own; phones put it above the words. The newest dot has a halo. */
-function TimelineRow({ note, h, first, last, newest }: { note: Note; h: RowHandlers; first: boolean; last: boolean; newest?: boolean }) {
+const RAIL = 23, TIME = 54, TRAY_MAX = 430
+/** a note on the timeline: a small dot on a thin line of the same grey that runs from note to note, the time, the words.
+ *  Wide screens give the time a column of its own; phones put it above the words. The only colour is the status's word. */
+function TimelineRow({ note, h, first, last }: { note: Note; h: RowHandlers; first: boolean; last: boolean }) {
   const th = useTheme()
   const { t, font } = useT()
   const { phone } = useDims()
-  const gap = phone ? 10 : 11.5 // above and below each note
-  const y = gap + (phone ? 7.5 : DOT_Y)
-  const halo = newest && !note.status
-  const space = note.status || halo ? 10 : 8 // the line stops short of the dot
+  const gap = phone ? 16 : 13 // above and below each note
+  const y = gap + (phone ? 7.5 : 11.5) // the dot's centre is the middle of the time
+  const grey = mix(th.ink, th.bg, th.dark ? 0.62 : th.surface === "glass" ? 0.82 : 0.68)
+  const line = { position: "absolute", left: 4, width: 1, backgroundColor: grey } as const
+  const space = 9 // the line stops short of the dot
   const press = h.selected ? undefined : () => h.onStatus(note)
-  const line = { position: "absolute", left: 4, width: 1, backgroundColor: th.ring, opacity: 0.8 } as const
+  const place: Place = { key: note.id }
+  // wide: a status word under the time can reach lower than the words; the tray stays right under the words all the same
+  const [under, setUnder] = useState(0)
   const when = <Text style={small(th.sub, { lineHeight: phone ? 15 : 23 })}>{hhmm(note.created)}</Text>
-  const word = note.status && (
-    <Pressable onPress={press} disabled={!press} hitSlop={{ top: 6, bottom: 6, left: 8, right: 10 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[note.status])} style={NO_RING}>
-      <Text numberOfLines={1} style={font(500, 12, { color: statusOn(note.status, th).word, lineHeight: 15, letterSpacing: 0.24 })}>{t.status[note.status]}</Text>
-    </Pressable>
-  )
+  const label = note.status && <Text numberOfLines={1} style={font(500, 12, { color: statusOn(note.status, th).word, lineHeight: 15, letterSpacing: 0.24 })}>{t.status[note.status]}</Text>
+  const word = label && press ? (
+    <Pressable onPress={press} hitSlop={{ top: 8, bottom: 6, left: 8, right: 10 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[note.status!])} style={NO_RING}>{label}</Pressable>
+  ) : label
   return (
-    <View style={{ flexDirection: "row", paddingVertical: gap }}>
+    <View>
       {!first && <View style={[line, { top: 0, height: y - space }]} />}
       {!last && <View style={[line, { top: y + space, bottom: 0 }]} />}
-      {halo && <View style={{ position: "absolute", left: -3.5, top: y - 8, width: 16, height: 16, borderRadius: 8, backgroundColor: th.hair }} />}
-      <View style={{ width: RAIL }}>
-        <View style={{ position: "absolute", left: note.status ? -1 : 0, top: y - gap - (note.status ? 5.5 : 4.5) }}>
-          {note.status ? <StatusMark bare status={note.status} onPress={press} />
-            : <View style={{ width: halo ? 8 : 7, height: halo ? 8 : 7, borderRadius: 4, margin: halo ? 0.5 : 1, backgroundColor: halo ? th.ink : mix(th.ink, th.bg, 0.6) }} />}
-        </View>
-      </View>
-      {!phone && <View style={{ width: 54 }}>{when}{word}</View>}
-      <View style={{ flex: 1 }}>
-        {phone && <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4, minHeight: 15 }}>{when}{word}</View>}
-        <Body note={note} h={h} />
-      </View>
+      <View style={{ position: "absolute", left: 1, top: y - 3.5, width: 7, height: 7, borderRadius: 4, backgroundColor: grey }} />
+      <SwipeRow note={note} h={h} place={place} style={{ flexDirection: "row", paddingVertical: gap, paddingLeft: RAIL }}>
+        {!phone && <View style={{ width: TIME }}>{when}{word}</View>}
+        <Words clip style={{ flex: 1 }} acts={phone ? -8.5 : -4.5}>
+          {phone && <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6, minHeight: 15 }}>{when}{word}</View>}
+          <View onLayout={phone ? undefined : (e) => setUnder(Math.max(0, 23 + 15 - e.nativeEvent.layout.height))}><Body note={note} h={h} /></View>
+        </Words>
+      </SwipeRow>
+      <View style={{ marginLeft: phone ? RAIL : RAIL + TIME, maxWidth: TRAY_MAX }}><NoteTray note={note} h={h} place={place} lift={gap - 6 + (label && !phone ? under : 0)} after={gap} /></View>
     </View>
   )
 }
@@ -165,7 +156,7 @@ export function DayList({ notes, h, empty }: { notes: Note[]; h: RowHandlers; em
       {notes.map((n, i) => (
         <Animated.View key={n.id} exiting={OUT}>
           <SlideIn on={n.id === h.lastAdded}>
-            <NoteRow note={n} h={h}><TimelineRow note={n} h={h} first={i === 0} last={i === notes.length - 1} newest={i === notes.length - 1} /></NoteRow>
+            <NoteRow note={n} h={h}><TimelineRow note={n} h={h} first={i === 0} last={i === notes.length - 1} /></NoteRow>
           </SlideIn>
         </Animated.View>
       ))}
@@ -181,6 +172,7 @@ export function EmptyText({ text }: { text: string }) {
 
 // ---- Sessions ----
 const EASE = Easing.out(Easing.cubic)
+let trayAt = 0 // a tray opened or closed just now: the session's height follows it at once, gliding after it would cut it off
 /** opens/closes by animating height (content is measured, never scaled) with a soft fade; while open it also glides
  *  to the new height when a note is added. Stays mounted while closing. */
 function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
@@ -199,13 +191,13 @@ function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
   useEffect(() => {
     if (!open || ch <= 0) return
     if (first.current) { first.current = false; hv.value = ch; return }
-    hv.value = withTiming(ch, { duration: 240, easing: EASE })
+    hv.value = Date.now() - trayAt < TRAY_MS + 200 ? ch : withTiming(ch, { duration: 240, easing: EASE })
     op.value = withDelay(40, withTiming(1, { duration: 220 }))
   }, [open, ch]) // eslint-disable-line react-hooks/exhaustive-deps
   const st = useAnimatedStyle(() => (hv.value < 0 ? { opacity: op.value } : { height: hv.value, opacity: op.value }))
   if (!mounted) return null
   return (
-    <Animated.View style={[{ overflow: "hidden" }, Platform.OS === "web" && ({ willChange: "height, opacity" } as any), st]} pointerEvents={open ? "auto" : "none"} aria-hidden={!open}>
+    <Animated.View style={[CLIP_Y, Platform.OS === "web" && ({ willChange: "height, opacity" } as any), st]} pointerEvents={open ? "auto" : "none"} aria-hidden={!open}>
       {/* the content is measured as an absolute layer (except when shown open at mount, before it is measured): a normal child of a
           0-height clipped box was sometimes never measured on Android, so a session opened to nothing */}
       <View style={natural ? null : { position: "absolute", left: 0, right: 0, top: 0 }} onLayout={(e) => setCh(e.nativeEvent.layout.height)}>{children}</View>
@@ -217,10 +209,11 @@ function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
 const range = (s: Session & { total?: number }, nOfM: (n: number, m: number) => string) =>
   `${hhmm(s.start)} – ${hhmm(s.end)} · ${s.total != null ? nOfM(s.notes.length, s.total) : s.notes.length}`
 
-/** one session: its first words, the time, and (open) its notes on the same dotted timeline as List. Only the header toggles it: a long
- *  press on a row inside must not close it when the finger lifts, and tapping empty space leaves it open */
+/** one session: its first words, the time, and (open) its notes on the same dotted timeline as List. Only the header toggles it:
+ *  tapping empty space leaves it open */
 function Fold({ title, meta, isOpen, onPress, notes, h }: { title: string; meta: string; isOpen: boolean; onPress: () => void; notes: Note[]; h: RowHandlers }) {
   const t = useTheme()
+  const { phone } = useDims()
   return (
     <>
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: isOpen }}
@@ -232,7 +225,7 @@ function Fold({ title, meta, isOpen, onPress, notes, h }: { title: string; meta:
         <Icon name={isOpen ? "down" : "chev"} size={15} color={t.sub} />
       </Pressable>
       <Reveal open={isOpen}>
-        <View style={{ marginTop: -6, marginBottom: 10 }}>
+        <View style={{ marginTop: phone ? -10 : -6, marginBottom: phone ? 6 : 10 }}>
           {notes.map((n, i) => (
             <Animated.View key={n.id} exiting={OUT}>
               <NewRow on={n.id === h.lastAdded}>
@@ -251,6 +244,8 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
 }) {
   const { t } = useT()
   const th = useTheme()
+  const tray = useRef(h.tray)
+  if (tray.current !== h.tray) { tray.current = h.tray; trayAt = Date.now() }
   if (!sessions.length) return <EmptyText text={empty} />
   const glass = th.surface === "glass"
   return (
@@ -289,8 +284,10 @@ function brief(body: string): { title: string; rest: string } | null {
 const GUTTER = 22
 
 /** one note of a tag: its moon (or a small dot) in a gutter, so all texts share one left edge, then the words and the time */
-function TagRow({ note, h, tag, line, open, onOpen }: { note: Note; h: RowHandlers; tag: string | null; line: boolean; open: boolean; onOpen: () => void }) {
+function TagRow({ note, h, group, tag, line, open, onOpen }: { note: Note; h: RowHandlers; group: string; tag: string | null; line: boolean; open: boolean; onOpen: () => void }) {
   const { t, font } = useT()
+  const gap = useDims().phone ? 13 : 10
+  const place: Place = { key: `${group}|${note.id}`, group: tag }
   const th = useTheme()
   const b = brief(note.body)
   const more = (label: string) => (
@@ -300,22 +297,25 @@ function TagRow({ note, h, tag, line, open, onOpen }: { note: Note; h: RowHandle
     </Pressable>
   )
   return (
-    <View style={{ flexDirection: "row", paddingVertical: 10 }}>
+    <View>
       {line && <View style={{ position: "absolute", left: GUTTER, right: 0, top: 0, height: 1, backgroundColor: th.hair }} />}
-      <View style={{ width: GUTTER, paddingTop: 7 }}>
-        {note.status ? <StatusMark bare status={note.status} onPress={h.selected ? undefined : () => h.onStatus(note)} />
-          : <View style={{ width: 4, height: 4, borderRadius: 2, marginLeft: 2.5, marginTop: 2.5, backgroundColor: th.ring }} />}
-      </View>
-      <View style={{ flex: 1 }}>
-        {b && !open ? (
-          <>
-            <Text numberOfLines={b.rest ? 1 : 3} style={cjk(b.rest ? 600 : 400, 15.5, { color: note.status === "done" ? th.sub : th.ink, lineHeight: 23.25 })}>{b.title}</Text>
-            {b.rest !== "" && <Text numberOfLines={2} style={cjk(400, 14, { color: th.sub, lineHeight: 21, marginTop: 2 })}>{b.rest}</Text>}
-          </>
-        ) : <Body note={note} h={h} hideTag={tag} />}
-        {b && !h.selected && more(open ? t.showLess : t.showMore)}
-      </View>
-      <Text style={small(th.sub, { marginLeft: 16, lineHeight: 23.25 })}>{hhmm(note.created)}</Text>
+      <SwipeRow note={note} h={h} place={place} style={{ flexDirection: "row", paddingVertical: gap }}>
+        <View style={{ width: GUTTER, paddingTop: 7 }}>
+          {note.status ? <StatusMark bare status={note.status} onPress={h.selected ? undefined : () => h.onStatus(note)} />
+            : <View style={{ width: 4, height: 4, borderRadius: 2, marginLeft: 2.5, marginTop: 2.5, backgroundColor: th.ring }} />}
+        </View>
+        <Words clip={8} style={{ flex: 1 }} acts={-4.5}>
+          {b && !open ? (
+            <>
+              <Text selectable numberOfLines={b.rest ? 1 : 3} style={cjk(b.rest ? 600 : 400, 15.5, { color: note.status === "done" ? th.sub : th.ink, lineHeight: 23.25 })}>{b.title}</Text>
+              {b.rest !== "" && <Text selectable numberOfLines={2} style={cjk(400, 14, { color: th.sub, lineHeight: 21, marginTop: 2 })}>{b.rest}</Text>}
+            </>
+          ) : <Body note={note} h={h} hideTag={tag} />}
+          {b && !h.selected && more(open ? t.showLess : t.showMore)}
+        </Words>
+        <Text style={small(th.sub, { marginLeft: 16, lineHeight: 23.25 })}>{hhmm(note.created)}</Text>
+      </SwipeRow>
+      <View style={{ marginLeft: GUTTER, maxWidth: TRAY_MAX }}><NoteTray note={note} h={h} place={place} lift={gap - 6} after={gap} /></View>
     </View>
   )
 }
@@ -327,11 +327,12 @@ export function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandle
   const { t, font } = useT()
   const th = useTheme()
   const color = useTagColor()
+  const { phone } = useDims()
   const [pick, setPick] = useState<{ tag: string; at: { x: number; y: number } } | null>(null)
   const [isOpen, toggle] = useOpened()
   if (!groups.length) return <EmptyText text={empty} />
   return (
-    <View style={{ gap: th.surface === "glass" ? 10 : 28 }}>
+    <View style={{ gap: th.surface === "glass" ? 10 : phone ? 34 : 28 }}>
       {groups.map((g) => {
         const todo = g.notes.filter((n) => n.status !== "done"), done = g.notes.filter((n) => n.status === "done")
         const key = `done:${g.tag?.toLowerCase() ?? ""}`
@@ -339,7 +340,7 @@ export function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandle
         const row = (n: Note, line: boolean, late?: boolean) => (
           <Animated.View key={n.id} entering={late ? FadeIn.duration(200) : undefined} exiting={OUT}>
             <NewRow on={n.id === h.lastAdded}>
-              <NoteRow note={n} h={h}><TagRow note={n} h={h} tag={g.tag} line={line} open={isOpen(n.id)} onOpen={() => toggle(n.id)} /></NoteRow>
+              <NoteRow note={n} h={h}><TagRow note={n} h={h} group={g.id} tag={g.tag} line={line} open={isOpen(n.id)} onOpen={() => toggle(n.id)} /></NoteRow>
             </NewRow>
           </Animated.View>
         )
@@ -354,7 +355,7 @@ export function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandle
             {todo.map((n, i) => row(n, i > 0))}
             {done.length > 0 && !h.selected && (
               <Pressable onPress={() => toggle(key)} accessibilityRole="button" accessibilityState={{ expanded: showDone }}
-                style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", paddingVertical: 10, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+                style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", paddingVertical: phone ? 13 : 10, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
                 {todo.length > 0 && <View style={{ position: "absolute", left: GUTTER, right: 0, top: 0, height: 1, backgroundColor: th.hair }} />}
                 <View style={{ width: GUTTER }}><Phase r={4.5} f={STATUS_PHASE.done} color={statusOn("done", th).moon} ring={statusOn("done", th).moon} /></View>
                 <Text style={font(500, 14, { color: th.sub, lineHeight: 21, marginRight: 5 })}>{t.nDone(done.length)}</Text>
@@ -375,6 +376,7 @@ export function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandle
  *  a dark element behind it */
 export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHandlers; empty: string }) {
   const winW = useWindowDimensions().width
+  const { phone } = useDims()
   const t = useTheme()
   if (!sessions.length) return <EmptyText text={empty} />
   const last = sessions[sessions.length - 1].notes.at(-1)!.id
@@ -399,11 +401,12 @@ export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHan
             )
             return (
               <Animated.View key={n.id} exiting={OUT}>
-                <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 4, alignItems: "flex-end" }}>
+                <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: phone ? 6 : 4, alignItems: "flex-end" }}>
                   <NoteRow note={n} h={h}>
-                    {t.surface === "glass" ? <Glass dark={newest !== t.dark} radius={19} style={box}>{inside}</Glass>
-                      : <View style={[box, { backgroundColor: tone.bg, boxShadow: t.bgMode === "photo" ? undefined : `0px 0px 0px 3px ${t.page}` }]}>{inside}</View>}
+                    <SwipeRow note={n} h={h} place={{ key: n.id }}><Words acts="left">{t.surface === "glass" ? <Glass dark={newest !== t.dark} radius={19} style={box}>{inside}</Glass>
+                      : <View style={[box, { backgroundColor: tone.bg, boxShadow: t.bgMode === "photo" ? undefined : `0px 0px 0px 3px ${t.page}` }]}>{inside}</View>}</Words></SwipeRow>
                   </NoteRow>
+                  <View style={{ width: "100%", maxWidth: TRAY_MAX }}><NoteTray note={n} h={h} place={{ key: n.id }} after={8} /></View>
                 </SlideIn>
               </Animated.View>
             )

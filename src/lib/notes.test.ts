@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
-  addTag, arcLine, countsByDay, dailySeries, fallbackTitle, markDeleted, monthGrid, notesOnDay, parseTags, removeTag, renameTag,
+  addTag, arcLine, countsByDay, dailySeries, stepDate, fallbackTitle, markDeleted, monthGrid, notesOnDay, parseTags, removeTag, renameTag,
   sessions, stripTrailingTags, tagAtCursor, tagCounts, toggleGroup, week, type Note,
   nextStatus, splitTags, filterNotes, filterSessions, filterTagGroups, matchesFilter, toggleFilter, withAutoTags, statusCounts, tagColor, tagGroups, TAG_COLORS, withStatus,
 } from "./notes"
@@ -254,5 +254,24 @@ describe("tag filter", () => {
     expect(withAutoTags("Filter works everywhere", ["Orbit", "灵感"])).toBe("Filter works everywhere #Orbit #灵感")
     expect(withAutoTags("#orbit idea", ["Orbit", "灵感"])).toBe("#orbit idea #灵感")
     expect(withAutoTags("text", [])).toBe("text")
+  })
+})
+
+describe("‹ and ›", () => {
+  const day = (m: number, d: number) => new Date(2026, m - 1, d).getTime()
+  const today = day(12, 15)
+  it("go a day or a week, never past today", () => {
+    expect(stepDate("day", today, -1, today)).toBe(day(12, 14))
+    expect(stepDate("day", day(11, 30), 1, today)).toBe(day(12, 1))
+    expect(stepDate("day", today, 1, today)).toBe(today)
+    expect(stepDate("week", day(12, 5), 1, today)).toBe(day(12, 12))
+    expect(stepDate("week", day(12, 12), 1, today)).toBe(today)
+  })
+  it("go a month: its first day, or today in this month", () => {
+    expect(stepDate("month", today, -1, today)).toBe(day(11, 1))
+    expect(stepDate("month", day(10, 31), 1, today)).toBe(day(11, 1))
+    expect(stepDate("month", day(11, 1), 1, today)).toBe(today)
+    expect(stepDate("month", today, 1, today)).toBe(today)
+    expect(stepDate("month", day(1, 5), -1, today)).toBe(new Date(2025, 11, 1).getTime())
   })
 })

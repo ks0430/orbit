@@ -1,0 +1,165 @@
+/** the tray that opens under a note: two quiet lines, no box. The status moons and Edit / Copy / Select / Delete, then the tags. */
+import { LinearGradient } from "expo-linear-gradient"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type ViewInstance } from "react-native"
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
+import { useT } from "../lib/lang"
+import { STATUS_PHASE } from "../lib/moon"
+import { addTag, parseTags, removeTag, STATUSES, withStatus, type Note } from "../lib/notes"
+import { alpha, CARET, mix, statusOn } from "../lib/themes"
+import { keepOrder, trayTags, type Place } from "../lib/tray"
+import { Icon, Phase, type IconName } from "./Icon"
+import { TagChip } from "./TagChip"
+import { useTheme } from "./ThemeProvider"
+import { cjk, CLIP_Y, NO_RING } from "./theme"
+
+const web = Platform.OS === "web"
+const LINE = 30 // each of the two lines
+const STEP = 37 // from one icon to the next: the touch targets meet in the middle (and are 40 high)
+const SIDE = 10 // the last icon's target reaches past the line's end
+export const TRAY_H = 2 * LINE
+export const TRAY_MS = 220
+
+export type TrayHandlers = {
+  /** the place (see lib/tray) whose tray is open */
+  tray: string | null
+  setTray: (key: string | null) => void
+  /** called while it grows, to keep it in sight */
+  onTrayGrow: (box: ViewInstance | null) => void
+  /** apps: a touch that began in the tray is not a tap away from it */
+  onTrayTouch: () => void
+  recent: string[]
+  /** writes the note's new status or words; when that takes it away from `place` the tray closes first */
+  onChange: (before: Note, after: Note, place: Place) => void
+  onEdit: (n: Note) => void
+  onCopy: (n: Note) => void
+  onSelect: (n: Note) => void
+  onDelete: (n: Note) => void
+}
+
+/** web: a browser tooltip for an icon without a word */
+export const tip = (label: string) => (web ? { ref: (el: unknown) => (el as HTMLElement | null)?.setAttribute?.("title", label) } : null)
+
+/** opens and closes the space under the note. `lift` = how much of the row's own bottom space the tray moves up into */
+export function NoteTray({ note, h, place, lift = 0, after = 0 }: { note: Note; h: TrayHandlers; place: Place; lift?: number; after?: number }) {
+  const open = h.tray === place.key
+  const [mounted, setMounted] = useState(false)
+  if (open && !mounted) setMounted(true)
+  return mounted ? <Box open={open} gone={() => setMounted(false)} note={note} h={h} place={place} lift={lift} after={after} /> : null
+}
+
+function Box({ open, gone, note, h, place, lift, after }: { open: boolean; gone: () => void; note: Note; h: TrayHandlers; place: Place; lift: number; after: number }) {
+  const p = useSharedValue(0)
+  const box = useRef<ViewInstance>(null)
+  useEffect(() => {
+    p.value = withTiming(open ? 1 : 0, { duration: TRAY_MS, easing: Easing.out(Easing.cubic) }, (done) => { if (done && !open) runOnJS(gone)() })
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const full = TRAY_H + after
+  const st = useAnimatedStyle(() => ({ height: lift + (full - lift) * p.value, opacity: p.value }))
+  return (
+    <Animated.View ref={box as any} {...({ dataSet: { tray: "1" } } as object)} pointerEvents={open ? "auto" : "none"} aria-hidden={!open} onLayout={() => open && h.onTrayGrow(box.current)} onTouchStart={web ? undefined : h.onTrayTouch}
+      style={[CLIP_Y, { marginTop: -lift, marginHorizontal: -SIDE, paddingHorizontal: SIDE }, st]}>
+      <Lines note={note} h={h} place={place} />
+    </Animated.View>
+  )
+}
+
+function Act({ icon, label, onPress, danger }: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) {
+  const th = useTheme()
+  const [hot, setHot] = useState(false) // the danger colour only once the mouse or finger is on it
+  return (
+    <Pressable {...tip(label)} onPress={onPress} onHoverIn={() => setHot(true)} onHoverOut={() => setHot(false)} onPressIn={() => setHot(true)} onPressOut={() => setHot(false)} accessibilityRole="button" accessibilityLabel={label}
+      style={({ pressed }) => [{ width: STEP, height: 40, marginVertical: -5, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 }, NO_RING]}>
+      <Icon name={icon} size={17} sw={1.5} color={hot ? (danger ? th.danger : th.ink) : th.sub} />
+    </Pressable>
+  )
+}
+
+function Lines({ note: saved, h, place }: { note: Note; h: TrayHandlers; place: Place }) {
+  const { t, font } = useT()
+  const th = useTheme()
+  const [ahead, setAhead] = useState<Note | null>(null) // a change that closes the tray shows here before it is written
+  useEffect(() => setAhead(null), [saved])
+  const note = ahead ?? saved
+  const own = parseTags(note.body), has = new Set(own.map((x) => x.toLowerCase()))
+  const [tags, setTags] = useState(() => trayTags(own, h.recent))
+  useEffect(() => setTags((x) => keepOrder(x, parseTags(note.body))), [note.body])
+  const change = (after: Note) => { setAhead(after); h.onChange(saved, after, place) }
+  const toggle = (tag: string) => change({ ...note, body: has.has(tag.toLowerCase()) ? removeTag(note.body, tag) : addTag(note.body, tag) })
+
+  const [fresh, setFresh] = useState<string | null>(null)
+  const added = useRef(false) // Enter also blurs the field: add the tag only once
+  const addNew = () => {
+    if (added.current) return
+    added.current = true
+    const x = (fresh ?? "").trim().replace(/^#/, "").replace(/\s+/g, "")
+    if (x && !has.has(x.toLowerCase())) toggle(x)
+    setFresh(null)
+  }
+
+  // the right edge fades while there are more tags that way
+  const row = useRef<ScrollViewInstance>(null)
+  const size = useRef({ w: 0, all: 0, x: 0 })
+  const [more, setMore] = useState(false)
+  const measure = useCallback((x: Partial<typeof size.current>) => {
+    const s = Object.assign(size.current, x)
+    setMore(s.all - s.w - s.x > 4)
+  }, [])
+  const solid = !web && th.surface === "flat" && th.bgMode !== "photo"
+  const grey = mix(th.ink, th.bg, 0.66)
+  return (
+    <View style={{ height: TRAY_H }}>
+      <View style={{ height: LINE, flexDirection: "row", alignItems: "center" }}>
+        <View accessibilityRole="radiogroup" accessibilityLabel={t.statusLabel} style={{ flexDirection: "row", marginLeft: -SIDE }}>
+          {STATUSES.map((s) => {
+            const on = note.status === s, c = statusOn(s, th)
+            return (
+              // tapping the chosen one again takes the status off
+              <Pressable key={s} {...tip(t.status[s])} onPress={() => change(withStatus(note, on ? undefined : s, Date.now()))} accessibilityRole="radio" aria-checked={on} accessibilityLabel={t.status[s]}
+                style={({ pressed }) => [{ height: 40, marginVertical: -5, paddingHorizontal: SIDE + 0.5, flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+                <Phase r={6.25} f={STATUS_PHASE[s]} color={on ? c.moon : grey} ring={on ? c.moon : grey} />
+                {on && <Text selectable={false} style={font(500, 13, { color: c.word })}>{t.status[s]}</Text>}
+              </Pressable>
+            )
+          })}
+        </View>
+        <View style={{ flex: 1 }} />
+        <View style={{ flexDirection: "row", marginRight: -SIDE }}>
+          <Act icon="edit" label={t.edit} onPress={() => h.onEdit(saved)} />
+          <Act icon="copy" label={t.copy} onPress={() => h.onCopy(saved)} />
+          <Act icon="checklist" label={t.select} onPress={() => h.onSelect(saved)} />
+          <Act icon="trash" label={t.delete} danger onPress={() => h.onDelete(saved)} />
+        </View>
+      </View>
+      <View style={{ height: 40, marginVertical: -5 }}>
+        <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityLabel={t.tagsLabel}
+          onLayout={(e) => measure({ w: e.nativeEvent.layout.width })} onContentSizeChange={(all) => { measure({ all }); if (fresh != null) row.current?.scrollToEnd({ animated: false }) }}
+          scrollEventThrottle={32} onScroll={(e) => measure({ x: e.nativeEvent.contentOffset.x })}
+          style={web && more ? ({ maskImage: "linear-gradient(90deg,#000 calc(100% - 52px),transparent)" } as object) : null} contentContainerStyle={{ alignItems: "center", paddingRight: 4 }}>
+          {tags.map((x) => {
+            const on = has.has(x.toLowerCase())
+            return (
+              <Pressable key={x.toLowerCase()} onPress={() => toggle(x)} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={x}
+                style={({ pressed }) => [{ height: 40, justifyContent: "center", paddingRight: 14, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+                {on ? <TagChip tag={x} on={th} /> : <Text selectable={false} style={cjk(400, 13, { color: th.sub, lineHeight: 20 })}>#{x}</Text>}
+              </Pressable>
+            )
+          })}
+          {fresh == null ? (
+            <Pressable {...tip(`+ ${t.newTag}`)} onPress={() => { added.current = false; setFresh("") }} accessibilityRole="button" accessibilityLabel={`+ ${t.newTag}`}
+              style={({ pressed }) => [{ height: 40, minWidth: 40, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}><Text selectable={false} style={cjk(400, 14, { color: th.sub, lineHeight: 20 })}>+</Text></Pressable>
+          ) : (
+            <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: th.ring }}>
+              <Text style={cjk(400, 13, { color: th.sub, lineHeight: 20 })}>#</Text>
+              <TextInput autoFocus value={fresh} onChangeText={setFresh} onSubmitEditing={addNew} onBlur={addNew} returnKeyType="done" autoCapitalize="none" accessibilityLabel={t.newTag} selectionColor={web ? undefined : CARET}
+                // Esc leaves the field; the next one closes the tray
+                onKeyPress={(e: any) => { if (e.nativeEvent.key === "Escape") { e.stopPropagation?.(); added.current = true; setFresh(null) } }}
+                style={[cjk(400, 13, { color: th.ink }), { width: 90, height: 20, marginLeft: 1, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
+            </View>
+          )}
+        </ScrollView>
+        {solid && more && <LinearGradient pointerEvents="none" colors={[alpha(th.page, 0), th.page]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 52 }} />}
+      </View>
+    </View>
+  )
+}

@@ -39,8 +39,12 @@ function useWebHead() {
       // real scrollers: on every element it also hit clipped boxes (an expanded session's overflow:hidden reveal) and
       // stopped the wheel from reaching the list
       "html,body,[data-scroller]{overscroll-behavior:none}",
-      // links in notes: a long press opens the note's sheet, not the browser's link preview; a drag selects text
-      "[data-scroller] a{-webkit-touch-callout:none;-webkit-user-drag:none}",
+      // a drag that starts on a link in a note selects text
+      "[data-scroller] a{-webkit-user-drag:none}",
+      // a note's quick actions (NoteRow): with a mouse while it is over the note, with the keyboard once they have the focus
+      "[data-acts]{opacity:0;pointer-events:none;transition:opacity .14s ease .04s}",
+      "[data-acts]:has(:focus-visible){opacity:1;pointer-events:auto}",
+      "@media (hover:hover) and (pointer:fine){[data-note]:hover [data-acts]{opacity:1;pointer-events:auto}}",
       DOCUMENT_CSS,
     ].join("")
     document.head.appendChild(css)

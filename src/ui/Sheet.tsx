@@ -5,7 +5,7 @@ import { useT } from "../lib/lang"
 import { alpha, sheetTone } from "../lib/themes"
 import { usePhone } from "./compact"
 import { Enter } from "./Enter"
-import { Glass } from "./Glass"
+import { Glass, LIVE_BLUR } from "./Glass"
 import { useTheme } from "./ThemeProvider"
 import { cjk, EDGE, NO_RING } from "./theme"
 
@@ -53,8 +53,8 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
 }
 
 /** a small panel near what was tapped (wide screens, the colour picker) */
-export function Popover({ open, onClose, at, width, origin, children, pad = 20 }: {
-  open: boolean; onClose: () => void; at: ViewStyle; width: number; origin: string; children: ReactNode; pad?: number
+export function Popover({ open, onClose, at, width, origin, children, pad = 20, light }: {
+  open: boolean; onClose: () => void; at: ViewStyle; width: number; origin: string; children: ReactNode; pad?: number; /** a softer shadow */ light?: boolean
 }) {
   const th = useTheme()
   const { t } = useT()
@@ -66,8 +66,31 @@ export function Popover({ open, onClose, at, width, origin, children, pad = 20 }
         <Enter duration={160} style={{ flex: 1, backgroundColor: alpha(th.page, 0.5) }} />
       </Pressable>
       <Enter scale={0.97} dy={-6} duration={200} layer={false} style={[{ position: "absolute", width, transformOrigin: origin }, at]}>
-        {th.surface === "glass" ? <Glass dark={th.dark} radius={22}>{body}</Glass>
-          : <View style={{ borderRadius: 22, backgroundColor: th.sheet, overflow: "hidden", boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.10), 0px 16px 50px rgba(0,0,0,0.5)" : "0px 0px 0px 0.5px rgba(16,17,20,0.08), 0px 16px 50px rgba(16,17,20,0.13)" }}>{body}</View>}
+        {th.surface === "glass" ? <Glass dark={th.dark} radius={22} style={backing(th.dark)}>{body}</Glass>
+          : <View style={{ borderRadius: 22, backgroundColor: th.sheet, overflow: "hidden", boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.10), 0px 16px 50px rgba(0,0,0,0.5)" : light ? "0px 0px 0px 0.5px rgba(16,17,20,0.06), 0px 10px 30px rgba(16,17,20,0.07)" : "0px 0px 0px 0.5px rgba(16,17,20,0.08), 0px 16px 50px rgba(16,17,20,0.13)" }}>{body}</View>}
+      </Enter>
+    </Modal>
+  )
+}
+
+/** Clear Glass without a live blur: something solid behind a panel that stands on words, so they do not shine through */
+const backing = (dark: boolean) => (LIVE_BLUR ? null : { backgroundColor: dark ? "#16191D" : "#F3F5F8" })
+
+/** phones: a panel that drops from under the top bar (the calendar) */
+export function Drop({ open, onClose, top, children }: { open: boolean; onClose: () => void; top: number; children: ReactNode }) {
+  const th = useTheme()
+  const { t } = useT()
+  const H = useWindowDimensions().height
+  const glass = th.surface === "glass"
+  const body = <ScrollView style={{ maxHeight: H - top - 24, flexGrow: 0 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: glass ? 12 : 18, paddingTop: 8, paddingBottom: 10 }}>{children}</ScrollView>
+  return (
+    <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
+      <Pressable style={[{ flex: 1 }, NO_RING]} onPress={onClose} accessibilityLabel={t.close}>
+        <Enter duration={200} style={{ flex: 1, backgroundColor: th.dim }} />
+      </Pressable>
+      <Enter dy={-18} duration={260} layer={false} style={{ position: "absolute", left: 0, right: 0, top }}>
+        {glass ? <Glass dark={th.dark} radius={26} style={[{ marginHorizontal: 8 }, backing(th.dark)]}>{body}</Glass>
+          : <View style={{ borderBottomLeftRadius: 26, borderBottomRightRadius: 26, backgroundColor: th.sheet, overflow: "hidden", boxShadow: th.dark ? "0px 10px 30px rgba(0,0,0,0.35)" : "0px 10px 30px rgba(16,17,20,0.06)" }}>{body}</View>}
       </Enter>
     </Modal>
   )

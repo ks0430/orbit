@@ -1,5 +1,5 @@
 /** type styles. Colours come from the theme (useTheme in ThemeProvider) */
-import { Platform, type TextStyle } from "react-native"
+import { Platform, type TextStyle, type ViewStyle } from "react-native"
 
 type W = 200 | 300 | 400 | 500 | 600 | 700
 const INTER: Record<W, string> = {
@@ -25,3 +25,7 @@ export const small = (color: string, extra?: TextStyle) => inter(400, 12, { colo
 /** the page margin: text, hairlines and the composer all start here */
 export const EDGE = 24
 export const NO_RING = web ? ({ outlineStyle: "none" } as object) : null
+/** cut off what sticks out. On the web never "hidden": such a box can still be scrolled (by focus, by finding text) and then
+ *  its content stays shifted. CLIP_Y = only above and below, for boxes that open and close */
+export const CLIP = (web ? { overflow: "clip" } : { overflow: "hidden" }) as ViewStyle
+export const CLIP_Y = (web ? { overflowX: "visible", overflowY: "clip" } : { overflow: "hidden" }) as ViewStyle
