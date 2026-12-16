@@ -27,7 +27,7 @@ import { Bar, Hero, IconButton, Tabs, TitleButton, TopRow } from "../ui/Header"
 import { Icon, Phase, type IconName } from "../ui/Icon"
 import { Menu, PickMenu } from "../ui/Menu"
 import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
-import { tagText, tagTitle, useTagColor } from "../ui/tagColor"
+import { TagChip } from "../ui/TagChip"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { Divider, Row, Sheet, useSheetTone } from "../ui/Sheet"
 import { useTheme } from "../ui/ThemeProvider"
@@ -466,7 +466,6 @@ function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, 
   const { t: tr, lang, font } = useT()
   const tone = useSheetTone()
   const { phone } = useDims()
-  const colorOf = useTagColor()
   const added = useRef(false) // Enter also blurs the field: add the tag only once
   useEffect(() => setNewTag(null), [note?.id])
   if (!note) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
@@ -484,12 +483,12 @@ function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, 
     <Sheet open onClose={onClose}>
       <Text style={[small(tone.sub, { marginBottom: 6 }), lang === "zh" && cjk(400, 12)]}>{dates.stamp(lang, note.created)}</Text>
       {text !== "" && <Text numberOfLines={3} style={cjk(400, 17, { color: tone.ink, lineHeight: 25 })}>{text}</Text>}
-      <View accessibilityLabel={tr.tagsLabel} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 16, rowGap: 10, marginTop: 14, marginBottom: 2 }}>
+      <View accessibilityLabel={tr.tagsLabel} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 9, marginTop: 14, marginBottom: 2 }}>
         {shown.map((t) => {
-          const on = has.includes(t.toLowerCase()), c = colorOf(t)
+          const on = has.includes(t.toLowerCase())
           return (
             <Pressable key={t} onPress={() => onToggleTag(note, t)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={t} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={({ pressed }) => [{ opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-              <Text style={cjk(on ? 600 : 400, 14.5, { color: on ? tagTitle(c, tone) : tagText(c, tone), lineHeight: 20 })}>#{t}</Text>
+              <TagChip tag={t} on={tone} size={14.5} solid={on} />
             </Pressable>
           )
         })}

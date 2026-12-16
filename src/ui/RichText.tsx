@@ -1,12 +1,13 @@
 /** a note's text: the Markdown subset of lib/rich.ts as calm blocks (lists, headings, quote, code…). A one-paragraph
  *  note renders as the single Text it always was. Never flex: 1 here (see Body in DayViews): text columns use
  *  flexShrink, so a chat bubble still hugs a short list. */
-import { memo, useCallback, useRef } from "react"
+import { memo, useCallback, useRef, type ReactNode } from "react"
 import { Linking, Platform, Pressable, Text, View, type TextStyle } from "react-native"
 import { isSimple, parseRich, type Block, type Span } from "../lib/rich"
-import { mix, type Tone } from "../lib/themes"
+import { chipOn, mix, type Tone } from "../lib/themes"
 import { Icon } from "./Icon"
-import { tagText, useTagColor } from "./tagColor"
+import { TagChip } from "./TagChip"
+import { useTagColor } from "./tagColor"
 import { useTheme } from "./ThemeProvider"
 import { cjk, inter } from "./theme"
 
@@ -22,7 +23,7 @@ type Look = {
   tone?: Tone
   /** a finished note is dimmed */
   done?: boolean
-  /** the note's trailing tags ("work trading"): they follow the last words, or get a line of their own under lists */
+  /** the note's trailing tags ("work trading"): chips after the last words, or on a line of their own */
   tail?: string
   /** select mode: links and checkboxes do nothing, a tap selects the note */
   inert?: boolean
@@ -49,7 +50,9 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
   if (isSimple(blocks)) {
     const b = blocks[0]
     if (b?.k !== "p" && !tags.length) return null
-    return <Text selectable style={base()}>{b?.k === "p" && <Spans spans={b.spans} {...look} />}{tags.map((x, i) => <Text key={x}>{i || b?.k === "p" ? " " : ""}<Tag tag={x} on={on} size={size} /></Text>)}</Text>
+    const words = b?.k === "p" ? <Text selectable style={base()}><Spans spans={b.spans} {...look} /></Text> : null
+    // beside a short text, else they wrap to a line below it
+    return tags.length ? <Chips tags={tags} on={on} size={size} done={done}>{words}</Chips> : words
   }
   const cols = columns(blocks, size)
   return (
@@ -100,14 +103,27 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
           </Pressable>
         )
       })}
-      {tags.length > 0 && <Text selectable style={base({ marginTop: 5 })}>{tags.map((x, i) => <Text key={x}>{i ? " " : ""}<Tag tag={x} on={on} size={size} /></Text>)}</Text>}
+      {tags.length > 0 && <View style={{ marginTop: 6 }}><Chips tags={tags} on={on} size={size} done={done} /></View>}
     </View>
   )
 })
 
-/** "#work": quiet grey, or the colour the user picked for it */
+/** the note's trailing tags, on the same line as `children` (its text) when there is room */
+function Chips({ tags, on, size, done, children }: { tags: string[]; on: Tone; size: number; done?: boolean; children?: ReactNode }) {
+  const chip = size - 3, gap = (size * 1.5 - Math.round(chip * 1.6)) / 2
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", columnGap: 6, rowGap: 3, flexShrink: 1 }}>
+      {children}
+      {tags.map((x) => <View key={x} style={{ maxWidth: "100%", marginVertical: gap }}><TagChip tag={x} on={on} size={chip} dim={done} selectable /></View>)}
+    </View>
+  )
+}
+
+/** a tag inside a sentence. Text inside text can only be a rounded chip on the web; the apps ignore its padding and
+ *  corners, so there it is the chip's text alone */
 function Tag({ tag, on, size, bold }: { tag: string; on: Tone; size: number; bold?: boolean }) {
-  return <Text style={cjk(bold ? 600 : 400, size, { color: tagText(useTagColor()(tag), on) })}>#{tag}</Text>
+  const { fill, text } = chipOn(useTagColor()(tag), on)
+  return <Text style={cjk(bold ? 600 : 500, web ? size - 2 : size, { color: text, ...(web ? { backgroundColor: fill, borderRadius: 99, paddingHorizontal: 7, paddingVertical: 1.5, whiteSpace: "nowrap" } as object : null) })}>#{tag}</Text>
 }
 
 /** the gap above a block: list lines sit close, a blank line is about half a line, never a full empty one */

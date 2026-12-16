@@ -172,3 +172,16 @@ export function tagOn(c: string | undefined, t: Pick<Tone, "bg" | "sub">): strin
   for (let f = 0; f <= 1.0001 && contrast(out, t.bg) < 4.5; f += 0.05) out = up ? lighten(c, f) : shade(c, f)
   return out
 }
+
+/** a tag chip on a surface: a soft tint of the ink (or of the picked colour) with text that reads well on it; `solid` = a
+ *  chosen chip, filled. `fill` is see-through, so it also works over a photo, glass and chat bubbles */
+export function chipOn(c: string | undefined, t: Pick<Tone, "bg" | "ink" | "dark">, solid = false): { fill: string; text: string } {
+  if (solid) {
+    const bg = c ? tagOn(c, { bg: t.bg, sub: t.ink }) : t.ink
+    return { fill: bg, text: contrast(t.bg, bg) >= 4.5 ? t.bg : inkOn(bg) }
+  }
+  let f = c ? (t.dark ? 0.26 : 0.17) : t.dark ? 0.17 : 0.085
+  if (!c && contrast(t.ink, mix(t.bg, t.ink, f)) < 4.3) f /= 2 // a mid-tone page has no contrast to spare
+  const bg = mix(t.bg, c ?? t.ink, f)
+  return { fill: alpha(c ?? t.ink, f), text: c ? tagOn(c, { bg, sub: t.ink }) : t.ink }
+}

@@ -8,10 +8,10 @@ import { hexToHsl, hslToHex, normalizeHex } from "../lib/colour"
 import { useT } from "../lib/lang"
 import { TAG_COLORS } from "../lib/notes"
 import { useStore } from "../lib/store"
-import { tagOn } from "../lib/themes"
 import { Enter } from "./Enter"
 import { Icon } from "./Icon"
 import { Popover, useSheetTone } from "./Sheet"
+import { TagChip } from "./TagChip"
 import { useTagColor } from "./tagColor"
 import { useTheme } from "./ThemeProvider"
 import { cjk, inter, NO_RING } from "./theme"
@@ -53,7 +53,7 @@ export function ColourSwatches({ tag, onPicked, size = 24 }: { tag: string; onPi
       </View>
       {custom && (
         <CustomColour initial={current ?? TAG_COLORS[0]} onCancel={() => setCustom(false)}
-          preview={(hex) => <Text numberOfLines={1} style={cjk(400, 15, { color: tagOn(hex, tone), maxWidth: 90 })}>#{tag}</Text>}
+          preview={(hex) => <TagChip tag={tag} on={tone} size={13.5} colour={hex} maxWidth={100} />}
           onSave={(hex) => { s.setTagColor(tag, hex); setCustom(false); onPicked?.() }} />
       )}
     </View>

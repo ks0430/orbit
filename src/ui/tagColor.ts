@@ -1,4 +1,4 @@
-/** tag colours in the UI. A tag is quiet grey "#tag" text until the user picks a colour; a picked colour (a palette one
+/** tag colours in the UI. A tag is a neutral chip (TagChip) until the user picks a colour; a picked colour (a palette one
  *  or any custom #RRGGBB) is pushed until it reads well on the surface it sits on (see lib/themes: tagOn). */
 import { useCallback } from "react"
 import { contrast, lighten, shade } from "../lib/colour"
@@ -12,8 +12,6 @@ export function useTagColor() {
   return useCallback((tag: string) => tagColor(tag, tags), [tags])
 }
 
-/** "#tag" in running text: grey, or the picked colour */
-export const tagText = (c: string | undefined, on: Tone) => tagOn(c, on)
 /** a tag's name as a heading or a chosen word: ink, or the picked colour */
 export const tagTitle = (c: string | undefined, on: Tone) => (c ? tagOn(c, on) : on.ink)
 /** a small dot of the picked colour, kept visible against its surface (≥ 1.8:1) */

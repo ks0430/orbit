@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { contrast } from "./colour"
+import { rgb, toHex, contrast } from "./colour"
 import { excerpt, highlight } from "./highlight"
 import { dayPhase, phasePath } from "./moon"
 import { monthMood, type Note } from "./notes"
-import { DEFAULT_LOOK, inkOn, parseLook, PRESETS, resolveTheme, sheetTone, subOn, tagOn, THEME_IDS } from "./themes"
+import { chipOn, DEFAULT_LOOK, inkOn, parseLook, PRESETS, resolveTheme, sheetTone, subOn, tagOn, THEME_IDS } from "./themes"
 
 describe("themes", () => {
   it("defaults to Eclipse, also for users with nothing or rubbish saved", () => {
@@ -31,6 +31,12 @@ describe("themes", () => {
         expect(contrast(s.ink, s.bg), `${l.theme} ${l.colour} ink on ${s.bg}`).toBeGreaterThanOrEqual(4.3)
         expect(contrast(s.sub, s.bg), `${l.theme} ${l.colour} sub on ${s.bg}`).toBeGreaterThanOrEqual(4.3)
         expect(contrast(tagOn("#B8935A", s), s.bg)).toBeGreaterThanOrEqual(4.3)
+        for (const c of [undefined, "#B8935A", "#FFE066", "#1B2A6B"]) for (const solid of [false, true]) {
+          const { fill, text } = chipOn(c, s, solid)
+          const [r, g, b, a] = fill.startsWith("#") ? [...rgb(fill), 1] : fill.match(/[\d.]+/g)!.map(Number)
+          const seen = toHex([r, g, b].map((v, i) => v * a + rgb(s.bg)[i] * (1 - a)))
+          expect(contrast(text, seen), `${l.theme} ${l.colour} chip ${c} solid ${solid} on ${s.bg}`).toBeGreaterThanOrEqual(4) // pure red has no better ink
+        }
       }
     }
   })

@@ -13,7 +13,7 @@ import { useDims } from "./compact"
 import { Enter } from "./Enter"
 import { Glass } from "./Glass"
 import { Icon, type IconName } from "./Icon"
-import { tagText, useTagColor } from "./tagColor"
+import { TagChip } from "./TagChip"
 import { useTheme } from "./ThemeProvider"
 import { cjk, EDGE, inter, NO_RING } from "./theme"
 
@@ -61,7 +61,6 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const [formats, setFormats] = useState(false)
   useEffect(() => { prefs.get("formatRow").then((v) => setFormats(v === "1")) }, [])
   const input = useRef<TextInputInstance>(null)
-  const color = useTagColor()
   // auto tags left off the current message; they come back after sending or when the filter changes
   const [skip, setSkip] = useState<string[]>([])
   const autoKey = autoTags.join("\n")
@@ -201,7 +200,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
               </Pressable>
             </View>
           )}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flex: 1 }} contentContainerStyle={{ gap: sugg.length ? 18 : compact ? 14 : 12, alignItems: "center", paddingRight: 8 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flex: 1 }} contentContainerStyle={{ gap: sugg.length ? 8 : compact ? 14 : 12, alignItems: "center", paddingRight: 8 }}>
             {formats && sugg.length === 0 && FORMATS.map(([f, icon], i) => (
               <Pressable key={f} onPress={() => format(f)} accessibilityRole="button" accessibilityLabel={tr.format[f]} hitSlop={{ top: 8, bottom: 8, left: 5, right: 5 }} {...KEEP_FOCUS}
                 style={({ pressed }) => [{ minWidth: i ? 28 : 18, height: 24, alignItems: i ? "center" : "flex-start", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
@@ -211,7 +210,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
             {sugg.map((t) => (
               <Enter key={t} dy={4} duration={160} layer={false}>
                 <Pressable onPress={() => pick(t)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} {...KEEP_FOCUS} style={({ pressed }) => [{ opacity: pressed ? 0.45 : 1 }, NO_RING]}>
-                  <Text style={cjk(500, 15, { color: color(t) ? tagText(color(t), th) : th.ink })}>#{t}</Text>
+                  <TagChip tag={t} on={th} size={14} />
                 </Pressable>
               </Enter>
             ))}
@@ -220,13 +219,12 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
         </Animated.View>
       )}
       {adds.length > 0 && (
-        <Enter duration={160} layer={false} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4, paddingBottom: 7 }}>
+        <Enter duration={160} layer={false} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 6, paddingBottom: 7 }}>
           <Text style={font(400, 13, { color: th.sub })}>{tr.adds}</Text>
           {adds.map((t) => (
             <Pressable key={t} onPress={() => setSkip((x) => [...x, t])} accessibilityRole="button" accessibilityLabel={tr.skipAutoTag(t)} hitSlop={6}
               style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
-              <Text style={cjk(500, 13, { color: color(t) ? tagText(color(t), th) : th.ink })}>#{t}</Text>
-              <View style={{ marginLeft: 3 }}><Icon name="close" size={11} color={th.sub} sw={2} /></View>
+              <TagChip tag={t} on={th} size={13}>{(c) => <View style={{ marginLeft: 4, marginRight: -2 }}><Icon name="close" size={10} color={c} sw={2} /></View>}</TagChip>
             </Pressable>
           ))}
         </Enter>

@@ -8,7 +8,8 @@ import { Enter } from "./Enter"
 import { AccentCheck, Icon } from "./Icon"
 import { columnLeft } from "./Screen"
 import { Divider, Popover, Row, Sheet, SheetTitle, useSheetTone } from "./Sheet"
-import { dotColor, tagTitle, useTagColor } from "./tagColor"
+import { dotColor, useTagColor } from "./tagColor"
+import { TagChip } from "./TagChip"
 import { TagColorPopover } from "./TagColorPicker"
 import { useTheme } from "./ThemeProvider"
 import { cjk, EDGE, NO_RING } from "./theme"
@@ -63,14 +64,13 @@ export function TagFilterMenu({ open, onClose, tags, total, filter, onToggle, on
 export function FilterStrip({ filter, onClear, onOpen }: { filter: string[]; onClear: () => void; onOpen: () => void }) {
   const { t } = useT()
   const th = useTheme()
-  const color = useTagColor()
   if (!filter.length) return null
   return (
     <Enter duration={180} dy={-4} layer={false} style={{ flexDirection: "row", alignItems: "center", height: 32, paddingLeft: EDGE, paddingRight: EDGE - 8, zIndex: 4 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 14, alignItems: "center" }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 7, alignItems: "center" }}>
         {filter.map((tag) => (
           <Pressable key={tag} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${t.filterTags}: ${tag}`} hitSlop={6} style={NO_RING}>
-            <Text style={cjk(600, 14, { color: tagTitle(color(tag), th) })}>#{tag}</Text>
+            <TagChip tag={tag} on={th} size={13.5} />
           </Pressable>
         ))}
       </ScrollView>
@@ -88,10 +88,9 @@ export function FilterStrip({ filter, onClear, onOpen }: { filter: string[]; onC
 export function FilterChips({ filter, onClear, onOpen, onFit, room: avail }: { filter: string[]; onClear: () => void; onOpen: () => void; onFit: (fits: boolean) => void; room: number }) {
   const { t, font } = useT()
   const th = useTheme()
-  const color = useTagColor()
   const [w, setW] = useState<Record<string, number>>({})
   const shown = filter.slice(0, 2)
-  const GAP = 12
+  const GAP = 7
   const need = (k: number) => {
     if (!shown.slice(0, k).every((tag) => w[`c:${tag}`])) return Infinity
     const more = filter.length - k
@@ -105,7 +104,7 @@ export function FilterChips({ filter, onClear, onOpen, onFit, room: avail }: { f
   const size = (key: string) => (e: { nativeEvent: { layout: { width: number } } }) => { const x = Math.ceil(e.nativeEvent.layout.width); setW((m) => (m[key] === x ? m : { ...m, [key]: x })) }
   const chip = (tag: string, key: string, measure?: boolean) => (
     <Pressable key={key} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${t.filterTags}: ${tag}`} disabled={measure} hitSlop={8} onLayout={measure ? size(`c:${tag}`) : undefined} style={[{ flexShrink: 0 }, NO_RING]}>
-      <Text numberOfLines={1} style={cjk(600, 13.5, { color: tagTitle(color(tag), th), maxWidth: 120 })}>#{tag}</Text>
+      <TagChip tag={tag} on={th} size={13} maxWidth={130} />
     </Pressable>
   )
   const moreN = filter.length - (k || shown.length)
