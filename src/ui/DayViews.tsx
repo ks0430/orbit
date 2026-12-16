@@ -1,4 +1,4 @@
-/** Timeline · Day: List (time, then the words), Sessions (headers that open; a line joins the notes), Tags, Chat (bubbles).
+/** Timeline · Day: List (a line with a dot per note, the time, the words), Sessions (headers that open to the same rows), Tags, Chat (bubbles).
  *  Flat themes put the text straight on the page; Clear Glass puts the same blocks on glass panels (Surface). */
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native"
@@ -8,7 +8,8 @@ import { useT } from "../lib/lang"
 import { STATUS_PHASE } from "../lib/moon"
 import { hhmm, parseTags, stripTrailingTags, type Note, type Session, type Status, type TagGroup } from "../lib/notes"
 import { plain } from "../lib/rich"
-import { statusOn, type Tone } from "../lib/themes"
+import { mix, statusOn, type Tone } from "../lib/themes"
+import { useDims } from "./compact"
 import { Glass, Surface } from "./Glass"
 import { Icon, Phase } from "./Icon"
 import { RichText } from "./RichText"
@@ -117,13 +118,41 @@ function Body({ note, tone, size = 15.5, h, hideTag }: { note: Note; tone?: Tone
   return <RichText text={text} tail={tail} size={size} tone={tone} done={note.status === "done"} inert={off} onCheck={off ? undefined : (line) => h.onCheck(note, line)} />
 }
 
-/** "09:12  ◐ Doing" over a note's text */
-function TimeLine({ note, h }: { note: Note; h: RowHandlers }) {
-  const t = useTheme()
+const RAIL = 23, DOT_Y = 11.5 // the dots' column; a dot's centre is the middle of the first line
+/** a note on the timeline: a dot (its moon when it has a status) on a thin line that runs from note to note, the time,
+ *  the words. Wide screens give the time a column of its own; phones put it above the words. The newest dot has a halo. */
+function TimelineRow({ note, h, first, last, newest }: { note: Note; h: RowHandlers; first: boolean; last: boolean; newest?: boolean }) {
+  const th = useTheme()
+  const { t, font } = useT()
+  const { phone } = useDims()
+  const gap = phone ? 10 : 11.5 // above and below each note
+  const y = gap + (phone ? 7.5 : DOT_Y)
+  const halo = newest && !note.status
+  const space = note.status || halo ? 10 : 8 // the line stops short of the dot
+  const press = h.selected ? undefined : () => h.onStatus(note)
+  const line = { position: "absolute", left: 4, width: 1, backgroundColor: th.ring, opacity: 0.8 } as const
+  const when = <Text style={small(th.sub, { lineHeight: phone ? 15 : 23 })}>{hhmm(note.created)}</Text>
+  const word = note.status && (
+    <Pressable onPress={press} disabled={!press} hitSlop={{ top: 6, bottom: 6, left: 8, right: 10 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[note.status])} style={NO_RING}>
+      <Text numberOfLines={1} style={font(500, 12, { color: statusOn(note.status, th).word, lineHeight: 15, letterSpacing: 0.24 })}>{t.status[note.status]}</Text>
+    </Pressable>
+  )
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 5, minHeight: 15 }}>
-      <Text style={small(t.sub, { lineHeight: 15 })}>{hhmm(note.created)}</Text>
-      {note.status && <StatusMark status={note.status} onPress={h.selected ? undefined : () => h.onStatus(note)} />}
+    <View style={{ flexDirection: "row", paddingVertical: gap }}>
+      {!first && <View style={[line, { top: 0, height: y - space }]} />}
+      {!last && <View style={[line, { top: y + space, bottom: 0 }]} />}
+      {halo && <View style={{ position: "absolute", left: -3.5, top: y - 8, width: 16, height: 16, borderRadius: 8, backgroundColor: th.hair }} />}
+      <View style={{ width: RAIL }}>
+        <View style={{ position: "absolute", left: note.status ? -1 : 0, top: y - gap - (note.status ? 5.5 : 4.5) }}>
+          {note.status ? <StatusMark bare status={note.status} onPress={press} />
+            : <View style={{ width: halo ? 8 : 7, height: halo ? 8 : 7, borderRadius: 4, margin: halo ? 0.5 : 1, backgroundColor: halo ? th.ink : mix(th.ink, th.bg, 0.6) }} />}
+        </View>
+      </View>
+      {!phone && <View style={{ width: 54 }}>{when}{word}</View>}
+      <View style={{ flex: 1 }}>
+        {phone && <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4, minHeight: 15 }}>{when}{word}</View>}
+        <Body note={note} h={h} />
+      </View>
     </View>
   )
 }
@@ -133,15 +162,10 @@ export function DayList({ notes, h, empty }: { notes: Note[]; h: RowHandlers; em
   if (!notes.length) return <EmptyText text={empty} />
   return (
     <Surface pad={7}>
-      {notes.map((n) => (
+      {notes.map((n, i) => (
         <Animated.View key={n.id} exiting={OUT}>
           <SlideIn on={n.id === h.lastAdded}>
-            <NoteRow note={n} h={h}>
-              <View style={{ paddingVertical: 11 }}>
-                <TimeLine note={n} h={h} />
-                <Body note={n} h={h} />
-              </View>
-            </NoteRow>
+            <NoteRow note={n} h={h}><TimelineRow note={n} h={h} first={i === 0} last={i === notes.length - 1} newest={i === notes.length - 1} /></NoteRow>
           </SlideIn>
         </Animated.View>
       ))}
@@ -193,7 +217,7 @@ function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
 const range = (s: Session & { total?: number }, nOfM: (n: number, m: number) => string) =>
   `${hhmm(s.start)} – ${hhmm(s.end)} · ${s.total != null ? nOfM(s.notes.length, s.total) : s.notes.length}`
 
-/** one session: its first words, the time, and (open) its notes beside a thin line. Only the header toggles it: a long
+/** one session: its first words, the time, and (open) its notes on the same dotted timeline as List. Only the header toggles it: a long
  *  press on a row inside must not close it when the finger lifts, and tapping empty space leaves it open */
 function Fold({ title, meta, isOpen, onPress, notes, h }: { title: string; meta: string; isOpen: boolean; onPress: () => void; notes: Note[]; h: RowHandlers }) {
   const t = useTheme()
@@ -208,16 +232,11 @@ function Fold({ title, meta, isOpen, onPress, notes, h }: { title: string; meta:
         <Icon name={isOpen ? "down" : "chev"} size={15} color={t.sub} />
       </Pressable>
       <Reveal open={isOpen}>
-        <View style={{ marginLeft: 2, marginTop: 1, marginBottom: 19, paddingLeft: 16, borderLeftWidth: 1.5, borderLeftColor: t.ink }}>
+        <View style={{ marginTop: -6, marginBottom: 10 }}>
           {notes.map((n, i) => (
             <Animated.View key={n.id} exiting={OUT}>
               <NewRow on={n.id === h.lastAdded}>
-                <NoteRow note={n} h={h}>
-                  <View style={{ paddingTop: i ? 6.5 : 0, paddingBottom: i < notes.length - 1 ? 6.5 : 0 }}>
-                    <TimeLine note={n} h={h} />
-                    <Body note={n} h={h} />
-                  </View>
-                </NoteRow>
+                <NoteRow note={n} h={h}><TimelineRow note={n} h={h} first={i === 0} last={i === notes.length - 1} /></NoteRow>
               </NewRow>
             </Animated.View>
           ))}

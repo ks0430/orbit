@@ -44,7 +44,7 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
   const ink = done ? on.sub : on.ink
   const sub = on.sub
   const simple = isSimple(blocks)
-  const line = size * (simple ? 1.5 : 1.6) // longer notes get more air
+  const line = size * (simple ? 1.5 : 1.55) // longer notes get more air
   const base = (extra?: TextStyle) => cjk(weight, size, { lineHeight: line, color: ink, flexShrink: 1, ...extra })
   const look = { size, weight, on, inert, ink }
   const tags = tail ? tail.split(" ") : []
@@ -128,15 +128,19 @@ function Tag({ tag, on, size, bold }: { tag: string; on: Tone; size: number; bol
   return <Text style={cjk(bold ? 600 : 500, web ? size - 2 : size, { color: text, ...(web ? { backgroundColor: fill, borderRadius: 99, paddingHorizontal: 7, paddingVertical: 1.5, whiteSpace: "nowrap" } as object : null) })}>#{tag}</Text>
 }
 
+/** does it probably take more than one line? (Chinese characters take two places) */
+const long = (b: Block) => "spans" in b && b.spans.reduce((n, x) => n + x.text.length + x.text.replace(/[^\u2e80-\uffef]/g, "").length, 0) > 60
+
 /** the gap above a block: clearly more than the gap between two lines, so every item and section reads as its own;
  *  most above a title, so it belongs to what follows. `label` / `after` = this block / the one above is a label */
 function space(prev: Block | undefined, b: Block, size: number, label: boolean, after: boolean): number {
   if (!prev) return 0
-  if (prev.k === "h") return b.k === "h" ? size * 0.5 : size * 0.45
-  if (b.k === "h" || label) return size * 1.5
-  if (after) return size * 0.45
-  if (b.k === "li" && prev.k === "li") return b.gap ? size * 0.75 : b.depth || prev.depth ? size * 0.4 : size * 0.52
-  return b.gap ? size * 0.95 : size * 0.55
+  if (prev.k === "h") return size * 0.3
+  if (b.k === "h" || label) return size * 1.15
+  if (after) return long(b) ? size * 0.45 : size * 0.25
+  // short items sit close, like a plain list; items that run over several lines need a gap to stand apart
+  if (b.k === "li" && prev.k === "li") return b.gap ? size * 0.7 : long(b) || long(prev) ? size * 0.5 : size * 0.16
+  return b.gap ? size * 0.75 : size * 0.4
 }
 
 /** a short line right above a list ("Before we go") is that list's title: drawn semibold, like a small heading */
