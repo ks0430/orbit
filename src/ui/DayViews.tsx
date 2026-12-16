@@ -68,7 +68,7 @@ const OUT = FadeOut.duration(160)
 export function Chip({ label, on = "light" }: { label: string; on?: "light" | "dark" | "solid" }) {
   const c = chipColors(useTagColor()(label), on)
   return (
-    <View style={{ marginLeft: 6, borderRadius: 12, paddingVertical: 3, paddingHorizontal: 10, backgroundColor: c.bg }}>
+    <View style={{ borderRadius: 12, paddingVertical: 3, paddingHorizontal: 10, backgroundColor: c.bg }}>
       <Text style={cjk(500, 11, { color: c.fg })}>{label}</Text>
     </View>
   )
@@ -91,7 +91,7 @@ export function StatusPill({ status, dark, onPress, size = 15 }: { status: Statu
   const c = pillColors(status, dark)
   return (
     <Pressable onPress={onPress} disabled={!onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[status])}
-      style={[{ flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 9, paddingVertical: 2, paddingLeft: 6, paddingRight: 8, marginRight: 7, marginTop: (size * 1.5 - 18) / 2, backgroundColor: c.bg }, Platform.OS === "web" ? ({ outlineStyle: "none", cursor: onPress ? "pointer" : "default" } as object) : null]}>
+      style={[{ flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 9, paddingVertical: 2, paddingLeft: 6, paddingRight: 8, backgroundColor: c.bg }, Platform.OS === "web" ? ({ outlineStyle: "none", cursor: onPress ? "pointer" : "default" } as object) : null]}>
       <Text style={inter(500, 10, { color: c.fg, lineHeight: 14 })}>{PILL[status].glyph}</Text>
       <Text style={font(500, 10, { color: c.fg, lineHeight: 14 })}>{t.status[status]}</Text>
     </Pressable>
@@ -173,19 +173,29 @@ function Body({ note, strong, dark, size = 15, onStatus }: { note: Note; strong?
   const done = note.status === "done"
   const ink = done ? (dark ? "#7d838d" : "#949aa4") : dark ? "#fff" : C.text
   const weight = strong ? 500 : dark ? 300 : 400
-  return (
-    <View style={{ flexDirection: "row", alignItems: "flex-start", flexShrink: 1 }}>
-      {note.status && <StatusPill status={note.status} dark={dark} size={size} onPress={onStatus} />}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", flexShrink: 1 }}>
-        {text !== "" && (
-          <Text selectable style={cjk(weight, size, { lineHeight: size * 1.5, color: ink, flexShrink: 1 })}>
-            {splitTags(text).map((p, i) => p.tag
-              ? <Text key={i} style={cjk(500, size, { color: done ? ink : inlineTagColor(color(p.tag), dark) })}>{p.text}</Text>
-              : p.text)}
-          </Text>
-        )}
-        {trailing.map((t) => <Chip key={t} label={t} on={dark ? "dark" : strong ? "solid" : "light"} />)}
+  const body = text !== "" && (
+    <Text selectable style={cjk(weight, size, { lineHeight: size * 1.5, color: ink, flexShrink: 1 })}>
+      {splitTags(text).map((p, i) => p.tag
+        ? <Text key={i} style={cjk(500, size, { color: done ? ink : inlineTagColor(color(p.tag), dark) })}>{p.text}</Text>
+        : p.text)}
+    </Text>
+  )
+  const chips = trailing.map((t) => <Chip key={t} label={t} on={dark ? "dark" : strong ? "solid" : "light"} />)
+  // with a status: the text keeps the full width (no hanging indent) and the status pill leads the chip row under it,
+  // so text, pill and tags all start on one left edge
+  if (note.status) return (
+    <View style={{ flexShrink: 1 }}>
+      {body}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: body ? 5 : 0 }}>
+        <StatusPill status={note.status} dark={dark} size={size} onPress={onStatus} />
+        {chips}
       </View>
+    </View>
+  )
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 4, flexShrink: 1 }}>
+      {body}
+      {chips}
     </View>
   )
 }
