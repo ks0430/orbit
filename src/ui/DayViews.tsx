@@ -1,7 +1,7 @@
 /** Timeline · Day: List (thin line + dots), Sessions (glass cards that spring open), Chat (bubbles) */
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Enter } from "./Enter"
-import { Platform, Pressable, Text, View } from "react-native"
+import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
   Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming,
@@ -418,8 +418,11 @@ export function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandle
 
 // ---- Chat ----
 export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHandlers; empty: string }) {
+  const winW = useWindowDimensions().width
   if (!sessions.length) return <EmptyPanel text={empty} />
   const last = sessions[sessions.length - 1].notes.at(-1)!.id
+  // wide web: bubbles may take most of the (wider) column; phones keep the narrow chat bubble
+  const bubbleMax = Platform.OS === "web" && winW >= 840 ? 560 : 270
   return (
     <View style={{ paddingHorizontal: 2 }}>
       {sessions.map((s) => (
@@ -431,7 +434,7 @@ export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHan
               <Animated.View key={n.id} exiting={OUT}>
               <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: "flex-end" }}>
                 <Swipeable note={n} h={h}>
-                  <Glass dark={dark} radius={20} style={{ maxWidth: 270, paddingVertical: 10, paddingHorizontal: 16 }}>
+                  <Glass dark={dark} radius={20} style={{ maxWidth: bubbleMax, paddingVertical: 10, paddingHorizontal: 16 }}>
                     <Body note={n} dark={dark} size={14.5} onStatus={h.selected ? undefined : () => h.onStatus(n)} />
                     <QuickTags note={n} h={h} dark={dark} />
                   </Glass>
