@@ -8,7 +8,7 @@ import { useT } from "../lib/lang"
 import { STATUS_PHASE } from "../lib/moon"
 import { hhmm, parseTags, stripTrailingTags, type Note, type Session, type Status, type TagGroup } from "../lib/notes"
 import { plain } from "../lib/rich"
-import type { Tone } from "../lib/themes"
+import { statusOn, type Tone } from "../lib/themes"
 import { Glass, Surface } from "./Glass"
 import { Icon, Phase } from "./Icon"
 import { RichText } from "./RichText"
@@ -65,17 +65,17 @@ function Check({ on }: { on: boolean }) {
 /** a row leaves with a short fade (delete, bulk delete) */
 const OUT = FadeOut.duration(160)
 
-/** "◐ Doing": a moon phase and the word; tap = next status (nothing in select mode). `bare` = the moon only */
+/** "◐ Doing": a moon phase and the word in the status's colour; tap = next status (nothing in select mode). `bare` = the moon only */
 export function StatusMark({ status, tone, onPress, bare }: { status: Status; tone?: Tone; onPress?: () => void; bare?: boolean }) {
   const { t, font } = useT()
   const th = useTheme()
   const on = tone ?? th
-  const c = bare && status !== "done" ? on.ink : on.sub
+  const c = statusOn(status, on)
   return (
     <Pressable onPress={onPress} disabled={!onPress} hitSlop={{ top: 8, bottom: 8, left: 8, right: 12 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[status])}
       style={[{ flexDirection: "row", alignItems: "center", gap: 5 }, Platform.OS === "web" ? ({ outlineStyle: "none", cursor: onPress ? "pointer" : "default" } as object) : null]}>
-      <Phase r={4.5} f={STATUS_PHASE[status]} color={c} ring={bare && status !== "done" ? on.ring : c} />
-      {!bare && <Text style={font(400, 12, { color: on.sub, letterSpacing: 0.24 })}>{t.status[status]}</Text>}
+      <Phase r={4.5} f={STATUS_PHASE[status]} color={c.moon} ring={c.moon} />
+      {!bare && <Text style={font(500, 12, { color: c.word, letterSpacing: 0.24 })}>{t.status[status]}</Text>}
     </Pressable>
   )
 }

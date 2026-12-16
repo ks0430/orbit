@@ -185,3 +185,13 @@ export function chipOn(c: string | undefined, t: Pick<Tone, "bg" | "ink" | "dark
   const bg = mix(t.bg, c ?? t.ink, f)
   return { fill: alpha(c ?? t.ink, f), text: c ? tagOn(c, { bg, sub: t.ink }) : t.ink }
 }
+
+/** to do = amber, doing = blue, done = green */
+const STATUS_COLOR = { todo: "#E0962F", doing: "#4A86F7", done: "#35A871" } as const
+/** a status on a surface: `moon` stays bright, `word` is pushed until it reads well */
+export function statusOn(s: keyof typeof STATUS_COLOR, t: Pick<Tone, "bg" | "sub">): { moon: string; word: string } {
+  const c = STATUS_COLOR[s], dark = contrast("#FFFFFF", t.bg) > contrast("#000000", t.bg)
+  let moon: string = c
+  for (let f = 0; f <= 1 && contrast(moon, t.bg) < 2.6; f += 0.05) moon = dark ? lighten(c, f) : shade(c, f)
+  return { moon, word: tagOn(c, t) }
+}

@@ -18,7 +18,7 @@ import {
   sortNotes, startOfDay, stripTrailingTags, tagCounts, tagGroups, toggleFilter, toggleGroup, withAutoTags, week, withStatus, STATUSES, type Note, type Status,
 } from "../lib/notes"
 import { STATUS_PHASE } from "../lib/moon"
-import { CARET } from "../lib/themes"
+import { CARET, statusOn } from "../lib/themes"
 import { Backdrop } from "../ui/Backdrop"
 import { ASIDE, useDims } from "../ui/compact"
 import { Composer } from "../ui/Composer"
@@ -506,13 +506,13 @@ function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, 
       <Divider gap={13} />
       <View accessibilityRole="radiogroup" accessibilityLabel={tr.statusLabel} style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 8, paddingVertical: 5 }}>
         {STATUSES.map((st) => {
-          const on = note.status === st
+          const on = note.status === st, c = statusOn(st, tone)
           return (
             // tapping the chosen one again takes the status off
             <Pressable key={st} onPress={() => onStatus(note, on ? undefined : st)} accessibilityRole="radio" accessibilityState={{ checked: on }} hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
               style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 8, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-              <Phase r={8} f={STATUS_PHASE[st]} color={on ? tone.ink : tone.sub} ring={on ? tone.ink : tone.ring} />
-              <Text style={font(on ? 600 : 400, 14, { color: on ? tone.ink : tone.sub })}>{tr.status[st]}</Text>
+              <Phase r={8} f={STATUS_PHASE[st]} color={c.moon} ring={c.moon} />
+              <Text style={font(on ? 600 : 400, 14, { color: on ? c.word : tone.sub })}>{tr.status[st]}</Text>
             </Pressable>
           )
         })}
