@@ -320,7 +320,7 @@ export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHan
                 <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 4, alignItems: "flex-end" }}>
                   <NoteRow note={n} h={h}>
                     {t.surface === "glass" ? <Glass dark={newest !== t.dark} radius={19} style={box}>{inside}</Glass>
-                      : <View style={[box, { backgroundColor: tone.bg, boxShadow: `0px 0px 0px 3px ${t.page}` }]}>{inside}</View>}
+                      : <View style={[box, { backgroundColor: tone.bg, boxShadow: t.bgMode === "photo" ? undefined : `0px 0px 0px 3px ${t.page}` }]}>{inside}</View>}
                   </NoteRow>
                 </SlideIn>
               </Animated.View>

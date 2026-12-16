@@ -21,6 +21,7 @@ export function ColourSwatches({ tag, onPicked, size = 24 }: { tag: string; onPi
   const { t } = useT()
   const th = useTheme()
   const tone = useSheetTone()
+  const winW = useWindowDimensions().width
   const current = useTagColor()(tag)
   const [custom, setCustom] = useState(false)
   const isCustom = !!current && !TAG_COLORS.some((c) => c.toLowerCase() === current.toLowerCase())
@@ -30,7 +31,7 @@ export function ColourSwatches({ tag, onPicked, size = 24 }: { tag: string; onPi
   ]
   return (
     <View style={{ flexShrink: 1 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: winW < 380 ? 8 : 10, rowGap: 10 }}>
         {items.map(({ c, name }) => {
           const on = (c ?? "").toLowerCase() === (current ?? "").toLowerCase()
           const inner = on ? size - 10 : size - 6

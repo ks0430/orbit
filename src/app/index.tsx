@@ -330,7 +330,7 @@ export default function Timeline() {
           // the composer grew (a longer draft, the Aa row) or the keyboard came up: the newest note stays in sight
           if (toEnd && atBottom.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
         }}>
-          {phone ? chat && dayNotes.length > 0 && <Backdrop place="chat" crowded={crowded} /> : aside && <Backdrop place={chat ? "chat" : "aside"} />}
+          {phone ? chat && <Backdrop place="chat" crowded={crowded} /> : aside && <Backdrop place={chat ? "chat" : "aside"} />}
           <ScrollView ref={scroll} {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1, marginHorizontal: -BLEED }}
             contentContainerStyle={{ paddingHorizontal: (chat && phone ? 20 : EDGE) + BLEED, paddingTop: phone ? (chat ? 12 : 0) : 14, paddingBottom: phone ? 14 : 24, flexGrow: 1 }}
             keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}

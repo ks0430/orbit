@@ -44,7 +44,7 @@ export default function Recap() {
 
   const max = Math.max(1, ...series.map((p) => p.count))
   const peak = series.reduce((b, p, i) => (p.count > series[b].count ? i : b), 0)
-  const sel = pick ?? peak
+  const sel = pick ?? (notes.length ? peak : -1)
   const picked = pick != null ? series[pick] : null
   const read = (day: number) => router.replace({ pathname: "/", params: { date: dayKey(day), view: "list", from: "recap" } })
 
@@ -117,7 +117,7 @@ export default function Recap() {
     <Screen>
       <PageRow page="recap" big={title} small={label} right={copyBtn} />
       <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: EDGE, paddingBottom: 40, flexGrow: 1 }}>
-        <View style={{ flexGrow: 1, maxHeight: 620, minHeight: 520 }}>
+        <View style={{ flexGrow: 1, maxHeight: aside && th.element ? 620 : 440, minHeight: aside && th.element ? 520 : 420 }}>
           {aside && <View style={{ position: "absolute", left: -EDGE, right: -EDGE, top: 0, height: 400 }}><Backdrop place="aside" /></View>}
           <Text style={inter(600, 84, { color: th.ink, letterSpacing: -3.8, lineHeight: 88, marginTop: 26 })}>{notes.length}</Text>
           <Text style={font(400, 14, { color: th.sub, marginTop: 5 })}>{unit}</Text>

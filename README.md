@@ -15,11 +15,14 @@ chat bubbles, a week of dots, a month calendar, a board of tag bubbles, and a re
 ## Layout
 
 ```
-src/app/        screens (Expo Router): index (Timeline), board, review/[tag], recap, login, auth/callback
+src/app/        screens (Expo Router): index (Timeline), board, review/[tag], recap, appearance, login, auth/callback
 src/lib/        notes.ts (tags, sessions, day/week/month; unit-tested), store.tsx (state + sync),
                 rich.ts (Markdown subset in notes), compose.ts (list / bold / paste edits), htmlToMd.ts (pasted HTML),
-                db.ts / db.web.ts (local store), tokens.ts, google(.web).ts, email.ts (sign-in)
-src/ui/         glass panels, background orbs, header, composer, sheets, day / week / month views
+                themes.ts (12 element themes + Clear Glass, contrast), moon.ts (phases), photo.web.ts (background photo, kept in
+                this browser), db.ts / db.web.ts (local store), tokens.ts, google(.web).ts, email.ts (sign-in)
+src/ui/         ThemeProvider (tokens, cross-fade), Element + Backdrop (the artwork), header, composer, sheets, day / week / month views
+assets/elements/ the artwork: full size (only the active one loads) and thumbs (Appearance page)
+public/         index.html: sets the saved page colour before the first paint
 api/            lambda_function.py (JWT check with the standard library, /sync, /notes, AI hooks)
 infra/          setup.sh (create / update everything, writes infra.json), google.sh, deploy-web.sh
 scripts/        import_timeline.py (old learning-notes timeline -> an Orbit account)
