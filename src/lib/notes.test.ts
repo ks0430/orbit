@@ -136,18 +136,17 @@ describe("status", () => {
 })
 
 describe("tag colours", () => {
-  it("hashes the name into the palette, ignoring case, stable", () => {
-    for (const t of ["matrak", "Orbit", "B点", "心态", "x"]) expect(TAG_COLORS).toContain(tagColor(t))
-    expect(tagColor("Matrak")).toBe(tagColor("matrak"))
-    expect(tagColor("orbit")).toBe(tagColor("orbit"))
-    const used = new Set(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"].map((t) => tagColor(t)))
-    expect(used.size).toBeGreaterThan(3)
+  it("is neutral (undefined) until the user picks one", () => {
+    for (const t of ["matrak", "Orbit", "B点", "心态", "x"]) expect(tagColor(t)).toBeUndefined()
+    expect(tagColor("orbit", {})).toBeUndefined()
   })
-  it("uses the colour the user picked", () => {
+  it("uses the colour the user picked, ignoring case; ignores invalid values", () => {
     const states = { matrak: { name: "matrak", color: "#B9707A", updated: 1 } }
     expect(tagColor("Matrak", states)).toBe("#B9707A")
-    expect(tagColor("other", states)).toBe(tagColor("other"))
-    expect(tagColor("matrak", { matrak: { name: "matrak", color: "red", updated: 1 } })).toBe(tagColor("matrak"))
+    expect(TAG_COLORS).toContain(tagColor("matrak", states))
+    expect(tagColor("other", states)).toBeUndefined()
+    expect(tagColor("matrak", { matrak: { name: "matrak", color: "red", updated: 1 } })).toBeUndefined()
+    expect(tagColor("matrak", { matrak: { name: "matrak", updated: 1 } })).toBeUndefined()
   })
 })
 

@@ -106,7 +106,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
               const c = chipColors(color(t), "light")
               return (
                 <Pressable key={t} onPress={() => setSkip((x) => [...x, t])} accessibilityLabel={tr.skipAutoTag(t)}
-                  style={[{ flexDirection: "row", alignItems: "center", height: 24, paddingLeft: 9, paddingRight: 7, borderRadius: 12, backgroundColor: c.bg }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}>
+                  style={[{ flexDirection: "row", alignItems: "center", height: 24, paddingLeft: 9, paddingRight: 7, borderRadius: 12, backgroundColor: c.bg, ...(c.shadow ? { boxShadow: c.shadow } : {}) }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}>
                   <Text style={cjk(500, 12, { color: c.fg })}>{t}</Text>
                   <View style={{ marginLeft: 4 }}><Icon name="close" size={9} color={c.fg} sw={1.8} /></View>
                 </Pressable>

@@ -49,6 +49,11 @@ export const dates = {
     isToday ? (l === "zh" ? "今天" : "Today") : l === "zh" ? `${dates.dayMonth(l, t)} ${WD_ZH[new Date(t).getDay()]}` : `${WEEKDAYS[new Date(t).getDay()].slice(0, 3)} ${dates.dayMonth(l, t)}`,
   /** day title, small line: "Today · Tuesday" / "今天 · 星期二" (or just the weekday) */
   daySmall: (l: Lang, t: number, isToday: boolean) => (isToday ? `${l === "zh" ? "今天" : "Today"} · ${dates.weekday(l, t)}` : dates.weekday(l, t)),
+  /** web top row, small line: "Today · Tue" / "今天 · 周二" (or just "Tue" / "周二") */
+  dayShort: (l: Lang, t: number, isToday: boolean) => {
+    const wd = l === "zh" ? WD_ZH[new Date(t).getDay()] : WEEKDAYS[new Date(t).getDay()].slice(0, 3)
+    return isToday ? `${l === "zh" ? "今天" : "Today"} · ${wd}` : wd
+  },
   /** "December" / "12月" */
   month: (l: Lang, t: number) => (l === "zh" ? `${new Date(t).getMonth() + 1}月` : MONTHS_LONG[new Date(t).getMonth()]),
   /** "2026" / "2026年" */
@@ -92,8 +97,10 @@ const en = {
   signInToSync: "Sign in to sync",
   localOnly: "Notes are on this device only",
   // timeline
-  views: { list: "List", sessions: "Sessions", chat: "Chat" },
+  views: { list: "List", sessions: "Sessions", tags: "Tags", chat: "Chat" },
   scopes: { day: "Day", week: "Week", month: "Month" },
+  today: "Today",
+  dateMenu: "Date, scope and pages",
   thisWeek: "This week",
   week: "Week",
   weekAndMonth: "Week and month",
@@ -138,7 +145,6 @@ const en = {
   nothingThisMonth: "Nothing written this month yet.",
   untitled: "Untitled",
   // status, tags mode, tag colours
-  sessionModes: { time: "Time", tags: "Tags" },
   noTag: "No tag",
   nNotes: (n: number) => `${n} ${n === 1 ? "note" : "notes"}`,
   status: { todo: "To do", doing: "Doing", done: "Done" },
@@ -150,6 +156,12 @@ const en = {
   colour: "Colour",
   colourFor: (t: string, c: string) => `${t} colour: ${c}`,
   colourNames: ["blue", "sage", "sand", "rose", "lavender", "teal", "slate"],
+  colourDefault: "white (default)",
+  colourCustom: "custom",
+  colourMore: "Custom colour…",
+  hue: "Hue",
+  hexInvalid: "Use #RRGGBB",
+  pickColour: (t: string) => `Colour for ${t}`,
   filterTags: "Filter by tag",
   clearFilter: "Clear the tag filter",
   allTags: "All tags",
@@ -226,8 +238,10 @@ const zh: Strings = {
   demo: "演示数据 · 不会保存",
   signInToSync: "登录以同步",
   localOnly: "念头只保存在这台设备上",
-  views: { list: "列表", sessions: "分段", chat: "对话" },
+  views: { list: "列表", sessions: "分段", tags: "标签", chat: "对话" },
   scopes: { day: "日", week: "周", month: "月" },
+  today: "今天",
+  dateMenu: "日期、范围和页面",
   thisWeek: "本周",
   week: "一周",
   weekAndMonth: "周和月",
@@ -269,7 +283,6 @@ const zh: Strings = {
   thoughtsUnit: "条念头",
   nothingThisMonth: "这个月还没有写东西。",
   untitled: "未命名",
-  sessionModes: { time: "时间", tags: "标签" },
   noTag: "无标签",
   nNotes: (n: number) => `${n} 条`,
   status: { todo: "待办", doing: "进行中", done: "完成" },
@@ -281,6 +294,12 @@ const zh: Strings = {
   colour: "颜色",
   colourFor: (t: string, c: string) => `${t} 的颜色：${c}`,
   colourNames: ["蓝", "灰绿", "沙", "玫瑰", "薰衣草", "青", "石板灰"],
+  colourDefault: "白色（默认）",
+  colourCustom: "自定义",
+  colourMore: "自定义颜色…",
+  hue: "色相",
+  hexInvalid: "格式：#RRGGBB",
+  pickColour: (t: string) => `${t} 的颜色`,
   filterTags: "按标签筛选",
   clearFilter: "清除标签筛选",
   allTags: "全部标签",

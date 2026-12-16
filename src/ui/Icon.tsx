@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg"
 
-export type IconName = "search" | "shuffle" | "back" | "more" | "square" | "up" | "chev" | "down" | "close" | "zoom" | "google" | "mail" | "check" | "list" | "sessions" | "chat" | "filter"
+export type IconName = "search" | "shuffle" | "back" | "more" | "square" | "up" | "chev" | "down" | "close" | "zoom" | "google" | "mail" | "check" | "list" | "sessions" | "chat" | "filter" | "tag"
 
 export function Icon({ name, size = 16, color = "#1c1f24", sw = 1.5 }: { name: IconName; size?: number; color?: string; sw?: number }) {
   const p = { stroke: color, strokeWidth: sw, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const }
@@ -22,6 +22,7 @@ export function Icon({ name, size = 16, color = "#1c1f24", sw = 1.5 }: { name: I
       {name === "chat" && <Path d="M3 4.2c0-.9.7-1.7 1.7-1.7h6.6c1 0 1.7.8 1.7 1.7v4.6c0 .9-.7 1.7-1.7 1.7H7.2L4.4 13v-2.5c-.8-.1-1.4-.8-1.4-1.7Z" {...p} />}
       {/* funnel, symmetric about x=8 and vertically centred (3.4 → 12.6) so it sits in the middle of round buttons */}
       {name === "filter" && <Path d="M2.6 3.4h10.8L9.3 8.3v4.3H6.7V8.3Z" {...p} />}
+      {name === "tag" && (<><Path d="M2.8 3.9v3.4c0 .4.2.8.5 1.1l4.6 4.6c.5.5 1.3.5 1.8 0l3.2-3.2c.5-.5.5-1.3 0-1.8L8.3 3.4c-.3-.3-.7-.5-1.1-.5H3.8c-.6 0-1 .4-1 1Z" {...p} /><Circle cx="5.6" cy="5.7" r="0.9" fill={color} /></>)}
       {name === "check" && <Path d="M3.5 8.5 6.5 11.5 12.5 4.5" {...p} />}
       {name === "google" && (
         <>

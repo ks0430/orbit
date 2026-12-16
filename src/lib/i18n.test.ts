@@ -31,6 +31,9 @@ describe("dates", () => {
     expect(dates.dayBar("zh", tue, true)).toBe("今天")
     expect(dates.dayBar("en", tue, false)).toBe("Tue 15 Dec")
     expect(dates.dayBar("zh", tue, false)).toBe("12月15日 周二")
+    expect(dates.dayShort("en", tue, true)).toBe("Today · Tue")
+    expect(dates.dayShort("zh", tue, true)).toBe("今天 · 周二")
+    expect(dates.dayShort("en", tue, false)).toBe("Tue")
   })
   it("week ranges, month and year", () => {
     const a = new Date(2026, 11, 9).getTime(), b = new Date(2026, 10, 28).getTime(), c = new Date(2026, 11, 4).getTime()

@@ -124,21 +124,14 @@ export function statusCounts(notes: Note[]): Record<Status, number> {
 }
 
 // ---- tag colours ----
-/** soft palette: blue, sage, sand, rose, lavender, teal, slate */
+/** soft palette the user can pick from (tags are neutral until then): blue, sage, sand, rose, lavender, teal, slate */
 export const TAG_COLORS = ["#5B7DB1", "#6E9A7E", "#B8935A", "#B9707A", "#8B7BB8", "#4E9A9C", "#7A8494"]
 export const NO_TAG_COLOR = "#A3A9B3"
 
-/** the tag's colour: the one the user picked, else one from the palette by hashing the name (case-insensitive) */
-export function tagColor(tag: string, states?: Record<string, TagState>): string {
-  const k = tag.toLowerCase()
-  const picked = states?.[k]?.color
-  if (picked && /^#[0-9a-f]{6}$/i.test(picked)) return picked
-  let h = 2166136261
-  for (const ch of k) {
-    h ^= ch.codePointAt(0)!
-    h = Math.imul(h, 16777619) >>> 0
-  }
-  return TAG_COLORS[h % TAG_COLORS.length]
+/** the colour the user picked for the tag (case-insensitive), or undefined = neutral (white chip, ink text, grey dot) */
+export function tagColor(tag: string, states?: Record<string, TagState>): string | undefined {
+  const picked = states?.[tag.toLowerCase()]?.color
+  return picked && /^#[0-9a-f]{6}$/i.test(picked) ? picked : undefined
 }
 
 // ---- tag groups (Sessions · Tags) ----

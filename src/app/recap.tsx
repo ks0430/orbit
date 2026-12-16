@@ -7,7 +7,7 @@ import { Pressable, Text, View } from "react-native"
 import Svg, { Circle, Line, Path } from "react-native-svg"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
-import { lighten, useTagColor } from "../ui/tagColor"
+import { dotColor, useTagColor } from "../ui/tagColor"
 import { addDays, dailySeries, monthRange, notesInRange, startOfDay, tagCounts, weekRange } from "../lib/notes"
 import { useStore } from "../lib/store"
 import { Glass } from "../ui/Glass"
@@ -114,7 +114,7 @@ export default function Recap() {
               <Pressable onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: t.tag } })}>
                 <Glass dark={i === 0} radius={22} style={{ height: compact ? 50 : 58, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                   <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1 }}>
-                    <View style={{ width: 9, height: 9, borderRadius: 5, marginRight: 10, backgroundColor: i === 0 ? lighten(colorOf(t.tag), 0.25) : colorOf(t.tag) }} />
+                    <View style={{ width: 9, height: 9, borderRadius: 5, marginRight: 10, backgroundColor: dotColor(colorOf(t.tag), i === 0) }} />
                     <Text numberOfLines={1} style={cjk(500, 15, { color: i === 0 ? "#fff" : C.text, flexShrink: 1 })}>{t.tag}</Text>
                   </View>
                   <Text style={inter(200, 26, { color: i === 0 ? "#fff" : C.text })}>{t.count}</Text>

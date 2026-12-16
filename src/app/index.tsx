@@ -1,10 +1,11 @@
-/** Timeline: Day (List / Sessions / Chat), Week, Month. Swipe left / right for the next / previous day, week or month. */
+/** Timeline: Day (List / Sessions / Tags / Chat), Week, Month. Swipe left / right for the next / previous day, week or month. */
 import * as Clipboard from "expo-clipboard"
 import { router, useLocalSearchParams } from "expo-router"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeOut, LayoutAnimationConfig, runOnJS } from "react-native-reanimated"
+import { DAY_VIEWS, initialDayView, type DayView } from "../lib/dayView"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { prefs } from "../lib/prefs"
@@ -17,12 +18,12 @@ import type { OrbSpec } from "../ui/Background"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { usePhone } from "../ui/compact"
 import { Composer } from "../ui/Composer"
-import { DayChat, DayList, DaySessions, DayTags, SessionsBar, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
+import { DayChat, DayList, DaySessions, DayTags, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
 import { Glass } from "../ui/Glass"
-import { Header, RoundButton, Segmented, TitleBlock } from "../ui/Header"
+import { DateButton, Header, RoundButton, Segmented, TopRow, TOP_ROW_H } from "../ui/Header"
 import { Icon, type IconName } from "../ui/Icon"
-import { PickMenu } from "../ui/Menu"
-import { FilterStrip, TagFilterMenu } from "../ui/TagFilter"
+import { Menu, PickMenu } from "../ui/Menu"
+import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
 import { chipColors, useTagColor } from "../ui/tagColor"
 import { Screen } from "../ui/Screen"
 import { Divider, Sheet, SheetAction, SheetTitle } from "../ui/Sheet"
@@ -31,12 +32,13 @@ import { C, cjk, inter, T } from "../ui/theme"
 import { MonthView, WeekView } from "../ui/ZoomViews"
 
 type Scope = "day" | "week" | "month"
-type DayView = "list" | "sessions" | "chat"
-type SessMode = "time" | "tags"
+
+const NO_RING = Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null
 
 const ORBS: Record<string, OrbSpec[]> = {
   list: [{ left: -90, top: 240, size: 280 }, { dark: true, right: -70, top: 470, size: 240 }],
   sessions: [{ dark: true, right: -80, top: 220, size: 260 }, { left: -60, top: 560, size: 220 }],
+  tags: [{ dark: true, right: -80, top: 220, size: 260 }, { left: -60, top: 560, size: 220 }],
   chat: [{ dark: true, left: -70, top: 430, size: 230 }, { right: -80, top: 200, size: 240 }],
   week: [{ left: -90, top: 160, size: 260 }],
   month: [{ dark: true, right: -90, top: 560, size: 260 }],
@@ -50,7 +52,7 @@ export default function Timeline() {
   const today = startOfDay(Date.now())
   const [date, setDate] = useState(() => (params.date && parseDayKey(params.date)) || today)
   const [scope, setScope] = useState<Scope>((["day", "week", "month"].includes(params.scope ?? "") ? params.scope : "day") as Scope)
-  const [view, setView] = useState<DayView>((["list", "sessions", "chat"].includes(params.view ?? "") ? params.view : "list") as DayView)
+  const [view, setView] = useState<DayView>(() => initialDayView(params.view, null))
   const [dir, setDir] = useState(0)
   const [wantSession, setWantSession] = useState<string | null>(params.session ?? null)
   const [draft, setDraft] = useState("")
@@ -59,9 +61,6 @@ export default function Timeline() {
   const [quickFor, setQuickFor] = useState<string | null>(null)
   const [search, setSearch] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
-  // Sessions view: by time (sessions) or by tag; Tags mode has its own open card
-  const [sessMode, setSessModeRaw] = useState<SessMode>("time")
-  const [tagOpen, setTagOpen] = useState<string | null>(null)
   // the tag filter: global (every day / week / month view), notes with ANY of these tags; [] = off
   const [filter, setFilterRaw] = useState<string[]>([])
   const [filterMenu, setFilterMenu] = useState(false)
@@ -72,6 +71,8 @@ export default function Timeline() {
   const winW = useWindowDimensions().width
   const BLEED = Platform.OS === "web" && winW >= 840 ? 32 : 0
   const [viewMenu, setViewMenu] = useState(false)
+  const [dateMenu, setDateMenu] = useState(false)
+  const [chipsFit, setChipsFit] = useState(true) // wide web: false = the filter chips don't fit, the button shows a count
   const justSent = useRef(false)
   const pinUntil = useRef(0) // sessions view: keep the bottom pinned while the new row grows
   // only follow content growth while the reader is at the bottom: once they scroll up (e.g. to read an expanded
@@ -82,16 +83,23 @@ export default function Timeline() {
   // the draft survives closing the app
   useEffect(() => { prefs.get("draft").then((d) => d && setDraft(d)) }, [])
   useEffect(() => { if (!editing) prefs.set("draft", draft || null) }, [draft, editing])
-  useEffect(() => { prefs.get("dayView").then((v) => !params.view && v && setView(v as DayView)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // the saved view; Tags used to be a Time | Tags switch inside Sessions ("sessionsMode"): migrate it once
   useEffect(() => {
-    prefs.get("sessionsMode").then((v) => !params.session && (v === "time" || v === "tags") && setSessModeRaw(v))
+    Promise.all([prefs.get("dayView"), prefs.get("sessionsMode")]).then(([v, mode]) => {
+      if (mode != null) {
+        prefs.set("sessionsMode", null)
+        const next = initialDayView(null, v, mode)
+        if (next !== v) prefs.set("dayView", next)
+      }
+      if (!params.view) setView(initialDayView(null, v, mode))
+    })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
     prefs.get("tagFilter").then((v) => {
       try { const f = v ? JSON.parse(v) : []; if (Array.isArray(f)) setFilterRaw(f.filter((x) => typeof x === "string")) } catch {}
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const setSessMode = (m: SessMode) => { setSessModeRaw(m); prefs.set("sessionsMode", m) }
   const setFilter = (f: string[]) => { setFilterRaw(f); prefs.set("tagFilter", f.length ? JSON.stringify(f) : null) }
-  useEffect(() => setTagOpen(null), [date])
 
   // leaving the day / view / scope (or opening search) ends select mode; Esc cancels it on web
   useEffect(() => setSelected(null), [date, view, scope, search != null])
@@ -151,7 +159,7 @@ export default function Timeline() {
       setScope("day")
       setDate(today)
     }
-    if (view === "sessions" && sessMode === "tags") { /* the note joins its tag card; no scrolling */ }
+    if (view === "tags") { /* the note joins its tag card; no scrolling */ }
     else if (view === "sessions") pinUntil.current = Date.now() + 600
     else justSent.current = true // one smooth scroll when the new note lands (see onContentSizeChange)
   }
@@ -200,7 +208,7 @@ export default function Timeline() {
     onStatus: (n) => s.setStatus(n.id, nextStatus(n.status)),
   }
 
-  // ---- titles ----
+  // ---- titles (wide web: the top row's date; phones: the bar title) ----
   let small = "", big = ""
   if (scope === "day") {
     small = dates.daySmall(lang, date, dayKey(date) === dayKey(today))
@@ -212,6 +220,7 @@ export default function Timeline() {
     small = dates.year(lang, date)
     big = dates.month(lang, date)
   }
+  const webSmall = scope === "day" ? dates.dayShort(lang, date, dayKey(date) === dayKey(today)) : small
   const empty = filter.length && dayAll.length ? t.filterEmpty : dayKey(date) === dayKey(today) ? t.emptyToday : t.emptyDay
   const orbs = ORBS[scope === "day" ? view : scope]
 
@@ -220,14 +229,14 @@ export default function Timeline() {
   // phone top bar: centre = the day ("Today" / "Tue 15 Dec"), tap = week & month (what the calendar button did); in week /
   // month the range, tap = back to the day. Right: the view button (current view's icon) opens List / Sessions / Chat · Week / Month
   const barTitle = scope === "day" ? dates.dayBar(lang, date, isToday) : scope === "week" ? big : dates.monthYear(lang, date)
-  const VIEW_ICON: Record<DayView, IconName> = { list: "list", sessions: "sessions", chat: "chat" }
+  const VIEW_ICON: Record<DayView, IconName> = { list: "list", sessions: "sessions", tags: "tag", chat: "chat" }
   const pickView = (k: string) => {
     Keyboard.dismiss() // switching view with the keyboard up crashed in Expo Go on iOS
     if (k === "week" || k === "month") { setScope(k); setDate((x) => (x > today ? today : x)); return }
     setScope("day")
     setDayView(k as DayView)
   }
-  const filterBtn = <RoundButton icon="filter" dark={filter.length > 0} label={t.filterTags} onPress={() => (Keyboard.dismiss(), setFilterMenu(true))} />
+  const filterBtn = <RoundButton icon="filter" dark={filter.length > 0} badge={!phone && !chipsFit ? filter.length : undefined} label={t.filterTags} onPress={() => (Keyboard.dismiss(), setFilterMenu(true))} />
   const searchBtn = <RoundButton icon={search == null ? "search" : "close"} label={search == null ? t.search : t.closeSearch} onPress={() => setSearch(search == null ? "" : null)} />
   const q = search?.trim().toLowerCase() ?? ""
   const results = q ? all.filter((n) => n.body.toLowerCase().includes(q)).reverse().slice(0, 60) : []
@@ -243,10 +252,39 @@ export default function Timeline() {
             {searchBtn}
           </>} />
       ) : (
-        <Header section="timeline" right={<View style={{ flexDirection: "row", gap: 10 }}>{search == null && filterBtn}{searchBtn}</View>} />
+        <TopRow
+          left={<DateButton big={big} small={webSmall} label={t.dateMenu} onPress={() => (Keyboard.dismiss(), setDateMenu(true))} />}
+          centre={search == null ? (
+            <Segmented large value={scope === "day" ? view : null} onChange={(k) => pickView(k)}
+              items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k] }))} />
+          ) : undefined}
+          chips={search == null ? (room) => <FilterChips room={room} filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} onFit={setChipsFit} /> : undefined}
+          right={<>
+            <View style={{ flexDirection: "row", gap: 10, flexShrink: 0 }}>
+              {search == null && <RoundButton icon="zoom" label={scope === "day" ? t.weekAndMonth : t.scopes.day}
+                onPress={() => { setDir(0); if (scope === "day") { setScope("week"); setDate((x) => (x > today ? today : x)) } else setScope("day") }} />}
+              {search == null && filterBtn}
+              {searchBtn}
+            </View>
+          </>} />
+      )}
+      {!phone && (
+        <Menu open={dateMenu} onClose={() => setDateMenu(false)} y={TOP_ROW_H - 6} extra={
+          <View style={{ paddingHorizontal: 6 }}>
+            <Pressable onPress={() => { setDateMenu(false); setDir(dayKey(date) === dayKey(today) ? 0 : 1); setDate(today) }} accessibilityRole="button"
+              style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, height: 42, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+              <Text style={(lang === "zh" ? cjk : inter)(isToday && scope === "day" ? 600 : 400, 15, { color: C.text, flex: 1 })}>{t.today}</Text>
+              <Text style={(lang === "zh" ? cjk : inter)(400, 12, { color: C.sub })}>{dates.dayMonth(lang, today)}</Text>
+            </Pressable>
+            <View style={{ paddingHorizontal: 9, paddingTop: 4, paddingBottom: 6 }}>
+              <Segmented value={scope} onChange={(k) => { setDateMenu(false); setDir(0); setScope(k); if (k !== "day") setDate((x) => (x > today ? today : x)) }}
+                items={(["day", "week", "month"] as const).map((k) => ({ key: k, label: t.scopes[k] }))} />
+            </View>
+          </View>
+        } />
       )}
       <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={pickView} groups={[
-        (["list", "sessions", "chat"] as const).map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: scope === "day" && view === k })),
+        DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: scope === "day" && view === k })),
         (["week", "month"] as const).map((k) => ({ key: k, label: t.scopes[k], icon: "zoom" as const, on: scope === k })),
       ]} />
 
@@ -257,27 +295,10 @@ export default function Timeline() {
         <SearchPanel q={search} setQ={setSearch} results={results} onPick={(n) => { setSearch(null); setScope("day"); setDate(startOfDay(n.created)); setView("list") }} />
       ) : (
         <>
-          <TitleBlock small={small} big={big} onPressSmall={() => { setDir(1); setDate(today) }} />
-          {!phone && <FilterStrip filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} />}
-          {!phone && <View style={{ paddingHorizontal: 22, marginTop: 8, flexDirection: "row", alignItems: "center", gap: 10 }}>
-            {scope === "day" ? (
-              <>
-                <Segmented value={view} onChange={setDayView} items={[{ key: "list", label: t.views.list }, { key: "sessions", label: t.views.sessions }, { key: "chat", label: t.views.chat }]} />
-                <Pressable onPress={() => setScope("week")} accessibilityLabel={t.weekAndMonth} hitSlop={6}>
-                  <Glass radius={17} style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center" }}>
-                    <Icon name="zoom" size={14} color={C.sub} />
-                  </Glass>
-                </Pressable>
-              </>
-            ) : (
-              <Segmented value={scope} onChange={(k) => { setScope(k); if (k === "month" || k === "week") setDate((x) => (x > today ? today : x)) }}
-                items={[{ key: "day", label: t.scopes.day }, { key: "week", label: t.scopes.week }, { key: "month", label: t.scopes.month }]} />
-            )}
-          </View>}
 
           <GestureDetector gesture={swipe} touchAction="pan-y">
             <View style={{ flex: 1 }}>
-              <ScrollView ref={scroll} {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1, marginHorizontal: -BLEED }} contentContainerStyle={{ paddingHorizontal: (phone ? 12 : 18) + BLEED, paddingTop: phone ? 12 : 26, paddingBottom: phone ? 10 : 24, flexGrow: 1 }}
+              <ScrollView ref={scroll} {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1, marginHorizontal: -BLEED }} contentContainerStyle={{ paddingHorizontal: (phone ? 12 : 18) + BLEED, paddingTop: 12, paddingBottom: phone ? 10 : 24, flexGrow: 1 }}
                 keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
                 scrollEventThrottle={32}
                 onScroll={(e) => {
@@ -286,28 +307,25 @@ export default function Timeline() {
                 }}
                 onContentSizeChange={() => {
                   if (scope !== "day" || dayKey(date) !== dayKey(today)) return
-                  if (view === "sessions" && sessMode === "tags") return // tag cards are not in time order: stay at the top (the switch)
+                  if (view === "tags") return // tag cards are not in time order: stay at the top
                   if (!atBottom.current && !justSent.current && Date.now() >= pinUntil.current) return
                   // after sending: one smooth scroll; otherwise (first load, day switch) jump straight to the newest
                   if (Date.now() < pinUntil.current) return scroll.current?.scrollToEnd({ animated: false })
                   scroll.current?.scrollToEnd({ animated: justSent.current })
                   justSent.current = false
                 }}>
-                {scope === "day" && view === "sessions" && (
-                  <SessionsBar mode={sessMode} setMode={setSessMode} />
-                )}
-                <Animated.View key={`${scope}-${dayKey(date)}-${view}${view === "sessions" ? `-${sessMode}` : ""}`} entering={dir > 0 ? FadeInRight.duration(260).easing(Easing.out(Easing.cubic)) : dir < 0 ? FadeInLeft.duration(260).easing(Easing.out(Easing.cubic)) : FadeIn.duration(160)}>
+                <Animated.View key={`${scope}-${dayKey(date)}-${view}`} entering={dir > 0 ? FadeInRight.duration(260).easing(Easing.out(Easing.cubic)) : dir < 0 ? FadeInLeft.duration(260).easing(Easing.out(Easing.cubic)) : FadeIn.duration(160)}>
                   {/* switching view / day unmounts every row at once: skip their per-row exit fades (they are only meant
                       for deleting a note) — on iOS a mass of exit animations here crashed Expo Go */}
                   <LayoutAnimationConfig skipExiting>
                   {scope === "day" && view === "list" && <DayList notes={dayNotes} sessions={daySessions} h={h} empty={empty} />}
-                  {scope === "day" && view === "sessions" && sessMode === "tags" && <DayTags groups={dayTags} h={h} open={tagOpen} setOpen={setTagOpen} empty={empty} />}
-                  {scope === "day" && view === "sessions" && sessMode === "time" && <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />}
+                  {scope === "day" && view === "tags" && <DayTags groups={dayTags} h={h} empty={empty} />}
+                  {scope === "day" && view === "sessions" && <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />}
                   {scope === "day" && view === "chat" && <DayChat sessions={daySessions} h={h} empty={empty} />}
                   {scope === "week" && (
                     <WeekView days={week(filtered, date)} today={today}
                       onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }}
-                      onDot={(day, ss) => { setDir(0); setScope("day"); setDate(day); setView("sessions"); setSessModeRaw("time"); setWantSession(ss.id) }} />
+                      onDot={(day, ss) => { setDir(0); setScope("day"); setDate(day); setView("sessions"); setWantSession(ss.id) }} />
                   )}
                   {scope === "month" && <MonthView notes={filtered} month={date} today={today} onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }} />}
                   </LayoutAnimationConfig>
@@ -341,7 +359,7 @@ export default function Timeline() {
 function SearchPanel({ q, setQ, results, onPick }: { q: string; setQ: (s: string) => void; results: Note[]; onPick: (n: Note) => void }) {
   const { t, lang } = useT()
   return (
-    <View style={{ flex: 1, paddingHorizontal: 18, marginTop: usePhone() ? 12 : 22 }}>
+    <View style={{ flex: 1, paddingHorizontal: 18, marginTop: 12 }}>
       <Glass radius={24} style={{ height: 48, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Icon name="search" size={15} color={C.sub} />
         <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t.searchPlaceholder} placeholderTextColor={C.faint}
@@ -427,7 +445,7 @@ function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, 
           const c = chipColors(colorOf(t), "light")
           return (
             <Pressable key={t} onPress={() => onToggleTag(note, t)} accessibilityState={{ selected: on }}
-              style={[{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: on ? C.ink : c.bg }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}>
+              style={[{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: on ? C.ink : c.bg, ...(!on && c.shadow ? { boxShadow: c.shadow } : {}) }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}>
               <Text style={cjk(500, 12, { color: on ? "#fff" : c.fg })}>{on ? "✓ " : ""}{t}</Text>
             </Pressable>
           )

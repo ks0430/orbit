@@ -7,7 +7,7 @@ import Animated, { FadeInDown } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { dates } from "../../lib/i18n"
 import { useT } from "../../lib/lang"
-import { arcLine, dayKey, live, notesWithTag, stripTrailingTags, tagColor, tagCounts, TAG_COLORS } from "../../lib/notes"
+import { arcLine, dayKey, live, notesWithTag, stripTrailingTags, tagCounts } from "../../lib/notes"
 import { useStore } from "../../lib/store"
 import { Glass } from "../../ui/Glass"
 import { Header, RoundButton } from "../../ui/Header"
@@ -15,7 +15,8 @@ import { usePhone } from "../../ui/compact"
 import { Screen } from "../../ui/Screen"
 import { Sheet, SheetAction, SheetTitle } from "../../ui/Sheet"
 import { useToast } from "../../ui/Toast"
-import { shade, useTagColor } from "../../ui/tagColor"
+import { titleColor, useTagColor } from "../../ui/tagColor"
+import { ColourSwatches } from "../../ui/TagColorPicker"
 import { C, cjk, inter, T } from "../../ui/theme"
 
 const back = () => (router.canGoBack() ? router.back() : router.replace("/board"))
@@ -38,7 +39,6 @@ export default function Review() {
   const shown = all ? notes : key
   const line = arcLine(notes, lang)
   const color = useTagColor()(tag)
-  const auto = tagColor(tag)
 
   const act = (what: "keep" | "archived") => {
     const undo = s.setTagState(tag, what)
@@ -53,7 +53,7 @@ export default function Review() {
       <Enter scale={0.9} duration={240} style={{ position: "absolute", left: compact ? 30 : 40, top: compact ? top + 62 : 120 }}>
         <Glass radius={disc / 2} style={{ width: disc, height: disc, alignItems: "center", justifyContent: "center" }}>
           <Text style={inter(200, compact ? 44 : 56, { color: C.text, lineHeight: compact ? 46 : 58 })}>{notes.length}</Text>
-          <Text numberOfLines={1} style={cjk(600, 14, { color: shade(color, 0.22), marginTop: 6, maxWidth: 170 })}>{tag}</Text>
+          <Text numberOfLines={1} style={cjk(600, 14, { color: titleColor(color), marginTop: 6, maxWidth: 170 })}>{tag}</Text>
           <Text style={[T.time, lang === "zh" && cjk(500, 11, { color: C.sub }), { marginTop: 4 }]}>{tr.days(days)}</Text>
         </Glass>
       </Enter>
@@ -61,19 +61,7 @@ export default function Review() {
         <Animated.View entering={FadeInDown.delay(40)}>
           <Glass radius={22} style={{ paddingVertical: 12, paddingHorizontal: 18, marginBottom: 14, flexDirection: "row", alignItems: "center" }}>
             <Text style={font(500, 10, { letterSpacing: lang === "zh" ? 0.6 : 1.6, color: C.sub, textTransform: "uppercase", marginRight: 14 })}>{tr.colour}</Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, flexShrink: 1 }}>
-              {TAG_COLORS.map((c, i) => {
-                const on = c.toLowerCase() === color.toLowerCase()
-                return (
-                  // the automatic colour = no stored colour, so a later palette change still applies
-                  <Pressable key={c} onPress={() => s.setTagColor(tag, c === auto ? undefined : c)} hitSlop={4}
-                    accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={tr.colourFor(tag, tr.colourNames[i])}
-                    style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: on ? 2 : 0, borderColor: c, outlineStyle: "none" } as any}>
-                    <View style={{ width: on ? 14 : 18, height: on ? 14 : 18, borderRadius: 9, backgroundColor: c }} />
-                  </Pressable>
-                )
-              })}
-            </View>
+            <ColourSwatches tag={tag} />
           </Glass>
         </Animated.View>
         {line !== "" && (

@@ -1,4 +1,5 @@
 import { router, usePathname } from "expo-router"
+import type { ReactNode } from "react"
 import { Modal, Pressable, Text, useWindowDimensions, View } from "react-native"
 import { columnLeft } from "./Screen"
 import { Enter } from "./Enter"
@@ -18,8 +19,9 @@ const ITEMS = [
   { path: "/recap", key: "recap" },
 ] as const
 
-/** the header label opens this: the three sections and the account */
-export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** the header label opens this: the three sections and the account. `extra` goes on top (the web day row's date
+ *  menu: Today and Day / Week / Month); `y` = its top under the bar */
+export function Menu({ open, onClose, extra, y }: { open: boolean; onClose: () => void; extra?: ReactNode; y?: number }) {
   const top = useSafeAreaInsets().top
   const phone = usePhone()
   const winW = useWindowDimensions().width
@@ -41,8 +43,9 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
         <Enter duration={140} style={{ flex: 1, backgroundColor: "rgba(20,22,26,0.10)" }} />
       </Pressable>
       <Enter scale={0.96} dy={-6} duration={200}
-        style={{ position: "absolute", top: top + (phone ? 50 : 62), left: phone ? 10 : columnLeft(winW) + 16, width: 230, transformOrigin: "top left" }}>
+        style={{ position: "absolute", top: top + (y ?? (phone ? 50 : 62)), left: phone ? 10 : columnLeft(winW) + 16, width: 230, transformOrigin: "top left" }}>
         <Glass radius={24} style={{ paddingVertical: 8 }}>
+          {extra != null && <>{extra}<View style={{ height: 1, backgroundColor: "rgba(28,31,36,0.08)", marginVertical: 6, marginHorizontal: 18 }} /></>}
           <Text style={font(500, 10.5, { letterSpacing: lang === "zh" ? 1 : 1.9, color: C.sub, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 4 })}>{t.brand}</Text>
           {ITEMS.map((it) => {
             const on = it.path === path || (it.path === "/" && path === "/index")

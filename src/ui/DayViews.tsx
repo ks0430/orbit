@@ -10,7 +10,8 @@ import { useT } from "../lib/lang"
 import { hhmm, NO_TAG_COLOR, parseTags, splitTags, stripTrailingTags, type Note, type Session, type Status, type TagGroup } from "../lib/notes"
 import { DarkVeil, Glass } from "./Glass"
 import { Icon } from "./Icon"
-import { chipColors, inlineTagColor, lighten, shade, useTagColor } from "./tagColor"
+import { chipColors, dotColor, inlineTagColor, titleColor, useTagColor } from "./tagColor"
+import { TagColorPopover } from "./TagColorPicker"
 import { C, cjk, inter, T } from "./theme"
 
 /** a new note rises a little and fades in (gentle ease-out, no spring bounce, so the list doesn't jump) */
@@ -64,11 +65,11 @@ function Check({ on, dark }: { on: boolean; dark?: boolean }) {
 /** a row leaves with a short fade (delete, bulk delete) */
 const OUT = FadeOut.duration(160)
 
-/** a trailing tag as a small chip in the tag's colour. on: the panel behind it ("solid" = filled, for the newest note) */
+/** a trailing tag as a small chip in the tag's colour (white when it has none). on: the panel behind it ("solid" = filled, for the newest note) */
 export function Chip({ label, on = "light" }: { label: string; on?: "light" | "dark" | "solid" }) {
   const c = chipColors(useTagColor()(label), on)
   return (
-    <View style={{ borderRadius: 12, paddingVertical: 3, paddingHorizontal: 10, backgroundColor: c.bg }}>
+    <View style={{ borderRadius: 12, paddingVertical: 3, paddingHorizontal: 10, backgroundColor: c.bg, ...(c.shadow ? { boxShadow: c.shadow } : {}) }}>
       <Text style={cjk(500, 11, { color: c.fg })}>{label}</Text>
     </View>
   )
@@ -282,7 +283,7 @@ function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
 const range = (s: Session & { total?: number }, nOfM: (n: number, m: number) => string) =>
   `${hhmm(s.start)} – ${hhmm(s.end)} · ${s.total != null ? nOfM(s.notes.length, s.total) : s.notes.length}`
 
-/** a white card that opens into the dark panel with its notes (a session, or a tag in Tags mode) */
+/** a white card that opens into the dark panel with its session's notes */
 /** only the header (and, while closed, the card's bottom edge) toggles it: a long press on a row inside must not
  *  collapse the card when the finger lifts, and tapping empty space in an open card leaves it open */
 function FoldCard({ isOpen, onPress, notes, h, children }: { isOpen: boolean; onPress: () => void; notes: Note[]; h: RowHandlers; children: ReactNode }) {
@@ -345,67 +346,72 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
   )
 }
 
-// ---- Tags (Sessions · Tags mode) ----
-/** one card per tag for the day (same look as a session card); tap = open dark with the tag's notes */
-export function DayTags({ groups, h, open, setOpen, empty }: {
-  groups: TagGroup[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
-}) {
+// ---- Tags ----
+/** one always-open white card per tag for the day: dot + name, "08:16 – 11:18 · 8 notes" with the status counts, a thin
+ *  line, then the notes in the light style. The dot opens the colour picker (it never toggles anything); in select
+ *  mode tapping the header selects all the card's notes. "No tag" comes last (tagGroups' order). */
+export function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandlers; empty: string }) {
   const { t, font } = useT()
   const color = useTagColor()
+  const [pick, setPick] = useState<{ tag: string; at: { x: number; y: number } } | null>(null)
   if (!groups.length) return <EmptyPanel text={empty} />
+  const web = Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null
   return (
     <View style={{ gap: 12 }}>
       {groups.map((g) => {
-        const isOpen = g.id === open
-        const c = g.tag ? color(g.tag) : NO_TAG_COLOR
+        const c = g.tag ? color(g.tag) : undefined
         const when = g.start === g.end ? hhmm(g.start) : `${hhmm(g.start)} – ${hhmm(g.end)}`
         const pills = (["doing", "todo", "done"] as const).filter((k) => g.counts[k] > 0)
-        return (
-          <View key={g.id}>
-            <FoldCard isOpen={isOpen} notes={g.notes} h={h} onPress={() => { if (h.selected) { h.onToggleSession(g); setOpen(g.id) } else setOpen(isOpen ? null : g.id) }}>
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <View style={{ width: 9, height: 9, borderRadius: 5, marginRight: 9, backgroundColor: isOpen ? lighten(c, 0.25) : c }} />
-                <Text numberOfLines={1} style={cjk(g.tag ? 600 : 500, 15, { flex: 1, color: g.tag ? (isOpen ? lighten(c, 0.45) : shade(c, 0.22)) : isOpen ? "#fff" : C.sub })}>{g.tag ?? t.noTag}</Text>
-                <Icon name={isOpen ? "down" : "chev"} size={14} color={isOpen ? C.darkSub : C.sub} />
-              </View>
-              <Text style={[T.time, { marginTop: 4, marginLeft: 18, color: isOpen ? C.darkSub : C.sub }]}>{when} · {t.nNotes(g.notes.length)}</Text>
-              {pills.length > 0 && !isOpen && (
-                <View style={{ flexDirection: "row", gap: 6, marginLeft: 18, marginTop: 8 }}>
-                  {pills.map((k) => {
-                    const pc = pillColors(k, false)
-                    return (
-                      <View key={k} style={{ borderRadius: 9, paddingVertical: 2, paddingHorizontal: 8, backgroundColor: pc.bg }}>
-                        <Text style={font(500, 10, { color: pc.fg })}>{t.statusCount(k, g.counts[k])}</Text>
-                      </View>
-                    )
-                  })}
-                </View>
-              )}
-            </FoldCard>
+        const header = (
+          <View>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              {g.tag ? (
+                <Pressable onPress={(e) => setPick({ tag: g.tag!, at: { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY } })} disabled={!!h.selected} hitSlop={8}
+                  accessibilityRole="button" accessibilityLabel={t.pickColour(g.tag)}
+                  style={[{ width: 20, height: 20, marginLeft: -5, marginRight: 4, alignItems: "center", justifyContent: "center" }, web]}>
+                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: dotColor(c) }} />
+                </Pressable>
+              ) : <View style={{ width: 9, height: 9, borderRadius: 5, marginRight: 9, backgroundColor: NO_TAG_COLOR }} />}
+              <Text numberOfLines={1} style={cjk(g.tag ? 600 : 500, 15, { flex: 1, color: g.tag ? titleColor(c) : C.sub })}>{g.tag ?? t.noTag}</Text>
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 5, marginLeft: 18 }}>
+              <Text style={[T.time, { color: C.sub, marginRight: 4 }]}>{when} · {t.nNotes(g.notes.length)}</Text>
+              {pills.map((k) => {
+                const pc = pillColors(k, false)
+                return (
+                  <View key={k} style={{ borderRadius: 9, paddingVertical: 2, paddingHorizontal: 8, backgroundColor: pc.bg }}>
+                    <Text style={font(500, 10, { color: pc.fg })}>{t.statusCount(k, g.counts[k])}</Text>
+                  </View>
+                )
+              })}
+            </View>
           </View>
         )
+        return (
+          <Glass key={g.id} radius={26} style={{ paddingTop: 18, paddingBottom: 12, paddingHorizontal: 20 }}>
+            {h.selected ? (
+              <Pressable onPress={() => h.onToggleSession(g)} accessibilityRole="button" style={web}>{header}</Pressable>
+            ) : header}
+            <View style={{ height: 1, backgroundColor: C.line, marginTop: 14, marginBottom: 4 }} />
+            {g.notes.map((n) => (
+              <Animated.View key={n.id} exiting={OUT}>
+                <NewRow on={n.id === h.lastAdded}>
+                  <Swipeable note={n} h={h}>
+                    <View style={{ flexDirection: "row", gap: 14, paddingVertical: 8 }}>
+                      <Text style={[T.time, { paddingTop: 3, width: 34 }]}>{hhmm(n.created)}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Body note={n} size={14.5} onStatus={h.selected ? undefined : () => h.onStatus(n)} />
+                        <QuickTags note={n} h={h} />
+                      </View>
+                    </View>
+                  </Swipeable>
+                </NewRow>
+              </Animated.View>
+            ))}
+          </Glass>
+        )
       })}
-    </View>
-  )
-}
-
-/** the small Time | Tags switch over the Sessions view */
-export function SessionsBar({ mode, setMode }: { mode: "time" | "tags"; setMode: (m: "time" | "tags") => void }) {
-  const { t, font } = useT()
-  const web = Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null
-  return (
-    <View style={{ flexDirection: "row", justifyContent: "center", marginBottom: 12 }}>
-      <View style={{ flexDirection: "row", borderRadius: 16, padding: 3, backgroundColor: "rgba(255,255,255,0.55)" }}>
-        {(["time", "tags"] as const).map((k) => {
-          const on = k === mode
-          return (
-            <Pressable key={k} onPress={() => setMode(k)} accessibilityRole="tab" accessibilityState={{ selected: on }}
-              style={[{ paddingVertical: 5, paddingHorizontal: 12, borderRadius: 13 }, on && { backgroundColor: "#fff", boxShadow: "0px 2px 8px rgba(0,0,0,0.08)" }, web]}>
-              <Text style={font(500, 11, { color: on ? C.text : C.sub })}>{t.sessionModes[k]}</Text>
-            </Pressable>
-          )
-        })}
-      </View>
+      <TagColorPopover tag={pick?.tag ?? null} at={pick?.at ?? null} onClose={() => setPick(null)} />
     </View>
   )
 }
