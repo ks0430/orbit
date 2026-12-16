@@ -41,10 +41,16 @@ function useWebHead() {
       "html,body,[data-scroller]{overscroll-behavior:none}",
       // a drag that starts on a link in a note selects text
       "[data-scroller] a{-webkit-user-drag:none}",
-      // a note's quick actions (NoteRow): with a mouse while it is over the note, with the keyboard once they have the focus
-      "[data-acts]{opacity:0;pointer-events:none;transition:opacity .14s ease .04s}",
-      "[data-acts]:has(:focus-visible){opacity:1;pointer-events:auto}",
-      "@media (hover:hover) and (pointer:fine){[data-note]:hover [data-acts]{opacity:1;pointer-events:auto}}",
+      // a note's quick actions (NoteRow): with a mouse while it is over the note, with the keyboard once they have the focus.
+      // They stay for a moment after the mouse has left the note, so a gap or a crooked path on the way to them does no harm
+      // (scale 0 = cannot be hit, but unlike visibility it can still take the focus); over another note they go sooner
+      "[data-acts]{opacity:0;transform:scale(0);transition:opacity .14s ease .45s,transform 0s .6s}",
+      "[data-scroller]:has([data-note]:hover) [data-note]:not(:hover) [data-acts]{transition:opacity .1s ease .12s,transform 0s .22s}",
+      "[data-acts]:has(:focus-visible){opacity:1;transform:none;transition:none}",
+      "@media (hover:hover) and (pointer:fine){[data-note]:hover [data-acts]{opacity:1;transform:none;transition:opacity .14s ease .04s}}",
+      // a note being dragged to the left with the mouse
+      "[data-dragging],[data-dragging] *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}",
+      "[data-dragging] [data-acts]{opacity:0!important;transition:none!important}",
       DOCUMENT_CSS,
     ].join("")
     document.head.appendChild(css)

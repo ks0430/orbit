@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { hintAt, PULL, pull, release } from "./swipe"
+import { drag, hintAt, PULL, pull, release } from "./swipe"
 
 describe("swiping a note", () => {
   it("follows the finger up to the threshold, then resists", () => {
@@ -20,5 +20,12 @@ describe("swiping a note", () => {
     expect(hintAt(300, 700)).toBe(300)
     expect(hintAt(2, 700)).toBe(18)
     expect(hintAt(699, 700)).toBe(682)
+  })
+  it("the mouse: left pulls the note, any other way or after a rest it selects text", () => {
+    expect(drag(-5, 1, 50)).toBe("wait")
+    expect(drag(-16, 3, 120)).toBe("note")
+    expect(drag(16, 3, 120)).toBe("text")
+    expect(drag(-10, 14, 120)).toBe("text")
+    expect(drag(-16, 0, 900)).toBe("text")
   })
 })

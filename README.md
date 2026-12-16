@@ -4,8 +4,8 @@ A thought timeline: write many short thoughts a day, like chatting with yourself
 time (a **session** = notes less than 20 minutes apart) and shows them as a day list, session cards,
 chat bubbles, a week of dots, a month calendar, a board of tag bubbles, and a recap.
 
-Swipe a note left for its tray (status, tags, edit, copy, select, delete), right to mark it done; with a mouse the same
-actions appear beside the note on hover. ‹ › step through the days, and the date opens a month calendar.
+Swipe a note left for its tray (status, tags, edit, copy, select, delete), right to mark it done; with a mouse, drag it
+left for the tray, or use the actions that appear beside the note on hover. ‹ › step through the days, and the date opens a month calendar.
 
 - **App**: Expo (SDK 58) + React Native + TypeScript + Expo Router, Reanimated, Gesture Handler,
   expo-blur, react-native-svg. Runs on iOS, Android and the web.
