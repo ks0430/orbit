@@ -34,7 +34,7 @@ import { Menu, PickMenu } from "../ui/Menu"
 import { Panel } from "../ui/Glass"
 import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
 import { rememberCopy, unmark } from "../lib/rawHash"
-import { TRAY_H, TRAY_MS } from "../ui/NoteTray"
+import { tip, TRAY_H, TRAY_MS } from "../ui/NoteTray"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { Drop, Row } from "../ui/Sheet"
 import { useTheme } from "../ui/ThemeProvider"
@@ -171,12 +171,11 @@ export default function Timeline() {
     const body = withAutoTags(tidyDraft(draft), editing ? [] : extra)
     if (!draft.trim()) return
     if (editing) {
-      const before = editing
-      s.edit(editing.id, body)
+      const undo = s.edit(editing.id, body)
       setEditing(null)
       setDraft("")
       prefs.get("draftBeforeEdit").then((d) => { setDraft(d ?? ""); prefs.set("draftBeforeEdit", null) })
-      toast(t.noteEdited, () => s.restore(before))
+      toast(t.noteEdited, undo)
       return
     }
     s.add(body)
@@ -204,6 +203,33 @@ export default function Timeline() {
     const undo = s.remove(n.id)
     toast(t.noteDeleted, undo)
   }
+  /** one step back through every change (or forward again); if it happened on another day, that day opens */
+  const back = (redo = false) => {
+    const done = (redo ? s.redo : s.undo)?.()
+    if (!done) return
+    setTray(null)
+    if (editing && done.notes.some((n) => n.id === editing.id)) cancelEdit()
+    const days = done.notes.map((n) => dayKey(n.created))
+    if (scope === "day" && days.length && !days.includes(dayKey(date))) { setDir(0); setWantSession(null); setDate(startOfDay(done.notes[0].created)) }
+    toast((redo ? t.redid : t.undid)(done.what), () => stepBack.current(!redo), redo ? t.undo : t.redo)
+  }
+  const stepBack = useRef(back)
+  stepBack.current = back
+  // web: Cmd/Ctrl+Z and Shift with it (or Ctrl+Y), except where there are words to undo
+  const canStep = search == null && !selected
+  useEffect(() => {
+    if (!web || !canStep) return
+    const key = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase(), el = document.activeElement as HTMLInputElement | null
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.isComposing || (k !== "z" && k !== "y") || (k === "y" && e.metaKey)) return
+      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.value) return
+      if (document.querySelector("[aria-modal=true]")) return
+      e.preventDefault()
+      stepBack.current(k === "y" || e.shiftKey)
+    }
+    window.addEventListener("keydown", key)
+    return () => window.removeEventListener("keydown", key)
+  }, [canStep])
   const startSelect = (n: Note) => {
     setTray(null)
     Keyboard.dismiss()
@@ -407,6 +433,7 @@ export default function Timeline() {
   }, [classic, view, dayTags, daySessions, dayNotes, h, open, setOpen, empty])
 
   // ---- layout ----
+  const undoBelow = phone || (classic && winW < 680) // no room for a fourth button at the top: it stands beside the writing box
   const chat = scope === "day" && view === "chat"
   const colW = Math.min(winW, COLUMN_MAX) - 2 * EDGE
   // wide: long lines never run under the element (its own column on the right); Chat's bubbles keep to the right themselves
@@ -438,6 +465,7 @@ export default function Timeline() {
           centre={selTop ? undefined : <Tabs value={scope === "day" ? view : null} onChange={pickView} size={14} gap={winW < 700 ? 16 : 28} items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k] }))} />}
           chips={selTop ? undefined : (room) => <FilterChips room={room} filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} onFit={setChipsFit} />}
           right={selTop ? cancelBtn : <>
+            {!undoBelow && <View {...tip(t.undoLast)}><IconButton icon="undo" label={t.undoLast} off={!s.undo || !!selected} onPress={() => back()} /></View>}
             <IconButton icon="calendar" label={scope === "day" ? t.weekAndMonth : t.scopes.day} onPress={zoom} />
             {filterBtn}
             {searchBtn}
@@ -509,7 +537,7 @@ export default function Timeline() {
         </Animated.View>
       ) : scope === "day" ? (
         <Animated.View key="compose" entering={FadeIn.duration(160)}>
-          <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={filter} editing={!!editing} onCancelEdit={cancelEdit} />
+          <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={filter} editing={!!editing} onCancelEdit={cancelEdit} onUndo={undoBelow && s.undo ? () => back() : undefined} />
         </Animated.View>
       ) : null}
       </View>

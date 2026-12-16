@@ -39,7 +39,7 @@ const KEEP_FOCUS = isWeb ? ({ onMouseDown: (e: any) => e.preventDefault(), tabIn
 
 /** the bottom of the page: a hairline, "Write a thought…" and the round send button; #tag suggestions or (behind "Aa",
  *  which shows while writing) the format row above the text. The text is the note's Markdown as it is stored. */
-export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [] }: {
+export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [], onUndo }: {
   value: string
   onChange: (s: string) => void
   /** extra: the filter's tags to append to this new note (minus the ones × removed for this message) */
@@ -49,6 +49,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   autoTags?: string[]
   editing?: boolean
   onCancelEdit?: () => void
+  /** phones: a button that undoes the last change to the notes; away while there are words here, so it is not taken for theirs */
+  onUndo?: () => void
 }) {
   const bottom = useSafeAreaInsets().bottom
   const { phone: compact, short } = useDims()
@@ -214,6 +216,12 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       <Text selectable={false} style={inter(500, 13, { color: formats ? th.ink : th.sub })}>Aa</Text>
     </Pressable>
   )
+  const undo = onUndo && !value && !editing && (
+    <Pressable onPress={onUndo} accessibilityRole="button" accessibilityLabel={tr.undoLast} hitSlop={{ top: 4, bottom: 4 }} {...KEEP_FOCUS}
+      style={({ pressed }) => [{ width: 40, height: compact && classic ? 38 : 36, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.4 : 1 }, NO_RING]}>
+      <Icon name="undo" size={18} color={th.sub} />
+    </Pressable>
+  )
   const letter = (f: Format, k = 16) => (
     <Text selectable={false} style={f === "bold" ? inter(700, k, { color: th.ink }) : f === "italic" ? inter(500, k, { color: th.ink, fontStyle: "italic" }) : inter(500, k - 2.5, { color: th.ink })}>{f === "bold" ? "B" : f === "italic" ? "I" : "1."}</Text>
   )
@@ -298,6 +306,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
           )}
           <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
             {field}
+            {undo}
             <Pressable onPress={toggleFormats} accessibilityRole="button" accessibilityLabel={tr.format.toggle} accessibilityState={{ expanded: formats }} hitSlop={{ top: 4, bottom: 4, left: 8, right: 4 }} {...KEEP_FOCUS}
               style={({ pressed }) => [{ width: 24, height: 2 * r, marginLeft: compact ? 2 : 6, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.4 : 1 }, NO_RING]}>
               <Text selectable={false} style={inter(formats ? 600 : 400, 13.5, { color: formats ? th.ink : th.sub })}>Aa</Text>
@@ -350,6 +359,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       )}
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
         {field}
+        {undo}
         {/* quiet "Aa" beside the send button while writing; when the format row is open it sits at that row's end */}
         {writing && !(row && formats && sugg.length === 0) && <View style={{ height: 36, justifyContent: "center", marginLeft: 12 }}>{aa}</View>}
         <Pressable onPress={() => canSend && send()} accessibilityRole="button" accessibilityLabel={editing ? tr.save : tr.send} hitSlop={6}

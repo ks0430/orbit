@@ -6,6 +6,7 @@ chat bubbles, a week of dots, a month calendar, a board of tag bubbles, and a re
 
 Swipe a note left for its tray (status, tags, edit, copy, select, delete), right to mark it done; with a mouse, drag it
 left for the tray, or use the actions that appear beside the note on hover. ‹ › step through the days, and the date opens a month calendar.
+Undo (top bar, or beside the writing box on a phone; Cmd/Ctrl+Z) goes back through every change since the app was opened.
 
 - **App**: Expo (SDK 58) + React Native + TypeScript + Expo Router, Reanimated, Gesture Handler,
   expo-blur, react-native-svg. Runs on iOS, Android and the web.

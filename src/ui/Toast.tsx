@@ -7,8 +7,9 @@ import { Glass } from "./Glass"
 import { useTheme } from "./ThemeProvider"
 import { NO_RING } from "./theme"
 
-type Toast = { label: string; undo?: () => void; id: number }
-const Ctx = createContext<(label: string, undo?: () => void) => void>(() => {})
+/** `word` = on the button instead of "Undo" */
+type Toast = { label: string; undo?: () => void; word?: string; id: number }
+const Ctx = createContext<(label: string, undo?: () => void, word?: string) => void>(() => {})
 export const useToast = () => useContext(Ctx)
 
 /** one flat pill in the inverse colour near the bottom; "Undo" for a few seconds after a delete / edit / merge */
@@ -18,10 +19,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const { inverse: inv, page, classic } = useTheme()
   const bottom = useSafeAreaInsets().bottom
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const show = useCallback((label: string, undo?: () => void) => {
+  const show = useCallback((label: string, undo?: () => void, word?: string) => {
     if (timer.current) clearTimeout(timer.current)
-    setT({ label, undo, id: Date.now() })
-    timer.current = setTimeout(() => setT(null), undo ? 6000 : 2200)
+    setT({ label, undo, word, id: Date.now() })
+    timer.current = setTimeout(() => setT(null), word ? 3200 : undo ? 6000 : 2200) // after an undo: short, it stands over the note that came back
   }, [])
   return (
     <Ctx.Provider value={show}>
@@ -33,16 +34,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <Glass dark radius={22} style={{ flexDirection: "row", alignItems: "center", paddingLeft: 18, paddingRight: t.undo ? 6 : 18, height: 44 }}>
                 <Text style={font(400, 13.5, { color: "#fff" })}>{t.label}</Text>
                 {t.undo && (
-                  <Pressable onPress={() => { t.undo?.(); setT(null) }} accessibilityRole="button" hitSlop={6} style={({ pressed }) => [{ marginLeft: 12, paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.14)", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-                    <Text style={font(600, 13, { color: "#fff" })}>{tr.undo}</Text>
+                  <Pressable onPress={() => { setT(null); t.undo?.() }} accessibilityRole="button" hitSlop={6} style={({ pressed }) => [{ marginLeft: 12, paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.14)", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+                    <Text style={font(600, 13, { color: "#fff" })}>{t.word ?? tr.undo}</Text>
                   </Pressable>
                 )}
               </Glass>
             ) : <View style={{ flexDirection: "row", alignItems: "center", height: 44, borderRadius: 22, paddingLeft: 20, paddingRight: t.undo ? 8 : 20, backgroundColor: inv.bg, boxShadow: `0px 0px 0px 3px ${page}` }}>
               <Text style={font(400, 14, { color: inv.ink })}>{t.label}</Text>
               {t.undo && (
-                <Pressable onPress={() => { t.undo?.(); setT(null) }} accessibilityRole="button" hitSlop={6} style={({ pressed }) => [{ marginLeft: 8, paddingHorizontal: 12, height: 44, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-                  <Text style={font(600, 14, { color: inv.ink })}>{tr.undo}</Text>
+                <Pressable onPress={() => { setT(null); t.undo?.() }} accessibilityRole="button" hitSlop={6} style={({ pressed }) => [{ marginLeft: 8, paddingHorizontal: 12, height: 44, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+                  <Text style={font(600, 14, { color: inv.ink })}>{t.word ?? tr.undo}</Text>
                 </Pressable>
               )}
             </View>}

@@ -4,7 +4,12 @@
  * Never used for the user's own text (notes, tag names).
  */
 
+import type { What } from "./history"
+
 export type Lang = "en" | "zh"
+
+const WHAT_EN: Record<What, string> = { add: "new note", delete: "delete", restore: "restore", edit: "edit", status: "status", tag: "tag change" }
+const WHAT_ZH: Record<What, string> = { add: "新笔记", delete: "删除", restore: "恢复", edit: "修改", status: "状态", tag: "标签设置" }
 
 /** zh* (zh-CN, zh-Hans, zh-TW…) → "zh", anything else → "en" (first preferred language wins) */
 export function detectLang(locales: readonly (string | undefined | null)[]): Lang {
@@ -158,6 +163,10 @@ const en = {
   deletedN: (n: number) => `Deleted ${n}`,
   copied: "Copied",
   undo: "Undo",
+  redo: "Redo",
+  undoLast: "Undo the last change",
+  undid: (w: What) => `Undone: ${WHAT_EN[w]}`,
+  redid: (w: What) => `Redone: ${WHAT_EN[w]}`,
   // composer
   writePlaceholder: "Write a thought…",
   write: "Write a thought",
@@ -340,6 +349,10 @@ const zh: Strings = {
   deletedN: (n) => `已删除 ${n} 条`,
   copied: "已复制",
   undo: "撤销",
+  redo: "重做",
+  undoLast: "撤销上一步",
+  undid: (w) => `已撤销：${WHAT_ZH[w]}`,
+  redid: (w) => `已重做：${WHAT_ZH[w]}`,
   writePlaceholder: "写下一个念头…",
   write: "写下一个念头",
   editing: "编辑中",

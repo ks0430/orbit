@@ -9,6 +9,7 @@ import { config } from "./config"
 import { db } from "./db"
 import type { Row } from "./db.types"
 import { demoNotes } from "./demo"
+import { EMPTY, move, record, what, type Change, type What } from "./history"
 import { markDeleted, newId, renameTag, withStatus, type Note, type Status, type TagState } from "./notes"
 import { prefs } from "./prefs"
 import { secure } from "./secure"
@@ -25,11 +26,14 @@ type Ctx = {
   sync: SyncState
   lastAdded: string | null
   add(body: string): Note
-  edit(id: string, body: string): void
+  edit(id: string, body: string): () => void
   remove(id: string): () => void
   /** one batched soft delete; the undo restores them all */
   removeMany(ids: string[]): () => void
-  restore(n: Note): void
+  /** one step back / forward through every change made since the app was opened (undefined = nothing to undo / redo). It
+   *  returns what it was, the notes it touched, and the way back */
+  undo?: () => Undone | null
+  redo?: () => Undone | null
   /** none / to do / doing / done; bumps `updated` so it syncs */
   setStatus(id: string, status: Status | undefined): void
   /** a tag's colour (undefined = back to the automatic one) */
@@ -42,6 +46,8 @@ type Ctx = {
   signOut(force?: boolean): Promise<boolean>
   syncNow(): Promise<void>
 }
+
+export type Undone = { what: What; notes: Note[] }
 
 const C = createContext<Ctx | null>(null)
 export const useStore = () => useContext(C)!
@@ -62,12 +68,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const tokRef = useRef(tokens)
   tokRef.current = tokens
 
+  const history = useRef(EMPTY)
+  const [can, setCan] = useState({ undo: false, redo: false })
+  const setHistory = useCallback((h: typeof EMPTY) => {
+    history.current = h
+    const undo = h.past.length > 0, redo = h.future.length > 0
+    setCan((c) => (c.undo === undo && c.redo === redo ? c : { undo, redo }))
+  }, [])
+
   const loadNs = useCallback(async (name: string) => {
     ns.current = name
+    setHistory(EMPTY)
     const d = await db.load(name)
     meta.current = d.meta
     setRows(Object.fromEntries(d.rows.map((r) => [`${r.kind}:${r.id}`, r])))
-  }, [])
+  }, [setHistory])
 
   // start: demo (web ?demo=1), a saved account, local-only, or the sign-in screen
   useEffect(() => {
@@ -93,16 +108,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })()
   }, [loadNs])
 
-  const write = useCallback((changed: Row[]) => {
-    setRows((prev) => {
+  const put = useCallback((changed: Row[]) => {
+    const merge = (prev: Record<string, Row>) => {
       const next = { ...prev }
       for (const r of changed) next[`${r.kind}:${r.id}`] = r
       return next
-    })
+    }
+    rowsRef.current = merge(rowsRef.current) // two changes in a row: the second one must see the first
+    setRows(merge)
     db.put(ns.current, changed)
     scheduleSync()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const back = useCallback((dir: "undo" | "redo", id?: number): Undone | null => {
+    const m = move(history.current, dir, (kind, x) => rowsRef.current[`${kind}:${x}`]?.data, Date.now(), id)
+    if (!m) {
+      if (id == null) setHistory(dir === "undo" ? { ...history.current, past: [] } : { ...history.current, future: [] })
+      return null
+    }
+    setHistory(m.history)
+    put(m.rows.map((r) => ({ ...r, dirty: true }) as Row))
+    return { what: what(m.step), notes: m.rows.filter((r) => r.kind === "note").map((r) => r.data as Note) }
+  }, [put, setHistory])
+
+  /** a change the user made: one step of the history. Returns its own undo */
+  const steps = useRef(0)
+  const write = useCallback((changed: Row[]) => {
+    const id = ++steps.current
+    const changes = changed.map((r): Change => ({ kind: r.kind, id: r.id, before: rowsRef.current[`${r.kind}:${r.id}`]?.data, after: r.data }))
+    setHistory(record(history.current, { id, changes }))
+    put(changed)
+    return () => { back("undo", id) }
+  }, [put, back, setHistory])
 
   // ---- sync ----
   const access = useCallback(async () => {
@@ -223,24 +261,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const edit = useCallback((id: string, body: string) => {
     const n = get(id)
-    if (n && n.body !== body) write([noteRow({ ...n, body, updated: Date.now() })])
+    return n && n.body !== body ? write([noteRow({ ...n, body, updated: Date.now() })]) : () => {}
   }, [write])
 
   const remove = useCallback((id: string) => {
     const n = get(id)
-    if (!n) return () => {}
-    write([noteRow({ ...n, deleted: true, updated: Date.now() })])
-    return () => write([noteRow({ ...n, deleted: false, updated: Date.now() })])
+    return n ? write([noteRow({ ...n, deleted: true, updated: Date.now() })]) : () => {}
   }, [write])
 
   const removeMany = useCallback((ids: string[]) => {
     const before = ids.map(get).filter((n): n is Note => !!n && !n.deleted)
-    if (!before.length) return () => {}
-    write(markDeleted(before, true, Date.now()).map(noteRow))
-    return () => write(markDeleted(before, false, Date.now()).map(noteRow))
+    return before.length ? write(markDeleted(before, true, Date.now()).map(noteRow)) : () => {}
   }, [write])
-
-  const restore = useCallback((n: Note) => write([noteRow({ ...n, updated: Date.now() })]), [write])
 
   const setStatus = useCallback((id: string, status: Status | undefined) => {
     const n = get(id)
@@ -257,10 +289,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   const setTagState = useCallback((tag: string, state: TagState["state"]) => {
-    const k = tag.toLowerCase()
-    const before = rowsRef.current[`tag:${k}`]?.data as TagState | undefined
-    write([tagRow(k, { state })])
-    return () => write([tagRow(k, { state: before?.state })])
+    return write([tagRow(tag.toLowerCase(), { state })])
   }, [write]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const setTagColor = useCallback((tag: string, color: string | undefined) => {
@@ -269,18 +298,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const mergeTag = useCallback((from: string, to: string) => {
     const t = Date.now()
-    const before: Note[] = []
     const changed: Row[] = []
     for (const r of Object.values(rowsRef.current)) {
       if (r.kind !== "note" || r.data.deleted) continue
       const body = renameTag(r.data.body, from, to)
-      if (body !== r.data.body) {
-        before.push(r.data)
-        changed.push(noteRow({ ...r.data, body, updated: t }))
-      }
+      if (body !== r.data.body) changed.push(noteRow({ ...r.data, body, updated: t }))
     }
-    write(changed)
-    return () => write(before.map((n) => noteRow({ ...n, updated: Date.now() })))
+    return write(changed)
   }, [write])
 
   // ---- account ----
@@ -318,14 +342,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await secure.set(TOKENS, null)
     await prefs.set("mode", null)
     setTokens(null)
+    setHistory(EMPTY)
     setRows({})
     setMode("signed-out")
     return true
-  }, [syncNow])
+  }, [syncNow, setHistory])
 
+  const undo = useCallback(() => back("undo"), [back]), redo = useCallback(() => back("redo"), [back])
   const value: Ctx = {
     mode, email: tokens?.email ?? "", notes, tags, sync, lastAdded,
-    add, edit, remove, removeMany, restore, setStatus, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
+    add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }

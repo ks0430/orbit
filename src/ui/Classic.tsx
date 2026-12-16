@@ -18,7 +18,7 @@ import { cjk, inter, NO_RING } from "./theme"
 export const CLASSIC_BAR = 46
 
 /** wide: a round glass button; phones: a plain icon, it stands in the glass bar. `on` = dark (a filter is active) */
-export function RoundButton({ icon, onPress, label, on, badge }: { icon: IconName; onPress?: () => void; label: string; on?: boolean; badge?: number }) {
+export function RoundButton({ icon, onPress, label, on, badge, off }: { icon: IconName; onPress?: () => void; label: string; on?: boolean; badge?: number; off?: boolean }) {
   const t = useTheme()
   const panel = t.classic!.panel
   if (usePhone()) return (
@@ -29,9 +29,9 @@ export function RoundButton({ icon, onPress, label, on, badge }: { icon: IconNam
     </Pressable>
   )
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={5} style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.92 : 1 }] }, NO_RING]}>
+    <Pressable onPress={onPress} disabled={off} aria-disabled={off} accessibilityRole="button" accessibilityLabel={label} hitSlop={5} style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.92 : 1 }] }, NO_RING]}>
       <Glass dark={!!on !== panel.dark} radius={19} style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={icon} size={16} color={on ? panel.bg : panel.ink} />
+        <View style={{ opacity: off ? 0.28 : 1 }}><Icon name={icon} size={16} color={on ? panel.bg : panel.ink} /></View>
       </Glass>
       {!!badge && (
         <View pointerEvents="none" style={{ position: "absolute", top: -3, right: -3, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", boxShadow: "0px 2px 6px rgba(0,0,0,0.15)" }}>

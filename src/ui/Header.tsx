@@ -15,12 +15,12 @@ import { useTheme } from "./ThemeProvider"
 import { cjk, EDGE, inter, NO_RING } from "./theme"
 
 /** a plain icon with a comfortable tap area; `on` = a small ink dot (a filter is active), or the count when given */
-export function IconButton({ icon, onPress, label, on, badge, size = 18 }: { icon: IconName; onPress?: () => void; label: string; on?: boolean; badge?: number; size?: number }) {
+export function IconButton({ icon, onPress, label, on, badge, size = 18, off }: { icon: IconName; onPress?: () => void; label: string; on?: boolean; badge?: number; size?: number; /** nothing to do now: pale */ off?: boolean }) {
   const t = useTheme()
-  if (t.classic) return <RoundButton icon={icon} onPress={onPress} label={label} on={on} badge={badge} />
+  if (t.classic) return <RoundButton icon={icon} onPress={onPress} label={label} on={on} badge={badge} off={off} />
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 4, bottom: 4 }}
-      style={({ pressed }) => [{ width: 35, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+    <Pressable onPress={onPress} disabled={off} aria-disabled={off} accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 4, bottom: 4 }}
+      style={({ pressed }) => [{ width: 35, height: 40, alignItems: "center", justifyContent: "center", opacity: off ? 0.28 : pressed ? 0.45 : 1 }, NO_RING]}>
       <Icon name={icon} size={size} />
       {badge ? <Text style={[inter(600, 10.5, { color: t.ink }), { position: "absolute", right: 1, top: 4 }]}>{badge}</Text>
         : on ? <View style={{ position: "absolute", right: 5, top: 9, width: 6, height: 6, borderRadius: 3, backgroundColor: t.ink }} /> : null}

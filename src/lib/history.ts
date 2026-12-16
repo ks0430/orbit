@@ -1,0 +1,64 @@
+/** undo and redo for everything the user changes (pure): each change is one step, a list of rows before and after it.
+ *  Kept for as long as the app is open; changes that arrive from other devices are not steps. */
+import type { Row } from "./db.types"
+import type { Note, TagState } from "./notes"
+
+export type Data = Note | TagState
+/** `before` undefined = the row did not exist yet */
+export type Change = { kind: Row["kind"]; id: string; before?: Data; after: Data }
+export type Step = { id: number; changes: Change[] }
+export type History = { past: Step[]; future: Step[] }
+export type What = "add" | "delete" | "restore" | "edit" | "status" | "tag"
+
+export const EMPTY: History = { past: [], future: [] }
+export const MAX_STEPS = 100
+
+/** the same content, whenever it was written */
+export function same(a: Data | undefined, b: Data | undefined): boolean {
+  const key = (d: any) => JSON.stringify(!d || d.deleted ? null : [d.body, d.status, d.state, d.color, d.merged_into].map((x) => x ?? null))
+  return key(a) === key(b)
+}
+
+/** a new change: it can be undone, and what was undone before it can no longer be redone */
+export function record(h: History, step: Step): History {
+  const changes = step.changes.filter((c) => !same(c.before, c.after))
+  return changes.length ? { past: [...h.past, { ...step, changes }].slice(-MAX_STEPS), future: [] } : h
+}
+
+export type Move = { history: History; step: Step; rows: { kind: Row["kind"]; id: string; data: Data }[] } | null
+
+/** one step back or forward, and the rows to write for it. A row that has been changed since (on another device) is left
+ *  alone; a step with nothing left to do is dropped and the next one is taken. `id` = this step, if it is still the one
+ *  next in line or further back (the "Undo" of a message) */
+export function move(h: History, dir: "undo" | "redo", now: (kind: Row["kind"], id: string) => Data | undefined, t: number, id?: number): Move {
+  const undo = dir === "undo"
+  const from = [...(undo ? h.past : h.future)], to = undo ? h.future : h.past
+  while (from.length) {
+    const i = id == null ? from.length - 1 : from.findIndex((s) => s.id === id)
+    if (i < 0) return null
+    const last = i === from.length - 1
+    const [step] = from.splice(i, 1)
+    const rows = step.changes.filter((c) => same(now(c.kind, c.id), undo ? c.after : c.before)).map((c) => {
+      const want = undo ? c.before : c.after
+      // a row that was not there before is deleted softly, so the deletion reaches the other devices
+      const { deleted, ...rest } = want ?? { ...c.after, deleted: true }
+      return { kind: c.kind, id: c.id, data: { ...rest, ...(deleted ? { deleted } : {}), updated: t } as Data }
+    })
+    if (rows.length) {
+      const other = last ? [...to, step] : to // out of order: it cannot be redone, the later steps stand on it
+      return { history: undo ? { past: from, future: other } : { past: other, future: from }, step, rows }
+    }
+    if (id != null) return null
+  }
+  return null
+}
+
+/** what a step did, for the words shown after undoing it */
+export function what(step: Step): What {
+  const c = step.changes[0], a = c.before as Note | undefined, b = c.after as Note
+  if (c.kind === "tag") return "tag"
+  if (b.deleted) return "delete"
+  if (!a) return "add"
+  if (a.deleted) return "restore"
+  return a.body !== b.body ? "edit" : "status"
+}
