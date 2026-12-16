@@ -17,6 +17,7 @@ chat bubbles, a week of dots, a month calendar, a board of tag bubbles, and a re
 ```
 src/app/        screens (Expo Router): index (Timeline), board, review/[tag], recap, login, auth/callback
 src/lib/        notes.ts (tags, sessions, day/week/month; unit-tested), store.tsx (state + sync),
+                rich.ts (Markdown subset in notes), compose.ts (list / bold / paste edits), htmlToMd.ts (pasted HTML),
                 db.ts / db.web.ts (local store), tokens.ts, google(.web).ts, email.ts (sign-in)
 src/ui/         glass panels, background orbs, header, composer, sheets, day / week / month views
 api/            lambda_function.py (JWT check with the standard library, /sync, /notes, AI hooks)

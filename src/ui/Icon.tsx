@@ -1,6 +1,6 @@
-import Svg, { Circle, Path, Rect } from "react-native-svg"
+import Svg, { Circle, G, Path, Rect } from "react-native-svg"
 
-export type IconName = "search" | "shuffle" | "back" | "more" | "square" | "up" | "chev" | "down" | "close" | "zoom" | "google" | "mail" | "check" | "list" | "sessions" | "chat" | "filter" | "tag"
+export type IconName = "search" | "shuffle" | "back" | "more" | "square" | "up" | "chev" | "down" | "close" | "zoom" | "google" | "mail" | "check" | "list" | "sessions" | "chat" | "filter" | "tag" | "bold" | "italic" | "numbers" | "checklist" | "link"
 
 export function Icon({ name, size = 16, color = "#1c1f24", sw = 1.5 }: { name: IconName; size?: number; color?: string; sw?: number }) {
   const p = { stroke: color, strokeWidth: sw, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const }
@@ -23,6 +23,11 @@ export function Icon({ name, size = 16, color = "#1c1f24", sw = 1.5 }: { name: I
       {/* funnel, symmetric about x=8 and vertically centred (3.4 → 12.6) so it sits in the middle of round buttons */}
       {name === "filter" && <Path d="M2.6 3.4h10.8L9.3 8.3v4.3H6.7V8.3Z" {...p} />}
       {name === "tag" && (<><Path d="M2.8 3.9v3.4c0 .4.2.8.5 1.1l4.6 4.6c.5.5 1.3.5 1.8 0l3.2-3.2c.5-.5.5-1.3 0-1.8L8.3 3.4c-.3-.3-.7-.5-1.1-.5H3.8c-.6 0-1 .4-1 1Z" {...p} /><Circle cx="5.6" cy="5.7" r="0.9" fill={color} /></>)}
+      {name === "bold" && <Path d="M4.8 3h3.9a2.4 2.4 0 0 1 0 4.8H4.8ZM4.8 7.8h4.5a2.6 2.6 0 0 1 0 5.2H4.8Z" {...p} />}
+      {name === "italic" && <Path d="M7 3h4.6M4.4 13H9M9.4 3 6.6 13" {...p} />}
+      {name === "numbers" && <Path d="M7 4.5h6.5M7 11.5h6.5M2.6 3.2l1-.7v4M2.4 10.2c.2-1 1.9-1 1.9.1 0 .8-1.9 1.6-1.9 2.7h2" {...p} />}
+      {name === "checklist" && <Path d="M2.2 4.6l1.1 1.1 2-2.3M2.2 11.2l1.1 1.1 2-2.3M8 4.5h5.5M8 11.5h5.5" {...p} />}
+      {name === "link" && <G transform="scale(0.66667)"><Path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" {...p} strokeWidth={sw * 1.5} /></G>}
       {name === "check" && <Path d="M3.5 8.5 6.5 11.5 12.5 4.5" {...p} />}
       {name === "google" && (
         <>

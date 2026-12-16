@@ -7,10 +7,12 @@ import Animated, {
   Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming,
 } from "react-native-reanimated"
 import { useT } from "../lib/lang"
-import { hhmm, NO_TAG_COLOR, parseTags, splitTags, stripTrailingTags, type Note, type Session, type Status, type TagGroup } from "../lib/notes"
+import { hhmm, NO_TAG_COLOR, parseTags, stripTrailingTags, type Note, type Session, type Status, type TagGroup } from "../lib/notes"
+import { isSimple, parseRich, plain } from "../lib/rich"
 import { DarkVeil, Glass } from "./Glass"
 import { Icon } from "./Icon"
-import { chipColors, dotColor, inlineTagColor, titleColor, useTagColor } from "./tagColor"
+import { RichText } from "./RichText"
+import { chipColors, dotColor, titleColor, useTagColor } from "./tagColor"
 import { TagColorPopover } from "./TagColorPicker"
 import { C, cjk, inter, T } from "./theme"
 
@@ -45,6 +47,8 @@ export type RowHandlers = {
   onToggleSession: (s: { notes: Note[] }) => void
   /** tap a status pill: next status */
   onStatus: (n: Note) => void
+  /** tap a checklist item in a note: tick / untick that line of the body */
+  onCheck: (n: Note, line: number) => void
 }
 
 /** select mode: an empty ring, or a filled circle with a tick (dark on light panels, white on dark ones) */
@@ -117,7 +121,7 @@ function Swipeable({ note, h, children, check = "left", dark }: { note: Note; h:
   if (h.selected) {
     const on = h.selected.has(note.id)
     return (
-      <Pressable onPress={() => h.onToggle(note)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={stripTrailingTags(note.body).slice(0, 60)}>
+      <Pressable onPress={() => h.onToggle(note)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={plain(stripTrailingTags(note.body)).slice(0, 60)}>
         {check === "none" ? children : (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <Check on={on} dark={dark} />
@@ -165,32 +169,30 @@ function QuickTags({ note, h, dark }: { note: Note; h: RowHandlers; dark?: boole
 /** note text + trailing tag chips. Never flex:1: its parents are columns, and on iOS/Android a flex:1 child of a
  *  column grows vertically (in a chat bubble that made the first bubble fill the screen as an empty white box; the
  *  web's flexbox hid it). The callers' wrappers already take the row's remaining width. */
-function Body({ note, strong, dark, size = 15, onStatus }: { note: Note; strong?: boolean; dark?: boolean; size?: number; onStatus?: () => void }) {
-  const color = useTagColor()
+function Body({ note, strong, dark, size = 15, h }: { note: Note; strong?: boolean; dark?: boolean; size?: number; h: RowHandlers }) {
   const tags = parseTags(note.body)
   const text = stripTrailingTags(note.body)
   const inText = new Set(parseTags(text).map((t) => t.toLowerCase()))
   const trailing = tags.filter((t) => !inText.has(t.toLowerCase()))
-  const done = note.status === "done"
-  const ink = done ? (dark ? "#7d838d" : "#949aa4") : dark ? "#fff" : C.text
-  const weight = strong ? 500 : dark ? 300 : 400
+  const simple = isSimple(parseRich(text))
+  // the newest note is a little bolder, but not a structured one: its own bold and headings must stand out
+  const weight = strong && simple ? 500 : dark ? 300 : 400
+  const off = !!h.selected
   const body = text !== "" && (
-    <Text selectable style={cjk(weight, size, { lineHeight: size * 1.5, color: ink, flexShrink: 1 })}>
-      {splitTags(text).map((p, i) => p.tag
-        ? <Text key={i} style={cjk(500, size, { color: done ? ink : inlineTagColor(color(p.tag), dark) })}>{p.text}</Text>
-        : p.text)}
-    </Text>
+    <RichText text={text} size={size} weight={weight} dark={dark} done={note.status === "done"} inert={off} onCheck={off ? undefined : (line) => h.onCheck(note, line)} />
   )
   const chips = trailing.map((t) => <Chip key={t} label={t} on={dark ? "dark" : strong ? "solid" : "light"} />)
-  // with a status: the text keeps the full width (no hanging indent) and the status pill leads the chip row under it,
-  // so text, pill and tags all start on one left edge
-  if (note.status) return (
+  // with a status, or several blocks (lists, headings…): the text keeps the full width and the status pill and chips
+  // get a row under it, so text, pill and tags all start on one left edge
+  if (note.status || !simple) return (
     <View style={{ flexShrink: 1 }}>
       {body}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: body ? 5 : 0 }}>
-        <StatusPill status={note.status} dark={dark} size={size} onPress={onStatus} />
-        {chips}
-      </View>
+      {(note.status || chips.length > 0) && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: !body ? 0 : simple ? 5 : 9 }}>
+          {note.status && <StatusPill status={note.status} dark={dark} size={size} onPress={off ? undefined : () => h.onStatus(note)} />}
+          {chips}
+        </View>
+      )}
     </View>
   )
   return (
@@ -224,7 +226,7 @@ export function DayList({ notes, sessions, h, empty }: { notes: Note[]; sessions
                 )}
                 <Text style={[T.time, { width: 34, paddingTop: 3 }]}>{hhmm(n.created)}</Text>
                 <View style={{ flex: 1 }}>
-                  <Body note={n} strong={last} onStatus={h.selected ? undefined : () => h.onStatus(n)} />
+                  <Body note={n} strong={last} h={h} />
                   <QuickTags note={n} h={h} />
                 </View>
               </View>
@@ -304,7 +306,7 @@ function FoldCard({ isOpen, onPress, notes, h, children }: { isOpen: boolean; on
                 <View style={{ flexDirection: "row", gap: 14, paddingVertical: 8 }}>
                   <Text style={[T.time, { color: C.darkSub, paddingTop: 3 }]}>{hhmm(n.created)}</Text>
                   <View style={{ flex: 1 }}>
-                    <Body note={n} dark size={14.5} strong={false} onStatus={h.selected ? undefined : () => h.onStatus(n)} />
+                    <Body note={n} dark size={14.5} strong={false} h={h} />
                     <QuickTags note={n} h={h} dark />
                   </View>
                 </View>
@@ -400,7 +402,7 @@ export function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandle
                     <View style={{ flexDirection: "row", gap: 14, paddingVertical: 8 }}>
                       <Text style={[T.time, { paddingTop: 3, width: 34 }]}>{hhmm(n.created)}</Text>
                       <View style={{ flex: 1 }}>
-                        <Body note={n} size={14.5} onStatus={h.selected ? undefined : () => h.onStatus(n)} />
+                        <Body note={n} size={14.5} h={h} />
                         <QuickTags note={n} h={h} />
                       </View>
                     </View>
@@ -435,7 +437,7 @@ export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHan
               <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: "flex-end" }}>
                 <Swipeable note={n} h={h}>
                   <Glass dark={dark} radius={20} style={{ maxWidth: bubbleMax, paddingVertical: 10, paddingHorizontal: 16 }}>
-                    <Body note={n} dark={dark} size={14.5} onStatus={h.selected ? undefined : () => h.onStatus(n)} />
+                    <Body note={n} dark={dark} size={14.5} h={h} />
                     <QuickTags note={n} h={h} dark={dark} />
                   </Glass>
                 </Swipeable>

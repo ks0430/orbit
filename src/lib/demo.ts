@@ -5,6 +5,28 @@
 import type { Note, Status } from "./notes"
 
 type K = [day: number, time: string, body: string, status?: Status]
+/** one structured note: shows headings, lists, a checklist, a quote and a link */
+const RICH = `## Weekend by the coast
+Two slow days, **no rush**.
+
+- Ask the cabin for a late checkout, so Sunday morning stays free and nobody has to pack before breakfast
+- Pack light: one bag each
+  - rain jacket
+  - 充电器和雨伞
+- **午饭**：路上买，不做计划
+
+Before we go
+- [x] Check the tyres
+- [ ] Download the offline map
+
+1. Leave at *8:30*
+2. Coffee on the way
+3. Swim if it is warm
+
+> Less planning, more walking.
+
+Notes from [the walking guide](https://example.com/guide) #travel`
+
 const KEY: K[] = [
   [14, "10:31", "开始执行严格的纪律"],
   [14, "10:38", "这个日记是现在最有用的感觉！"],
@@ -23,6 +45,7 @@ const KEY: K[] = [
   [15, "00:31", "睡前再看一眼 watchlist"],
   [15, "09:12", "#work test the import on staging", "todo"],
   [15, "10:05", "ask about the #work review page", "todo"],
+  [15, "11:28", RICH],
   [15, "11:40", "reader as a tool #work #Orbit"],
   [15, "10:36", "早上复盘：昨晚的 B点 两只都没破 #B点"],
   [15, "10:41", "止损放在 B点 下面一点 #Risk"],

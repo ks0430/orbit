@@ -5,10 +5,12 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeOut, LayoutAnimationConfig, runOnJS } from "react-native-reanimated"
+import { tidyDraft } from "../lib/compose"
 import { DAY_VIEWS, initialDayView, type DayView } from "../lib/dayView"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { prefs } from "../lib/prefs"
+import { plain, toggleCheck } from "../lib/rich"
 import { useStore } from "../lib/store"
 import {
   addDays, addTag, dayKey, filterNotes, filterSessions, filterTagGroups, live, nextStatus, notesOnDay, parseDayKey, parseTags, removeTag, sessions as toSessions,
@@ -142,7 +144,7 @@ export default function Timeline() {
 
   // ---- writing ----
   const send = (extra: string[] = []) => {
-    const body = withAutoTags(draft.trim(), editing ? [] : extra)
+    const body = withAutoTags(tidyDraft(draft), editing ? [] : extra)
     if (!draft.trim()) return
     if (editing) {
       const before = editing
@@ -206,6 +208,7 @@ export default function Timeline() {
     onToggle: (n) => setSelected((x) => (x ? toggleGroup(x, [n.id]) : x)),
     onToggleSession: (ss) => setSelected((x) => (x ? toggleGroup(x, ss.notes.map((n) => n.id)) : x)),
     onStatus: (n) => s.setStatus(n.id, nextStatus(n.status)),
+    onCheck: (n, line) => s.edit(n.id, toggleCheck(n.body, line)),
   }
 
   // ---- titles (wide web: the top row's date; phones: the bar title) ----
@@ -239,7 +242,7 @@ export default function Timeline() {
   const filterBtn = <RoundButton icon="filter" dark={filter.length > 0} badge={!phone && !chipsFit ? filter.length : undefined} label={t.filterTags} onPress={() => (Keyboard.dismiss(), setFilterMenu(true))} />
   const searchBtn = <RoundButton icon={search == null ? "search" : "close"} label={search == null ? t.search : t.closeSearch} onPress={() => setSearch(search == null ? "" : null)} />
   const q = search?.trim().toLowerCase() ?? ""
-  const results = q ? all.filter((n) => n.body.toLowerCase().includes(q)).reverse().slice(0, 60) : []
+  const results = q ? all.filter((n) => n.body.toLowerCase().includes(q) || plain(n.body).toLowerCase().includes(q)).reverse().slice(0, 60) : []
 
   return (
     <Screen orbs={orbs}>
@@ -373,7 +376,7 @@ function SearchPanel({ q, setQ, results, onPick }: { q: string; setQ: (s: string
               return (
                 <Pressable key={n.id} onPress={() => onPick(n)} style={{ paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: "rgba(255,255,255,0.7)" }}>
                   <Text style={lang === "zh" ? [T.time, cjk(500, 11, { color: C.sub })] : T.time}>{dates.dayTime(lang, n.created)}</Text>
-                  <Text numberOfLines={2} style={cjk(400, 14.5, { color: C.text, marginTop: 3, lineHeight: 21 })}>{n.body}</Text>
+                  <Text numberOfLines={2} style={cjk(400, 14.5, { color: C.text, marginTop: 3, lineHeight: 21 })}>{plain(n.body)}</Text>
                 </Pressable>
               )
             })}
@@ -425,7 +428,7 @@ function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, 
   return (
     <Sheet open onClose={onClose}>
       <SheetTitle>{dates.stamp(lang, note.created)}</SheetTitle>
-      <Text numberOfLines={3} style={cjk(400, 14.5, { color: C.text, marginHorizontal: 6, marginBottom: 10, lineHeight: 21 })}>{stripTrailingTags(note.body)}</Text>
+      <Text numberOfLines={3} style={cjk(400, 14.5, { color: C.text, marginHorizontal: 6, marginBottom: 10, lineHeight: 21 })}>{plain(stripTrailingTags(note.body))}</Text>
       <Text style={lab}>{tr.statusLabel}</Text>
       <View style={{ flexDirection: "row", gap: 6, marginHorizontal: 2, marginBottom: 14 }}>
         {([undefined, ...STATUSES] as (Status | undefined)[]).map((st) => {

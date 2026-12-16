@@ -3,6 +3,8 @@
  * No React, no storage: unit-tested in notes.test.ts. All dates are in the device's local time.
  */
 
+import { inAtom, inFence, isBareMarker, isBlockLine, isNumberTag, parseRich, plain, tagsIn } from "./rich"
+
 export type Note = {
   id: string
   body: string
@@ -25,45 +27,73 @@ export const SESSION_GAP = 20 * 60 * 1000
 const DAY = 24 * 60 * 60 * 1000
 
 // ---- tags ----
-/** #tag: letters (any script), digits, _ - and . inside; ends at space or punctuation */
-const TAG_RE = /(^|[\s(（,，。;；、])#([\p{L}\p{N}_][\p{L}\p{N}_\-.]*)/gu
-
+// what counts as a #tag (not numbers like "PR #87", not in code, links or URLs): tagsIn in rich.ts
 export function parseTags(body: string): string[] {
   const out: string[] = []
-  for (const m of body.matchAll(TAG_RE)) {
-    const t = m[2].replace(/[.\-]+$/, "")
-    if (t && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t)
-  }
+  for (const { tag: t } of tagsIn(body)) if (!out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t)
   return out
 }
 
+const lastLine = (t: string) => t.slice(t.lastIndexOf("\n") + 1)
+
 /** the text without its trailing tags (they show as chips); tags inside a sentence stay as written */
 export function stripTrailingTags(body: string): string {
-  return body.replace(/(\s*#[\p{L}\p{N}_][\p{L}\p{N}_\-.]*)+\s*$/u, "").trimEnd()
+  const tags = tagsIn(body)
+  let end = body.trimEnd().length
+  for (let i = tags.length - 1; i >= 0; i--) {
+    const t = tags[i]
+    if (body.slice(t.rawEnd, end).trim()) break
+    const rest = body.slice(0, t.start).trimEnd()
+    if (isBareMarker(lastLine(rest)) && rest) break // "- #tag" is a list item, not a trailing tag
+    end = rest.length
+  }
+  return body.slice(0, end)
 }
 
+/** the tag goes on the end; after a list, quote, heading or code block on a line of its own, so it doesn't join the last item */
 export function addTag(body: string, tag: string): string {
   if (parseTags(body).some((t) => t.toLowerCase() === tag.toLowerCase())) return body
-  return `${body.trimEnd()} #${tag}`
+  const b = body.trimEnd()
+  const last = lastLine(b)
+  const inItem = /^[ \t]{2,}\S/.test(last) && parseRich(b).at(-1)?.k === "li" // an indented second line of a list item
+  return `${b}${isBlockLine(last) || inItem ? "\n" : " "}#${tag}`
 }
 
+/** takes the tag out, with the space before it; a line left empty goes too. Other lines stay exactly as they are */
 export function removeTag(body: string, tag: string): string {
-  const esc = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  return body.replace(new RegExp(`(^|\\s)#${esc}(?![\\p{L}\\p{N}_\\-])`, "giu"), "$1").replace(/[ \t]{2,}/g, " ").trim()
+  const k = tag.toLowerCase()
+  let out = body
+  for (const t of [...tagsIn(body)].reverse()) {
+    if (t.tag.toLowerCase() !== k) continue
+    const a = out.lastIndexOf("\n", t.start) + 1
+    const nl = out.indexOf("\n", t.end)
+    const b = nl < 0 ? out.length : nl
+    const before = out.slice(a, t.start), after = out.slice(t.end, b)
+    const lead = !before.trim() || isBareMarker(before)
+    const line = lead ? before + after.trimStart() : before.trimEnd() + after
+    if (!line.trim() || (isBareMarker(line) && before.trim())) out = a > 0 ? out.slice(0, a - 1) + out.slice(b) : out.slice(b).replace(/^\n/, "")
+    else out = out.slice(0, a) + line + out.slice(b)
+  }
+  return out === body ? body : out.trimEnd().replace(/^\n+/, "")
 }
 
-/** rename #from to #to in a note (merge); keeps one copy if both were there */
+/** rename #from to #to where it stands (merge); keeps one copy if both were there */
 export function renameTag(body: string, from: string, to: string): string {
-  if (!parseTags(body).some((t) => t.toLowerCase() === from.toLowerCase())) return body
-  return addTag(removeTag(body, from), to)
+  const f = from.toLowerCase(), tags = tagsIn(body)
+  if (!tags.some((t) => t.tag.toLowerCase() === f)) return body
+  if (f !== to.toLowerCase() && tags.some((t) => t.tag.toLowerCase() === to.toLowerCase())) return removeTag(body, from)
+  let out = body
+  for (const t of [...tags].reverse()) if (t.tag.toLowerCase() === f) out = `${out.slice(0, t.start)}#${to}${out.slice(t.end)}`
+  return out
 }
 
-/** the #word being typed at the cursor, if any: {query, start} */
+/** the #word being typed at the cursor, if any: {query, start}; not for numbers ("#87") or inside code and links */
 export function tagAtCursor(text: string, cursor: number): { query: string; start: number } | null {
   const before = text.slice(0, cursor)
   const m = before.match(/(^|[\s(（,，。;；、])#([\p{L}\p{N}_\-.]*)$/u)
-  if (!m) return null
-  return { query: m[2], start: cursor - m[2].length - 1 }
+  if (!m || isNumberTag(m[2]) || inFence(text, cursor)) return null
+  const start = cursor - m[2].length - 1
+  return inAtom(text, start) ? null : { query: m[2], start }
 }
 
 /** tags by how often they are used (count, then most recent) */
@@ -93,13 +123,10 @@ export function notesWithTag(notes: Note[], tag: string): Note[] {
 export function splitTags(text: string): { text: string; tag?: string }[] {
   const out: { text: string; tag?: string }[] = []
   let i = 0
-  for (const m of text.matchAll(TAG_RE)) {
-    const raw = m[2]
-    const tag = raw.replace(/[.\-]+$/, "")
-    const start = m.index! + m[1].length
+  for (const { tag, start, end } of tagsIn(text)) {
     if (start > i) out.push({ text: text.slice(i, start) })
     out.push({ text: `#${tag}`, tag })
-    i = start + 1 + tag.length
+    i = end
   }
   if (i < text.length) out.push({ text: text.slice(i) })
   return out
@@ -245,12 +272,12 @@ export function toggleGroup(selected: string[], ids: string[]): string[] {
 // ---- sessions ----
 export type Session = { id: string; start: number; end: number; notes: Note[]; title: string }
 
-/** first words of the first note: up to ~12 CJK characters or 4 words */
+/** first words of the first note (its first line with words, no list / heading markers): up to ~12 CJK characters or 4 words */
 export function fallbackTitle(notes: Note[]): string {
   const first = notes.find((n) => stripTrailingTags(n.body).trim()) ?? notes[0]
-  const text = stripTrailingTags(first?.body ?? "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim()
+  const text = plain(stripTrailingTags(first?.body ?? "")).split("\n").map((l) => l.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim()).find(Boolean)
   if (!text) return "Untitled"
-  const firstLine = text.split(/[\n。！？!?]/)[0].trim() || text
+  const firstLine = text.split(/[。！？!?]/)[0].trim() || text
   const cjk = /[㐀-鿿]/.test(firstLine)
   if (cjk) return firstLine.length > 12 ? `${firstLine.slice(0, 12)}…` : firstLine
   const words = firstLine.split(" ")

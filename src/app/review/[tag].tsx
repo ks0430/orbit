@@ -8,10 +8,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { dates } from "../../lib/i18n"
 import { useT } from "../../lib/lang"
 import { arcLine, dayKey, live, notesWithTag, stripTrailingTags, tagCounts } from "../../lib/notes"
+import { isSimple, parseRich, plain, toggleCheck } from "../../lib/rich"
 import { useStore } from "../../lib/store"
 import { Glass } from "../../ui/Glass"
 import { Header, RoundButton } from "../../ui/Header"
 import { usePhone } from "../../ui/compact"
+import { RichText } from "../../ui/RichText"
 import { Screen } from "../../ui/Screen"
 import { Sheet, SheetAction, SheetTitle } from "../../ui/Sheet"
 import { useToast } from "../../ui/Toast"
@@ -78,7 +80,9 @@ export default function Review() {
               return (
                 <View key={n.id} style={{ paddingVertical: 13, borderTopWidth: i ? 1 : 0, borderTopColor: "rgba(255,255,255,0.7)" }}>
                   <Text style={lang === "zh" ? [T.time, cjk(500, 11, { color: C.sub })] : T.time}>{dates.stampShort(lang, n.created, Date.now())}</Text>
-                  <Text numberOfLines={all ? undefined : 2} style={cjk(i === shown.length - 1 ? 500 : 400, 14.5, { color: C.text, marginTop: 3, lineHeight: 21.75 })}>{stripTrailingTags(n.body)}</Text>
+                  {all
+                    ? <View style={{ marginTop: 3 }}><RichText text={stripTrailingTags(n.body)} size={14.5} weight={i === shown.length - 1 && isSimple(parseRich(stripTrailingTags(n.body))) ? 500 : 400} onCheck={(line) => s.edit(n.id, toggleCheck(n.body, line))} /></View>
+                    : <Text numberOfLines={2} style={cjk(i === shown.length - 1 ? 500 : 400, 14.5, { color: C.text, marginTop: 3, lineHeight: 21.75 })}>{plain(stripTrailingTags(n.body))}</Text>}
                 </View>
               )
             })}

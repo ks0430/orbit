@@ -134,6 +134,7 @@ const en = {
   cancelEdit: "Cancel edit",
   save: "Save",
   send: "Send",
+  format: { toggle: "Formatting", bold: "Bold", italic: "Italic", bullet: "Bullet list", number: "Numbered list", check: "Checklist", link: "Link" },
   // rows
   noTagsHint: "No tags yet: type #tag in a note",
   addTag: (t: string) => `Add tag ${t}`,
@@ -274,6 +275,7 @@ const zh: Strings = {
   cancelEdit: "取消编辑",
   save: "保存",
   send: "发送",
+  format: { toggle: "格式", bold: "加粗", italic: "斜体", bullet: "项目符号", number: "编号列表", check: "待办清单", link: "链接" },
   noTagsHint: "还没有标签：在念头里写 #标签",
   addTag: (t) => `添加标签 ${t}`,
   hours: ["0时", "12", "24"],
