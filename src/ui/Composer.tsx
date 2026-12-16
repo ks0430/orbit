@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Enter } from "./Enter"
 import { Platform, Pressable, ScrollView, Text, TextInput, View, type TextInputInstance } from "react-native"
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
@@ -8,6 +8,7 @@ import { tagAtCursor } from "../lib/notes"
 import { usePhone } from "./compact"
 import { Glass } from "./Glass"
 import { Icon } from "./Icon"
+import { chipColors, useTagColor } from "./tagColor"
 import { C, cjk, inter } from "./theme"
 
 // a fine pointer (mouse/trackpad) = desktop browser with a keyboard
@@ -18,11 +19,14 @@ const KEYBOARD_ENTER_SENDS = Platform.OS === "web" && typeof window !== "undefin
 const NATIVE_H = { minHeight: 22, maxHeight: 132 }
 
 /** the glass pill at the bottom: "Write a thought…", #tag suggestions, round dark send button */
-export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit }: {
+export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [] }: {
   value: string
   onChange: (s: string) => void
-  onSend: () => void
+  /** extra: the filter's tags to append to this new note (minus the ones × removed for this message) */
+  onSend: (extra: string[]) => void
   tags: string[]
+  /** while a tag filter is on: these tags are added to every new note ("adds Orbit × 灵感 ×") */
+  autoTags?: string[]
   editing?: boolean
   onCancelEdit?: () => void
 }) {
@@ -32,6 +36,13 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
   const [sel, setSel] = useState({ start: value.length, end: value.length })
   const [h, setH] = useState(22)
   const input = useRef<TextInputInstance>(null)
+  const color = useTagColor()
+  // auto tags left off the current message; they come back after sending or when the filter changes
+  const [skip, setSkip] = useState<string[]>([])
+  const autoKey = autoTags.join("\n")
+  useEffect(() => setSkip([]), [autoKey])
+  const adds = editing ? [] : autoTags.filter((t) => !skip.includes(t))
+  const send = () => { onSend(adds); setSkip([]) }
   // web: the browser's scrollHeight never drops below the current height, so measure at 0px each time
   // (otherwise the field grows with Enter but never shrinks back when lines are deleted)
   useLayoutEffect(() => {
@@ -87,7 +98,23 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
           </ScrollView>
         </Animated.View>
       )}
-      <Glass radius={compact ? 24 : 29} style={{ minHeight: compact ? 48 : 58, flexDirection: "row", alignItems: "flex-end", paddingLeft: compact ? 18 : 22, paddingRight: compact ? 5 : 7, paddingVertical: compact ? 5 : 7 }}>
+      <Glass radius={compact ? 24 : 29} style={{ minHeight: compact ? 48 : 58, paddingLeft: compact ? 18 : 22, paddingRight: compact ? 5 : 7, paddingVertical: compact ? 5 : 7 }}>
+        {adds.length > 0 && (
+          <Enter duration={160} layer={false} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingTop: compact ? 5 : 6, paddingBottom: 2 }}>
+            <Text style={font(400, 11.5, { color: C.sub, marginRight: 2 })}>{tr.adds}</Text>
+            {adds.map((t) => {
+              const c = chipColors(color(t), "light")
+              return (
+                <Pressable key={t} onPress={() => setSkip((x) => [...x, t])} accessibilityLabel={tr.skipAutoTag(t)}
+                  style={[{ flexDirection: "row", alignItems: "center", height: 24, paddingLeft: 9, paddingRight: 7, borderRadius: 12, backgroundColor: c.bg }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}>
+                  <Text style={cjk(500, 12, { color: c.fg })}>{t}</Text>
+                  <View style={{ marginLeft: 4 }}><Icon name="close" size={9} color={c.fg} sw={1.8} /></View>
+                </Pressable>
+              )
+            })}
+          </Enter>
+        )}
+        <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
         <TextInput
           ref={input}
           value={value}
@@ -104,15 +131,16 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit 
             if (ne.isComposing || ne.keyCode === 229 || ne.shiftKey || e.shiftKey) return
             if (!KEYBOARD_ENTER_SENDS && !(ne.metaKey || ne.ctrlKey || e.metaKey || e.ctrlKey)) return
             e.preventDefault?.()
-            if (canSend) onSend()
+            if (canSend) send()
           }}
           style={[cjk(300, 15, { color: C.text, lineHeight: 22 }), { flex: 1, ...(Platform.OS === "web" ? { height: h } : NATIVE_H), marginBottom: compact ? 8 : 11, paddingTop: 0, paddingBottom: 0, outlineStyle: "none" } as any]}
           accessibilityLabel={tr.write}
         />
-        <Pressable onPress={() => canSend && onSend()} accessibilityLabel={editing ? tr.save : tr.send} hitSlop={6}
+        <Pressable onPress={() => canSend && send()} accessibilityLabel={editing ? tr.save : tr.send} hitSlop={6}
           style={({ pressed }) => ({ width: compact ? 38 : 44, height: compact ? 38 : 44, borderRadius: compact ? 19 : 22, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", marginLeft: 8, opacity: canSend ? 1 : 0.85, transform: [{ scale: pressed ? 0.9 : 1 }] })}>
           <Icon name={editing ? "check" : "up"} size={15} color="#fff" sw={1.7} />
         </Pressable>
+        </View>
       </Glass>
     </View>
   )

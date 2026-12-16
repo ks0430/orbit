@@ -11,9 +11,15 @@ export type Note = {
   /** last change (ms); sync keeps the newest */
   updated: number
   deleted?: boolean
+  /** optional task status; none = a plain thought */
+  status?: Status
 }
 
-export type TagState = { name: string; state?: "keep" | "archived"; merged_into?: string; updated: number; deleted?: boolean }
+export type Status = "todo" | "doing" | "done"
+export const STATUSES: Status[] = ["todo", "doing", "done"]
+
+/** a tag's settings: review state and (optional) a colour the user picked; synced like notes */
+export type TagState = { name: string; state?: "keep" | "archived"; merged_into?: string; color?: string; updated: number; deleted?: boolean }
 
 export const SESSION_GAP = 20 * 60 * 1000
 const DAY = 24 * 60 * 60 * 1000
@@ -82,6 +88,115 @@ export function notesWithTag(notes: Note[], tag: string): Note[] {
   const k = tag.toLowerCase()
   return sortNotes(notes.filter((n) => parseTags(n.body).some((t) => t.toLowerCase() === k)))
 }
+
+/** the text cut into plain parts and #tag parts (tags anywhere in the text: start, middle, end) */
+export function splitTags(text: string): { text: string; tag?: string }[] {
+  const out: { text: string; tag?: string }[] = []
+  let i = 0
+  for (const m of text.matchAll(TAG_RE)) {
+    const raw = m[2]
+    const tag = raw.replace(/[.\-]+$/, "")
+    const start = m.index! + m[1].length
+    if (start > i) out.push({ text: text.slice(i, start) })
+    out.push({ text: `#${tag}`, tag })
+    i = start + 1 + tag.length
+  }
+  if (i < text.length) out.push({ text: text.slice(i) })
+  return out
+}
+
+// ---- status ----
+/** tapping a status pill: none → to do → doing → done → none */
+export function nextStatus(s?: Status): Status | undefined {
+  return s === undefined ? "todo" : s === "todo" ? "doing" : s === "doing" ? "done" : undefined
+}
+
+/** a copy with the new status (undefined removes it) and a fresh `updated` */
+export function withStatus(n: Note, status: Status | undefined, t: number): Note {
+  const { status: _old, ...rest } = n
+  return status ? { ...rest, status, updated: t } : { ...rest, updated: t }
+}
+
+export function statusCounts(notes: Note[]): Record<Status, number> {
+  const c = { todo: 0, doing: 0, done: 0 }
+  for (const n of notes) if (n.status) c[n.status]++
+  return c
+}
+
+// ---- tag colours ----
+/** soft palette: blue, sage, sand, rose, lavender, teal, slate */
+export const TAG_COLORS = ["#5B7DB1", "#6E9A7E", "#B8935A", "#B9707A", "#8B7BB8", "#4E9A9C", "#7A8494"]
+export const NO_TAG_COLOR = "#A3A9B3"
+
+/** the tag's colour: the one the user picked, else one from the palette by hashing the name (case-insensitive) */
+export function tagColor(tag: string, states?: Record<string, TagState>): string {
+  const k = tag.toLowerCase()
+  const picked = states?.[k]?.color
+  if (picked && /^#[0-9a-f]{6}$/i.test(picked)) return picked
+  let h = 2166136261
+  for (const ch of k) {
+    h ^= ch.codePointAt(0)!
+    h = Math.imul(h, 16777619) >>> 0
+  }
+  return TAG_COLORS[h % TAG_COLORS.length]
+}
+
+// ---- tag groups (Sessions · Tags) ----
+export type TagGroup = { id: string; tag: string | null; start: number; end: number; notes: Note[]; counts: Record<Status, number> }
+
+/** one group per tag (a note with several tags is in each), in order of the tag's first note; untagged notes last */
+export function tagGroups(notes: Note[]): TagGroup[] {
+  const map = new Map<string, TagGroup>()
+  const none: Note[] = []
+  for (const n of sortNotes(live(notes))) {
+    const tags = parseTags(n.body)
+    if (!tags.length) none.push(n)
+    for (const t of tags) {
+      const k = t.toLowerCase()
+      const g = map.get(k) ?? { id: `tag:${k}`, tag: t, start: n.created, end: n.created, notes: [], counts: { todo: 0, doing: 0, done: 0 } }
+      g.notes.push(n)
+      g.end = n.created
+      map.set(k, g)
+    }
+  }
+  const out = [...map.values()]
+  if (none.length) out.push({ id: "tag:", tag: null, start: none[0].created, end: none[none.length - 1].created, notes: none, counts: { todo: 0, doing: 0, done: 0 } })
+  for (const g of out) g.counts = statusCounts(g.notes)
+  return out
+}
+
+// ---- tag filter (global, any of the ticked tags) ----
+/** does the note have any of the filter's tags (case-insensitive)? an empty filter matches everything */
+export function matchesFilter(n: Note, filter: string[]): boolean {
+  if (!filter.length) return true
+  const want = new Set(filter.map((t) => t.toLowerCase()))
+  return parseTags(n.body).some((t) => want.has(t.toLowerCase()))
+}
+
+export const filterNotes = (notes: Note[], filter: string[]): Note[] => (filter.length ? notes.filter((n) => matchesFilter(n, filter)) : notes)
+
+/** sessions keep their boundaries from all notes; with a filter each keeps only its matching notes (`total` = all of
+ *  them, for "5 of 11 notes") and sessions without a match are dropped */
+export function filterSessions(ss: Session[], filter: string[]): (Session & { total?: number })[] {
+  if (!filter.length) return ss
+  return ss.map((s) => ({ ...s, notes: filterNotes(s.notes, filter), total: s.notes.length })).filter((s) => s.notes.length > 0)
+}
+
+/** Tags mode with a filter: only the ticked tags' cards (no "No tag" card) */
+export function filterTagGroups(groups: TagGroup[], filter: string[]): TagGroup[] {
+  if (!filter.length) return groups
+  const want = new Set(filter.map((t) => t.toLowerCase()))
+  return groups.filter((g) => g.tag !== null && want.has(g.tag.toLowerCase()))
+}
+
+/** add or remove a tag from the filter (case-insensitive) */
+export function toggleFilter(filter: string[], tag: string): string[] {
+  const k = tag.toLowerCase()
+  return filter.some((t) => t.toLowerCase() === k) ? filter.filter((t) => t.toLowerCase() !== k) : [...filter, tag]
+}
+
+/** a new note written while filtering: the filter's tags go on the end as trailing tags (ones already written are skipped) */
+export const withAutoTags = (body: string, tags: string[]): string => tags.reduce((b, t) => addTag(b, t), body)
 
 // ---- time ----
 export function dayKey(t: number | Date): string {

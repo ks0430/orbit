@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   addTag, arcLine, countsByDay, dailySeries, fallbackTitle, markDeleted, monthGrid, notesOnDay, parseTags, removeTag, renameTag,
   sessions, stripTrailingTags, tagAtCursor, tagCounts, toggleGroup, week, type Note,
+  nextStatus, splitTags, filterNotes, filterSessions, filterTagGroups, matchesFilter, toggleFilter, withAutoTags, statusCounts, tagColor, tagGroups, TAG_COLORS, withStatus,
 } from "./notes"
 
 const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).getTime()
@@ -110,5 +111,109 @@ describe("bulk select + delete", () => {
     expect(del.every((x) => x.deleted && x.updated === 500 && x.body === "note")).toBe(true)
     const back = markDeleted([a, b], false, 600)
     expect(back.every((x) => x.deleted === false && x.updated === 600)).toBe(true)
+  })
+})
+
+describe("status", () => {
+  it("cycles none → todo → doing → done → none", () => {
+    expect(nextStatus(undefined)).toBe("todo")
+    expect(nextStatus("todo")).toBe("doing")
+    expect(nextStatus("doing")).toBe("done")
+    expect(nextStatus("done")).toBeUndefined()
+  })
+  it("sets and clears the status with a new updated stamp", () => {
+    const a = n(at(15, 9, 0))
+    const b = withStatus(a, "doing", 99)
+    expect(b).toMatchObject({ status: "doing", updated: 99, body: a.body })
+    const c = withStatus(b, undefined, 100)
+    expect("status" in c).toBe(false)
+    expect(c.updated).toBe(100)
+  })
+  it("counts statuses", () => {
+    const ns = [{ ...n(1), status: "todo" as const }, { ...n(2), status: "todo" as const }, { ...n(3), status: "done" as const }, n(4)]
+    expect(statusCounts(ns)).toEqual({ todo: 2, doing: 0, done: 1 })
+  })
+})
+
+describe("tag colours", () => {
+  it("hashes the name into the palette, ignoring case, stable", () => {
+    for (const t of ["matrak", "Orbit", "B点", "心态", "x"]) expect(TAG_COLORS).toContain(tagColor(t))
+    expect(tagColor("Matrak")).toBe(tagColor("matrak"))
+    expect(tagColor("orbit")).toBe(tagColor("orbit"))
+    const used = new Set(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"].map((t) => tagColor(t)))
+    expect(used.size).toBeGreaterThan(3)
+  })
+  it("uses the colour the user picked", () => {
+    const states = { matrak: { name: "matrak", color: "#B9707A", updated: 1 } }
+    expect(tagColor("Matrak", states)).toBe("#B9707A")
+    expect(tagColor("other", states)).toBe(tagColor("other"))
+    expect(tagColor("matrak", { matrak: { name: "matrak", color: "red", updated: 1 } })).toBe(tagColor("matrak"))
+  })
+})
+
+describe("inline tags", () => {
+  it("splits leading, middle and trailing tags", () => {
+    expect(splitTags("#matrak test")).toEqual([{ text: "#matrak", tag: "matrak" }, { text: " test" }])
+    expect(splitTags("foo #x bar")).toEqual([{ text: "foo " }, { text: "#x", tag: "x" }, { text: " bar" }])
+    expect(splitTags("plain C# text")).toEqual([{ text: "plain C# text" }])
+    expect(splitTags("see #risk-mgmt.")).toEqual([{ text: "see " }, { text: "#risk-mgmt", tag: "risk-mgmt" }, { text: "." }])
+    expect(splitTags("").length).toBe(0)
+  })
+})
+
+describe("tag groups", () => {
+  it("one group per tag in first-use order, multi-tag notes in each, untagged last", () => {
+    const a = n(at(15, 0, 16), "idea #Orbit")
+    const b = { ...n(at(15, 9, 12), "call #matrak #orbit"), status: "todo" as const }
+    const c = n(at(15, 9, 30), "plain")
+    const d = { ...n(at(15, 11, 40), "#matrak test"), status: "done" as const }
+    const e = { ...n(at(15, 12, 0), "gone #matrak"), deleted: true }
+    const g = tagGroups([d, c, b, a, e])
+    expect(g.map((x) => x.tag)).toEqual(["Orbit", "matrak", null])
+    expect(g[0].notes.map((x) => x.id)).toEqual([a.id, b.id])
+    expect(g[1].notes.map((x) => x.id)).toEqual([b.id, d.id])
+    expect(g[1]).toMatchObject({ start: b.created, end: d.created, counts: { todo: 1, doing: 0, done: 1 } })
+    expect(g[2].notes.map((x) => x.id)).toEqual([c.id])
+    expect(new Set(g.map((x) => x.id)).size).toBe(3)
+  })
+})
+
+
+describe("tag filter", () => {
+  const a = n(at(15, 0, 15), "idea #Orbit")
+  const b = n(at(15, 0, 20), "plain")
+  const c = n(at(15, 0, 25), "game #灵感")
+  const d = n(at(15, 0, 30), "#matrak test")
+  const e = n(at(15, 21, 2), "colours #orbit #灵感")
+  const all = [a, b, c, d, e]
+  it("matches any of the ticked tags, case-insensitive; empty = everything", () => {
+    expect(filterNotes(all, [])).toBe(all)
+    expect(filterNotes(all, ["orbit"]).map((x) => x.id)).toEqual([a.id, e.id])
+    expect(filterNotes(all, ["ORBIT", "灵感"]).map((x) => x.id)).toEqual([a.id, c.id, e.id])
+    expect(matchesFilter(d, ["matrak"])).toBe(true)
+    expect(matchesFilter(b, ["matrak"])).toBe(false)
+  })
+  it("sessions keep their notes count as total and drop sessions without a match", () => {
+    const ss = sessions(all)
+    expect(ss.map((s) => s.notes.length)).toEqual([4, 1])
+    const f = filterSessions(ss, ["灵感"])
+    expect(f.map((s) => [s.notes.length, s.total])).toEqual([[1, 4], [1, 1]])
+    expect(filterSessions(ss, ["matrak"]).length).toBe(1)
+    expect(filterSessions(ss, [])).toBe(ss)
+  })
+  it("Tags mode shows only the ticked tags, never No tag", () => {
+    const g = tagGroups(all)
+    expect(g.map((x) => x.tag)).toEqual(["Orbit", "灵感", "matrak", null])
+    expect(filterTagGroups(g, ["orbit", "matrak"]).map((x) => x.tag)).toEqual(["Orbit", "matrak"])
+    expect(filterTagGroups(g, [])).toBe(g)
+  })
+  it("toggles tags in and out", () => {
+    expect(toggleFilter([], "Orbit")).toEqual(["Orbit"])
+    expect(toggleFilter(["Orbit", "灵感"], "orbit")).toEqual(["灵感"])
+  })
+  it("appends the filter's tags to a new note, skipping ones already written", () => {
+    expect(withAutoTags("Filter works everywhere", ["Orbit", "灵感"])).toBe("Filter works everywhere #Orbit #灵感")
+    expect(withAutoTags("#orbit idea", ["Orbit", "灵感"])).toBe("#orbit idea #灵感")
+    expect(withAutoTags("text", [])).toBe("text")
   })
 })

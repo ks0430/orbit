@@ -13,8 +13,12 @@ export function RoundButton({ icon, onPress, label, dark }: { icon: IconName; on
   if (usePhone())
     return (
       <Pressable onPress={onPress} accessibilityLabel={label} hitSlop={4}
-        style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
-        <Icon name={icon} size={17} color={C.text} />
+        style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1, outlineStyle: "none" } as any)}>
+        {dark ? (
+          <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: C.ink, alignItems: "center", justifyContent: "center" }}>
+            <Icon name={icon} size={15} color="#fff" />
+          </View>
+        ) : <Icon name={icon} size={17} color={C.text} />}
       </Pressable>
     )
   return (
@@ -43,7 +47,7 @@ export function Header({ section, right, left, title, onTitle, titleLabel }: {
       <Glass radius={0} shadow={false} style={{ paddingTop: top, zIndex: 5, boxShadow: "0px 6px 18px rgba(50,60,80,0.08)" }}>
         <View style={{ height: BAR_H, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10 }}>
           {title != null && (
-            <View pointerEvents="box-none" style={{ position: "absolute", left: 96, right: 96, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+            <View pointerEvents="box-none" style={{ position: "absolute", left: 118, right: 118, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
               <Pressable onPress={onTitle} disabled={!onTitle} accessibilityRole={onTitle ? "button" : undefined} accessibilityLabel={titleLabel} hitSlop={6}
                 style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", maxWidth: "100%", paddingHorizontal: 8, paddingVertical: 6, opacity: pressed ? 0.5 : 1 })}>
                 <Text numberOfLines={1} style={font(600, 15, { color: C.text, letterSpacing: zh ? 0.5 : 0 })}>{title}</Text>

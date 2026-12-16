@@ -10,18 +10,20 @@ import { useT } from "../lib/lang"
 import { prefs } from "../lib/prefs"
 import { useStore } from "../lib/store"
 import {
-  addDays, addTag, dayKey, live, notesOnDay, parseDayKey, parseTags, removeTag, sessions as toSessions,
-  sortNotes, startOfDay, stripTrailingTags, tagCounts, toggleGroup, week, type Note,
+  addDays, addTag, dayKey, filterNotes, filterSessions, filterTagGroups, live, nextStatus, notesOnDay, parseDayKey, parseTags, removeTag, sessions as toSessions,
+  sortNotes, startOfDay, stripTrailingTags, tagCounts, tagGroups, toggleFilter, toggleGroup, withAutoTags, week, withStatus, STATUSES, type Note, type Status,
 } from "../lib/notes"
 import type { OrbSpec } from "../ui/Background"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { usePhone } from "../ui/compact"
 import { Composer } from "../ui/Composer"
-import { DayChat, DayList, DaySessions, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
+import { DayChat, DayList, DaySessions, DayTags, SessionsBar, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
 import { Glass } from "../ui/Glass"
 import { Header, RoundButton, Segmented, TitleBlock } from "../ui/Header"
 import { Icon, type IconName } from "../ui/Icon"
 import { PickMenu } from "../ui/Menu"
+import { FilterStrip, TagFilterMenu } from "../ui/TagFilter"
+import { chipColors, useTagColor } from "../ui/tagColor"
 import { Screen } from "../ui/Screen"
 import { Divider, Sheet, SheetAction, SheetTitle } from "../ui/Sheet"
 import { useToast } from "../ui/Toast"
@@ -30,6 +32,7 @@ import { MonthView, WeekView } from "../ui/ZoomViews"
 
 type Scope = "day" | "week" | "month"
 type DayView = "list" | "sessions" | "chat"
+type SessMode = "time" | "tags"
 
 const ORBS: Record<string, OrbSpec[]> = {
   list: [{ left: -90, top: 240, size: 280 }, { dark: true, right: -70, top: 470, size: 240 }],
@@ -56,6 +59,12 @@ export default function Timeline() {
   const [quickFor, setQuickFor] = useState<string | null>(null)
   const [search, setSearch] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
+  // Sessions view: by time (sessions) or by tag; Tags mode has its own open card
+  const [sessMode, setSessModeRaw] = useState<SessMode>("time")
+  const [tagOpen, setTagOpen] = useState<string | null>(null)
+  // the tag filter: global (every day / week / month view), notes with ANY of these tags; [] = off
+  const [filter, setFilterRaw] = useState<string[]>([])
+  const [filterMenu, setFilterMenu] = useState(false)
   const scroll = useRef<ScrollViewInstance>(null)
   const phone = usePhone() // chat-style: one slim top bar, no big title / segmented row
   // wide web: the scroll area reaches 32px past the centred column on each side, so card / bubble shadows fade out
@@ -68,12 +77,21 @@ export default function Timeline() {
   // only follow content growth while the reader is at the bottom: once they scroll up (e.g. to read an expanded
   // session), size changes must not yank the list back down
   const atBottom = useRef(true)
-  useEffect(() => { atBottom.current = true }, [date, view, scope])
+  useEffect(() => { atBottom.current = true }, [date, view, scope]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the draft survives closing the app
   useEffect(() => { prefs.get("draft").then((d) => d && setDraft(d)) }, [])
   useEffect(() => { if (!editing) prefs.set("draft", draft || null) }, [draft, editing])
   useEffect(() => { prefs.get("dayView").then((v) => !params.view && v && setView(v as DayView)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    prefs.get("sessionsMode").then((v) => !params.session && (v === "time" || v === "tags") && setSessModeRaw(v))
+    prefs.get("tagFilter").then((v) => {
+      try { const f = v ? JSON.parse(v) : []; if (Array.isArray(f)) setFilterRaw(f.filter((x) => typeof x === "string")) } catch {}
+    })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const setSessMode = (m: SessMode) => { setSessModeRaw(m); prefs.set("sessionsMode", m) }
+  const setFilter = (f: string[]) => { setFilterRaw(f); prefs.set("tagFilter", f.length ? JSON.stringify(f) : null) }
+  useEffect(() => setTagOpen(null), [date])
 
   // leaving the day / view / scope (or opening search) ends select mode; Esc cancels it on web
   useEffect(() => setSelected(null), [date, view, scope, search != null])
@@ -85,9 +103,13 @@ export default function Timeline() {
   }, [selected != null]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = useMemo(() => sortNotes(live(s.notes)), [s.notes])
-  const dayNotes = useMemo(() => notesOnDay(all, date), [all, date])
-  const daySessions = useMemo(() => toSessions(dayNotes), [dayNotes])
+  const filtered = useMemo(() => filterNotes(all, filter), [all, filter]) // what List / Chat / week / month show
+  const dayAll = useMemo(() => notesOnDay(all, date), [all, date])
+  const dayNotes = useMemo(() => filterNotes(dayAll, filter), [dayAll, filter])
+  // sessions keep their boundaries from all the day's notes; with a filter only matching notes ("5 of 11 notes")
+  const daySessions = useMemo(() => filterSessions(toSessions(dayAll), filter), [dayAll, filter])
   const [open, setOpen] = useDaySessionOpen(daySessions, wantSession)
+  const dayTags = useMemo(() => filterTagGroups(tagGroups(dayAll), filter), [dayAll, filter])
   const tagList = useMemo(() => tagCounts(all), [all])
   const recentTags = useMemo(() => [...tagList].sort((a, b) => b.last - a.last).map((t) => t.tag), [tagList])
   const topTags = tagList.map((t) => t.tag)
@@ -111,9 +133,9 @@ export default function Timeline() {
     })
 
   // ---- writing ----
-  const send = () => {
-    const body = draft.trim()
-    if (!body) return
+  const send = (extra: string[] = []) => {
+    const body = withAutoTags(draft.trim(), editing ? [] : extra)
+    if (!draft.trim()) return
     if (editing) {
       const before = editing
       s.edit(editing.id, body)
@@ -129,7 +151,8 @@ export default function Timeline() {
       setScope("day")
       setDate(today)
     }
-    if (view === "sessions") pinUntil.current = Date.now() + 600
+    if (view === "sessions" && sessMode === "tags") { /* the note joins its tag card; no scrolling */ }
+    else if (view === "sessions") pinUntil.current = Date.now() + 600
     else justSent.current = true // one smooth scroll when the new note lands (see onContentSizeChange)
   }
   const startEdit = (n: Note) => {
@@ -174,6 +197,7 @@ export default function Timeline() {
     selected: selSet,
     onToggle: (n) => setSelected((x) => (x ? toggleGroup(x, [n.id]) : x)),
     onToggleSession: (ss) => setSelected((x) => (x ? toggleGroup(x, ss.notes.map((n) => n.id)) : x)),
+    onStatus: (n) => s.setStatus(n.id, nextStatus(n.status)),
   }
 
   // ---- titles ----
@@ -188,7 +212,7 @@ export default function Timeline() {
     small = dates.year(lang, date)
     big = dates.month(lang, date)
   }
-  const empty = dayKey(date) === dayKey(today) ? t.emptyToday : t.emptyDay
+  const empty = filter.length && dayAll.length ? t.filterEmpty : dayKey(date) === dayKey(today) ? t.emptyToday : t.emptyDay
   const orbs = ORBS[scope === "day" ? view : scope]
 
   const setDayView = (v: DayView) => { setView(v); prefs.set("dayView", v) }
@@ -203,6 +227,7 @@ export default function Timeline() {
     setScope("day")
     setDayView(k as DayView)
   }
+  const filterBtn = <RoundButton icon="filter" dark={filter.length > 0} label={t.filterTags} onPress={() => (Keyboard.dismiss(), setFilterMenu(true))} />
   const searchBtn = <RoundButton icon={search == null ? "search" : "close"} label={search == null ? t.search : t.closeSearch} onPress={() => setSearch(search == null ? "" : null)} />
   const q = search?.trim().toLowerCase() ?? ""
   const results = q ? all.filter((n) => n.body.toLowerCase().includes(q)).reverse().slice(0, 60) : []
@@ -214,21 +239,26 @@ export default function Timeline() {
           onTitle={search == null ? () => { setDir(0); setScope(scope === "day" ? "week" : "day") } : undefined}
           right={<>
             {search == null && <RoundButton icon={scope === "day" ? VIEW_ICON[view] : "zoom"} label={t.changeView} onPress={() => (Keyboard.dismiss(), setViewMenu(true))} />}
+            {search == null && filterBtn}
             {searchBtn}
           </>} />
       ) : (
-        <Header section="timeline" right={searchBtn} />
+        <Header section="timeline" right={<View style={{ flexDirection: "row", gap: 10 }}>{search == null && filterBtn}{searchBtn}</View>} />
       )}
       <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={pickView} groups={[
         (["list", "sessions", "chat"] as const).map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: scope === "day" && view === k })),
         (["week", "month"] as const).map((k) => ({ key: k, label: t.scopes[k], icon: "zoom" as const, on: scope === k })),
       ]} />
 
+      {search == null && phone && <FilterStrip filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} />}
+      <TagFilterMenu open={filterMenu} onClose={() => setFilterMenu(false)} tags={topTags} filter={filter}
+        onToggle={(tg) => setFilter(toggleFilter(filter, tg))} onAll={() => setFilter([])} />
       {search != null ? (
         <SearchPanel q={search} setQ={setSearch} results={results} onPick={(n) => { setSearch(null); setScope("day"); setDate(startOfDay(n.created)); setView("list") }} />
       ) : (
         <>
           <TitleBlock small={small} big={big} onPressSmall={() => { setDir(1); setDate(today) }} />
+          {!phone && <FilterStrip filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} />}
           {!phone && <View style={{ paddingHorizontal: 22, marginTop: 8, flexDirection: "row", alignItems: "center", gap: 10 }}>
             {scope === "day" ? (
               <>
@@ -256,25 +286,30 @@ export default function Timeline() {
                 }}
                 onContentSizeChange={() => {
                   if (scope !== "day" || dayKey(date) !== dayKey(today)) return
+                  if (view === "sessions" && sessMode === "tags") return // tag cards are not in time order: stay at the top (the switch)
                   if (!atBottom.current && !justSent.current && Date.now() >= pinUntil.current) return
                   // after sending: one smooth scroll; otherwise (first load, day switch) jump straight to the newest
                   if (Date.now() < pinUntil.current) return scroll.current?.scrollToEnd({ animated: false })
                   scroll.current?.scrollToEnd({ animated: justSent.current })
                   justSent.current = false
                 }}>
-                <Animated.View key={`${scope}-${dayKey(date)}-${view}`} entering={dir > 0 ? FadeInRight.duration(260).easing(Easing.out(Easing.cubic)) : dir < 0 ? FadeInLeft.duration(260).easing(Easing.out(Easing.cubic)) : FadeIn.duration(160)}>
+                {scope === "day" && view === "sessions" && (
+                  <SessionsBar mode={sessMode} setMode={setSessMode} />
+                )}
+                <Animated.View key={`${scope}-${dayKey(date)}-${view}${view === "sessions" ? `-${sessMode}` : ""}`} entering={dir > 0 ? FadeInRight.duration(260).easing(Easing.out(Easing.cubic)) : dir < 0 ? FadeInLeft.duration(260).easing(Easing.out(Easing.cubic)) : FadeIn.duration(160)}>
                   {/* switching view / day unmounts every row at once: skip their per-row exit fades (they are only meant
                       for deleting a note) — on iOS a mass of exit animations here crashed Expo Go */}
                   <LayoutAnimationConfig skipExiting>
                   {scope === "day" && view === "list" && <DayList notes={dayNotes} sessions={daySessions} h={h} empty={empty} />}
-                  {scope === "day" && view === "sessions" && <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />}
+                  {scope === "day" && view === "sessions" && sessMode === "tags" && <DayTags groups={dayTags} h={h} open={tagOpen} setOpen={setTagOpen} empty={empty} />}
+                  {scope === "day" && view === "sessions" && sessMode === "time" && <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />}
                   {scope === "day" && view === "chat" && <DayChat sessions={daySessions} h={h} empty={empty} />}
                   {scope === "week" && (
-                    <WeekView days={week(all, date)} today={today}
+                    <WeekView days={week(filtered, date)} today={today}
                       onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }}
-                      onDot={(day, ss) => { setDir(0); setScope("day"); setDate(day); setView("sessions"); setWantSession(ss.id) }} />
+                      onDot={(day, ss) => { setDir(0); setScope("day"); setDate(day); setView("sessions"); setSessModeRaw("time"); setWantSession(ss.id) }} />
                   )}
-                  {scope === "month" && <MonthView notes={all} month={date} today={today} onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }} />}
+                  {scope === "month" && <MonthView notes={filtered} month={date} today={today} onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }} />}
                   </LayoutAnimationConfig>
                 </Animated.View>
               </ScrollView>
@@ -289,12 +324,13 @@ export default function Timeline() {
         </Animated.View>
       ) : (
         <Animated.View key="compose" entering={FadeIn.duration(160)}>
-          <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} editing={!!editing} onCancelEdit={cancelEdit} />
+          <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={filter} editing={!!editing} onCancelEdit={cancelEdit} />
         </Animated.View>
       ))}
       {(scope === "month" || search != null) && <View style={{ height: phone ? 10 : 30 }} />}
 
       <NoteSheet note={sheet} onClose={() => setSheet(null)} recent={recentTags}
+        onStatus={(n, st) => { s.setStatus(n.id, st); setSheet((x) => (x ? withStatus(x, st, Date.now()) : x)) }}
         onEdit={startEdit} onDelete={del} onSelect={startSelect}
         onCopy={(n) => { Clipboard.setStringAsync(n.body); setSheet(null); toast(t.copied) }}
         onToggleTag={(n, t) => { toggleTag(n, t); setSheet((x) => (x ? { ...x, body: parseTags(x.body).some((y) => y.toLowerCase() === t.toLowerCase()) ? removeTag(x.body, t) : addTag(x.body, t) } : x)) }} />
@@ -352,15 +388,17 @@ function SelectBar({ count, onCancel, onDelete }: { count: number; onCancel: () 
   )
 }
 
-function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, onToggleTag }: {
-  note: Note | null; onClose: () => void; recent: string[]
+function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, onToggleTag, onStatus }: {
+  note: Note | null; onClose: () => void; recent: string[]; onStatus: (n: Note, s: Status | undefined) => void
   onEdit: (n: Note) => void; onSelect: (n: Note) => void; onDelete: (n: Note) => void; onCopy: (n: Note) => void; onToggleTag: (n: Note, t: string) => void
 }) {
   const [newTag, setNewTag] = useState("")
-  const { t: tr, lang } = useT()
+  const { t: tr, lang, font } = useT()
+  const colorOf = useTagColor()
   if (!note) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
   const has = parseTags(note.body).map((t) => t.toLowerCase())
   const shown = [...new Set([...parseTags(note.body), ...recent])].slice(0, 10)
+  const lab = font(500, 10, { letterSpacing: lang === "zh" ? 0.6 : 1.6, color: C.sub, marginLeft: 6, marginBottom: 8, marginTop: 2, textTransform: "uppercase" })
   const addNew = () => {
     const t = newTag.trim().replace(/^#/, "").replace(/\s+/g, "")
     if (t) onToggleTag(note, t)
@@ -370,14 +408,27 @@ function NoteSheet({ note, onClose, recent, onEdit, onDelete, onSelect, onCopy, 
     <Sheet open onClose={onClose}>
       <SheetTitle>{dates.stamp(lang, note.created)}</SheetTitle>
       <Text numberOfLines={3} style={cjk(400, 14.5, { color: C.text, marginHorizontal: 6, marginBottom: 10, lineHeight: 21 })}>{stripTrailingTags(note.body)}</Text>
+      <Text style={lab}>{tr.statusLabel}</Text>
+      <View style={{ flexDirection: "row", gap: 6, marginHorizontal: 2, marginBottom: 14 }}>
+        {([undefined, ...STATUSES] as (Status | undefined)[]).map((st) => {
+          const on = note.status === st
+          return (
+            <Pressable key={st ?? "none"} onPress={() => onStatus(note, st)} accessibilityRole="radio" accessibilityState={{ checked: on }}
+              style={[{ flex: 1, alignItems: "center", paddingVertical: 9, borderRadius: 14, backgroundColor: on ? C.ink : "rgba(28,31,36,0.05)" }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}>
+              <Text style={font(500, 12, { color: on ? "#fff" : C.sub })}>{st ? tr.status[st] : tr.statusNone}</Text>
+            </Pressable>
+          )
+        })}
+      </View>
+      <Text style={lab}>{tr.tagsLabel}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginHorizontal: 2, marginBottom: 8 }}>
         {shown.map((t) => {
           const on = has.includes(t.toLowerCase())
+          const c = chipColors(colorOf(t), "light")
           return (
-            <Pressable key={t} onPress={() => onToggleTag(note, t)} accessibilityState={{ selected: on }}>
-              <Glass dark={on} radius={14} style={{ paddingVertical: 6, paddingHorizontal: 12 }}>
-                <Text style={cjk(500, 12, { color: on ? "#fff" : C.text })}>{on ? "✓ " : ""}{t}</Text>
-              </Glass>
+            <Pressable key={t} onPress={() => onToggleTag(note, t)} accessibilityState={{ selected: on }}
+              style={[{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: on ? C.ink : c.bg }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}>
+              <Text style={cjk(500, 12, { color: on ? "#fff" : c.fg })}>{on ? "✓ " : ""}{t}</Text>
             </Pressable>
           )
         })}

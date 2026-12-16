@@ -9,7 +9,7 @@ import { config } from "./config"
 import { db } from "./db"
 import type { Row } from "./db.types"
 import { demoNotes } from "./demo"
-import { markDeleted, newId, renameTag, type Note, type TagState } from "./notes"
+import { markDeleted, newId, renameTag, withStatus, type Note, type Status, type TagState } from "./notes"
 import { prefs } from "./prefs"
 import { secure } from "./secure"
 import { refresh as refreshTokens, type Tokens } from "./tokens"
@@ -30,6 +30,10 @@ type Ctx = {
   /** one batched soft delete; the undo restores them all */
   removeMany(ids: string[]): () => void
   restore(n: Note): void
+  /** none / to do / doing / done; bumps `updated` so it syncs */
+  setStatus(id: string, status: Status | undefined): void
+  /** a tag's colour (undefined = back to the automatic one) */
+  setTagColor(tag: string, color: string | undefined): void
   setTagState(tag: string, state: TagState["state"]): () => void
   mergeTag(from: string, to: string): () => void
   signedIn(t: Tokens): Promise<void>
@@ -238,12 +242,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const restore = useCallback((n: Note) => write([noteRow({ ...n, updated: Date.now() })]), [write])
 
+  const setStatus = useCallback((id: string, status: Status | undefined) => {
+    const n = get(id)
+    if (n && n.status !== status) write([noteRow(withStatus(n, status, Date.now()))])
+  }, [write])
+
+  // tag rows keep every field (state, colour, merged_into); each setter changes only its own
+  const tagRow = (k: string, patch: Partial<TagState>): Row => {
+    const cur = rowsRef.current[`tag:${k}`]?.data as TagState | undefined
+    const data: TagState = { ...(cur && !cur.deleted ? cur : {}), name: k, ...patch, updated: Date.now() }
+    for (const f of ["state", "color", "merged_into"] as const) if (data[f] === undefined) delete data[f]
+    delete data.deleted
+    return { kind: "tag", id: k, data, dirty: true }
+  }
+
   const setTagState = useCallback((tag: string, state: TagState["state"]) => {
     const k = tag.toLowerCase()
     const before = rowsRef.current[`tag:${k}`]?.data as TagState | undefined
-    write([{ kind: "tag", id: k, data: { name: k, state, updated: Date.now() }, dirty: true }])
-    return () => write([{ kind: "tag", id: k, data: { name: k, state: before?.state, updated: Date.now() }, dirty: true }])
-  }, [write])
+    write([tagRow(k, { state })])
+    return () => write([tagRow(k, { state: before?.state })])
+  }, [write]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setTagColor = useCallback((tag: string, color: string | undefined) => {
+    write([tagRow(tag.toLowerCase(), { color })])
+  }, [write]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const mergeTag = useCallback((from: string, to: string) => {
     const t = Date.now()
@@ -303,7 +325,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value: Ctx = {
     mode, email: tokens?.email ?? "", notes, tags, sync, lastAdded,
-    add, edit, remove, removeMany, restore, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
+    add, edit, remove, removeMany, restore, setStatus, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }

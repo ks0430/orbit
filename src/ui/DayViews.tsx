@@ -7,9 +7,10 @@ import Animated, {
   Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming,
 } from "react-native-reanimated"
 import { useT } from "../lib/lang"
-import { hhmm, parseTags, stripTrailingTags, type Note, type Session } from "../lib/notes"
+import { hhmm, NO_TAG_COLOR, parseTags, splitTags, stripTrailingTags, type Note, type Session, type Status, type TagGroup } from "../lib/notes"
 import { DarkVeil, Glass } from "./Glass"
 import { Icon } from "./Icon"
+import { chipColors, inlineTagColor, lighten, shade, useTagColor } from "./tagColor"
 import { C, cjk, inter, T } from "./theme"
 
 /** a new note rises a little and fades in (gentle ease-out, no spring bounce, so the list doesn't jump) */
@@ -39,7 +40,10 @@ export type RowHandlers = {
   /** select mode (bulk delete): null = off */
   selected: Set<string> | null
   onToggle: (n: Note) => void
-  onToggleSession: (s: Session) => void
+  /** select mode: tap a session / tag card = toggle all its notes */
+  onToggleSession: (s: { notes: Note[] }) => void
+  /** tap a status pill: next status */
+  onStatus: (n: Note) => void
 }
 
 /** select mode: an empty ring, or a filled circle with a tick (dark on light panels, white on dark ones) */
@@ -60,13 +64,37 @@ function Check({ on, dark }: { on: boolean; dark?: boolean }) {
 /** a row leaves with a short fade (delete, bulk delete) */
 const OUT = FadeOut.duration(160)
 
-export function Chip({ label, dark }: { label: string; dark?: boolean }) {
+/** a trailing tag as a small chip in the tag's colour. on: the panel behind it ("solid" = filled, for the newest note) */
+export function Chip({ label, on = "light" }: { label: string; on?: "light" | "dark" | "solid" }) {
+  const c = chipColors(useTagColor()(label), on)
   return (
-    <View style={{ marginLeft: 6 }}>
-      <Glass dark={dark} radius={14} shadow={!dark} style={{ paddingVertical: dark ? 4 : 3, paddingHorizontal: dark ? 11 : 10 }}>
-        <Text style={inter(500, 11, { color: dark ? "#fff" : C.text })}>{label}</Text>
-      </Glass>
+    <View style={{ marginLeft: 6, borderRadius: 12, paddingVertical: 3, paddingHorizontal: 10, backgroundColor: c.bg }}>
+      <Text style={cjk(500, 11, { color: c.fg })}>{label}</Text>
     </View>
+  )
+}
+
+// status pill colours (dark panel / light panel), from the design
+const PILL: Record<Status, { glyph: string; dark: [string, string]; light: [string, string] }> = {
+  todo: { glyph: "○", dark: ["rgba(255,255,255,0.12)", "#d6dae0"], light: ["rgba(28,31,36,0.07)", "#4a5160"] },
+  doing: { glyph: "◐", dark: ["rgba(184,147,90,0.28)", "#f0d3a6"], light: ["rgba(184,147,90,0.2)", "#85642f"] },
+  done: { glyph: "✓", dark: ["rgba(110,154,126,0.28)", "#bfe0c9"], light: ["rgba(110,154,126,0.2)", "#4B7358"] },
+}
+export const pillColors = (st: Status, dark?: boolean) => {
+  const [bg, fg] = PILL[st][dark ? "dark" : "light"]
+  return { bg, fg }
+}
+
+/** "◐ Doing" before a note's text; tap = next status (none in select mode) */
+export function StatusPill({ status, dark, onPress, size = 15 }: { status: Status; dark?: boolean; onPress?: () => void; size?: number }) {
+  const { t, font } = useT()
+  const c = pillColors(status, dark)
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[status])}
+      style={[{ flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 9, paddingVertical: 2, paddingLeft: 6, paddingRight: 8, marginRight: 7, marginTop: (size * 1.5 - 18) / 2, backgroundColor: c.bg }, Platform.OS === "web" ? ({ outlineStyle: "none", cursor: onPress ? "pointer" : "default" } as object) : null]}>
+      <Text style={inter(500, 10, { color: c.fg, lineHeight: 14 })}>{PILL[status].glyph}</Text>
+      <Text style={font(500, 10, { color: c.fg, lineHeight: 14 })}>{t.status[status]}</Text>
+    </Pressable>
   )
 }
 
@@ -136,14 +164,28 @@ function QuickTags({ note, h, dark }: { note: Note; h: RowHandlers; dark?: boole
 /** note text + trailing tag chips. Never flex:1: its parents are columns, and on iOS/Android a flex:1 child of a
  *  column grows vertically (in a chat bubble that made the first bubble fill the screen as an empty white box; the
  *  web's flexbox hid it). The callers' wrappers already take the row's remaining width. */
-function Body({ note, strong, dark, size = 15 }: { note: Note; strong?: boolean; dark?: boolean; size?: number }) {
+function Body({ note, strong, dark, size = 15, onStatus }: { note: Note; strong?: boolean; dark?: boolean; size?: number; onStatus?: () => void }) {
+  const color = useTagColor()
   const tags = parseTags(note.body)
   const text = stripTrailingTags(note.body)
-  const trailing = tags.filter((t) => !text.includes(`#${t}`))
+  const inText = new Set(parseTags(text).map((t) => t.toLowerCase()))
+  const trailing = tags.filter((t) => !inText.has(t.toLowerCase()))
+  const done = note.status === "done"
+  const ink = done ? (dark ? "#7d838d" : "#949aa4") : dark ? "#fff" : C.text
+  const weight = strong ? 500 : dark ? 300 : 400
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", flexShrink: 1 }}>
-      <Text selectable style={cjk(strong ? 500 : dark ? 300 : 400, size, { lineHeight: size * 1.5, color: dark ? "#fff" : C.text, flexShrink: 1 })}>{text}</Text>
-      {trailing.map((t) => <Chip key={t} label={t} dark={strong && !dark} />)}
+    <View style={{ flexDirection: "row", alignItems: "flex-start", flexShrink: 1 }}>
+      {note.status && <StatusPill status={note.status} dark={dark} size={size} onPress={onStatus} />}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", flexShrink: 1 }}>
+        {text !== "" && (
+          <Text selectable style={cjk(weight, size, { lineHeight: size * 1.5, color: ink, flexShrink: 1 })}>
+            {splitTags(text).map((p, i) => p.tag
+              ? <Text key={i} style={cjk(500, size, { color: done ? ink : inlineTagColor(color(p.tag), dark) })}>{p.text}</Text>
+              : p.text)}
+          </Text>
+        )}
+        {trailing.map((t) => <Chip key={t} label={t} on={dark ? "dark" : strong ? "solid" : "light"} />)}
+      </View>
     </View>
   )
 }
@@ -171,7 +213,7 @@ export function DayList({ notes, sessions, h, empty }: { notes: Note[]; sessions
                 )}
                 <Text style={[T.time, { width: 34, paddingTop: 3 }]}>{hhmm(n.created)}</Text>
                 <View style={{ flex: 1 }}>
-                  <Body note={n} strong={last} />
+                  <Body note={n} strong={last} onStatus={h.selected ? undefined : () => h.onStatus(n)} />
                   <QuickTags note={n} h={h} />
                 </View>
               </View>
@@ -226,10 +268,48 @@ function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
   )
 }
 
-const range = (s: Session) => `${hhmm(s.start)} – ${hhmm(s.end)} · ${s.notes.length}`
+/** "09:12 – 11:40 · 4"; with a tag filter: "· 5 of 11 notes" */
+const range = (s: Session & { total?: number }, nOfM: (n: number, m: number) => string) =>
+  `${hhmm(s.start)} – ${hhmm(s.end)} · ${s.total != null ? nOfM(s.notes.length, s.total) : s.notes.length}`
+
+/** a white card that opens into the dark panel with its notes (a session, or a tag in Tags mode) */
+/** only the header (and, while closed, the card's bottom edge) toggles it: a long press on a row inside must not
+ *  collapse the card when the finger lifts, and tapping empty space in an open card leaves it open */
+function FoldCard({ isOpen, onPress, notes, h, children }: { isOpen: boolean; onPress: () => void; notes: Note[]; h: RowHandlers; children: ReactNode }) {
+  const web = Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null
+  return (
+      <Glass radius={26}>
+        <DarkVeil on={isOpen} radius={26} />
+        <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} style={[{ paddingTop: 18, paddingHorizontal: 20 }, web]}>
+          {children}
+        </Pressable>
+        <Reveal open={isOpen}>
+          <View style={{ paddingHorizontal: 20 }}>
+            <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.12)", marginTop: 14, marginBottom: 4 }} />
+            {notes.map((n) => (
+              <Animated.View key={n.id} exiting={OUT}>
+              <NewRow on={n.id === h.lastAdded}>
+              <Swipeable note={n} h={h} dark>
+                <View style={{ flexDirection: "row", gap: 14, paddingVertical: 8 }}>
+                  <Text style={[T.time, { color: C.darkSub, paddingTop: 3 }]}>{hhmm(n.created)}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Body note={n} dark size={14.5} strong={false} onStatus={h.selected ? undefined : () => h.onStatus(n)} />
+                    <QuickTags note={n} h={h} dark />
+                  </View>
+                </View>
+              </Swipeable>
+              </NewRow>
+              </Animated.View>
+            ))}
+          </View>
+        </Reveal>
+        <Pressable onPress={isOpen ? undefined : onPress} disabled={isOpen} accessible={false} style={[{ height: 18 }, web]} />
+      </Glass>
+  )
+}
 
 export function DaySessions({ sessions, h, open, setOpen, empty }: {
-  sessions: Session[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
+  sessions: (Session & { total?: number })[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
 }) {
   const { t } = useT()
   if (!sessions.length) return <EmptyPanel text={empty} />
@@ -239,42 +319,83 @@ export function DaySessions({ sessions, h, open, setOpen, empty }: {
         const isOpen = s.id === open
         return (
           <View key={s.id}>
-            <Pressable onPress={() => { if (h.selected) { h.onToggleSession(s); setOpen(s.id) } else setOpen(isOpen ? null : s.id) }}
-              accessibilityRole="button" accessibilityState={{ expanded: isOpen }} style={Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : undefined}>
-              <Glass radius={26} style={{ paddingVertical: 18, paddingHorizontal: 20 }}>
-                <DarkVeil on={isOpen} radius={26} />
-                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                  <View style={{ flex: 1 }}>
-                    <Text numberOfLines={1} style={cjk(600, 15, { color: isOpen ? "#fff" : C.text })}>{s.title === "Untitled" ? t.untitled : s.title}</Text>
-                    <Text style={[T.time, { marginTop: 4, color: isOpen ? C.darkSub : C.sub }]}>{range(s)}</Text>
-                  </View>
-                  <Icon name={isOpen ? "down" : "chev"} size={14} color={isOpen ? C.darkSub : C.sub} />
+            <FoldCard isOpen={isOpen} notes={s.notes} h={h} onPress={() => { if (h.selected) { h.onToggleSession(s); setOpen(s.id) } else setOpen(isOpen ? null : s.id) }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={cjk(600, 15, { color: isOpen ? "#fff" : C.text })}>{s.title === "Untitled" ? t.untitled : s.title}</Text>
+                  <Text style={[T.time, { marginTop: 4, color: isOpen ? C.darkSub : C.sub }]}>{range(s, t.nOfM)}</Text>
                 </View>
-                <Reveal open={isOpen}>
-                  <View>
-                    <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.12)", marginTop: 14, marginBottom: 4 }} />
-                    {s.notes.map((n) => (
-                      <Animated.View key={n.id} exiting={OUT}>
-                      <NewRow on={n.id === h.lastAdded}>
-                      <Swipeable note={n} h={h} dark>
-                        <View style={{ flexDirection: "row", gap: 14, paddingVertical: 8 }}>
-                          <Text style={[T.time, { color: C.darkSub, paddingTop: 3 }]}>{hhmm(n.created)}</Text>
-                          <View style={{ flex: 1 }}>
-                            <Body note={n} dark size={14.5} strong={false} />
-                            <QuickTags note={n} h={h} dark />
-                          </View>
-                        </View>
-                      </Swipeable>
-                      </NewRow>
-                      </Animated.View>
-                    ))}
-                  </View>
-                </Reveal>
-              </Glass>
-            </Pressable>
+                <Icon name={isOpen ? "down" : "chev"} size={14} color={isOpen ? C.darkSub : C.sub} />
+              </View>
+            </FoldCard>
           </View>
         )
       })}
+    </View>
+  )
+}
+
+// ---- Tags (Sessions · Tags mode) ----
+/** one card per tag for the day (same look as a session card); tap = open dark with the tag's notes */
+export function DayTags({ groups, h, open, setOpen, empty }: {
+  groups: TagGroup[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
+}) {
+  const { t, font } = useT()
+  const color = useTagColor()
+  if (!groups.length) return <EmptyPanel text={empty} />
+  return (
+    <View style={{ gap: 12 }}>
+      {groups.map((g) => {
+        const isOpen = g.id === open
+        const c = g.tag ? color(g.tag) : NO_TAG_COLOR
+        const when = g.start === g.end ? hhmm(g.start) : `${hhmm(g.start)} – ${hhmm(g.end)}`
+        const pills = (["doing", "todo", "done"] as const).filter((k) => g.counts[k] > 0)
+        return (
+          <View key={g.id}>
+            <FoldCard isOpen={isOpen} notes={g.notes} h={h} onPress={() => { if (h.selected) { h.onToggleSession(g); setOpen(g.id) } else setOpen(isOpen ? null : g.id) }}>
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <View style={{ width: 9, height: 9, borderRadius: 5, marginRight: 9, backgroundColor: isOpen ? lighten(c, 0.25) : c }} />
+                <Text numberOfLines={1} style={cjk(g.tag ? 600 : 500, 15, { flex: 1, color: g.tag ? (isOpen ? lighten(c, 0.45) : shade(c, 0.22)) : isOpen ? "#fff" : C.sub })}>{g.tag ?? t.noTag}</Text>
+                <Icon name={isOpen ? "down" : "chev"} size={14} color={isOpen ? C.darkSub : C.sub} />
+              </View>
+              <Text style={[T.time, { marginTop: 4, marginLeft: 18, color: isOpen ? C.darkSub : C.sub }]}>{when} · {t.nNotes(g.notes.length)}</Text>
+              {pills.length > 0 && !isOpen && (
+                <View style={{ flexDirection: "row", gap: 6, marginLeft: 18, marginTop: 8 }}>
+                  {pills.map((k) => {
+                    const pc = pillColors(k, false)
+                    return (
+                      <View key={k} style={{ borderRadius: 9, paddingVertical: 2, paddingHorizontal: 8, backgroundColor: pc.bg }}>
+                        <Text style={font(500, 10, { color: pc.fg })}>{t.statusCount(k, g.counts[k])}</Text>
+                      </View>
+                    )
+                  })}
+                </View>
+              )}
+            </FoldCard>
+          </View>
+        )
+      })}
+    </View>
+  )
+}
+
+/** the small Time | Tags switch over the Sessions view */
+export function SessionsBar({ mode, setMode }: { mode: "time" | "tags"; setMode: (m: "time" | "tags") => void }) {
+  const { t, font } = useT()
+  const web = Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "center", marginBottom: 12 }}>
+      <View style={{ flexDirection: "row", borderRadius: 16, padding: 3, backgroundColor: "rgba(255,255,255,0.55)" }}>
+        {(["time", "tags"] as const).map((k) => {
+          const on = k === mode
+          return (
+            <Pressable key={k} onPress={() => setMode(k)} accessibilityRole="tab" accessibilityState={{ selected: on }}
+              style={[{ paddingVertical: 5, paddingHorizontal: 12, borderRadius: 13 }, on && { backgroundColor: "#fff", boxShadow: "0px 2px 8px rgba(0,0,0,0.08)" }, web]}>
+              <Text style={font(500, 11, { color: on ? C.text : C.sub })}>{t.sessionModes[k]}</Text>
+            </Pressable>
+          )
+        })}
+      </View>
     </View>
   )
 }
@@ -295,7 +416,7 @@ export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHan
               <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: "flex-end" }}>
                 <Swipeable note={n} h={h}>
                   <Glass dark={dark} radius={20} style={{ maxWidth: 270, paddingVertical: 10, paddingHorizontal: 16 }}>
-                    <Body note={n} dark={dark} size={14.5} />
+                    <Body note={n} dark={dark} size={14.5} onStatus={h.selected ? undefined : () => h.onStatus(n)} />
                     <QuickTags note={n} h={h} dark={dark} />
                   </Glass>
                 </Swipeable>

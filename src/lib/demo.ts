@@ -2,9 +2,9 @@
  * Sample notes for the demo (web ?demo=1) and screenshots: trading-learning thoughts like the mockups,
  * 6 – 15 Dec 2026. Never synced (the "demo" namespace has no account).
  */
-import type { Note } from "./notes"
+import type { Note, Status } from "./notes"
 
-type K = [day: number, time: string, body: string]
+type K = [day: number, time: string, body: string, status?: Status]
 const KEY: K[] = [
   [14, "10:31", "开始执行严格的纪律"],
   [14, "10:38", "这个日记是现在最有用的感觉！"],
@@ -16,7 +16,14 @@ const KEY: K[] = [
   [14, "23:31", "我的B有时候和突破重合了！ #insight #B点"],
   [13, "15:12", "那我的b点是不是也可以按照这个逻辑来看… #B点"],
   [13, "23:15", "我们的b点不是突破点，很多都回踩b了 #B点"],
+  [15, "00:16", "手动加 tag 太麻烦了，mcp 连上 ai 后自动加 tag #Orbit", "doing"],
+  [15, "00:17", "以及上传图片视频等等 #Orbit"],
+  [15, "00:27", "中文还是适合九宫格 #Orbit", "done"],
+  [15, "00:30", "Oh my God it's so good #Orbit"],
   [15, "00:31", "睡前再看一眼 watchlist"],
+  [15, "09:12", "#work test the import on staging", "todo"],
+  [15, "10:05", "ask about the #work review page", "todo"],
+  [15, "11:40", "reader as a tool #work #Orbit"],
   [15, "10:36", "早上复盘：昨晚的 B点 两只都没破 #B点"],
   [15, "10:41", "止损放在 B点 下面一点 #Risk"],
   [15, "10:44", "今天不追高 #心态"],
@@ -74,9 +81,9 @@ function rng(seed: number) {
 export function demoNotes(): Note[] {
   const out: Note[] = []
   const at = (day: number, h: number, m: number) => new Date(2026, 11, day, h, m).getTime()
-  for (const [day, t, body] of KEY) {
+  for (const [day, t, body, status] of KEY) {
     const [h, m] = t.split(":").map(Number)
-    out.push({ id: `k${day}${t.replace(":", "")}`, body, created: at(day, h, m), updated: at(day, h, m) })
+    out.push({ id: `k${day}${t.replace(":", "")}`, body, created: at(day, h, m), updated: at(day, h, m), ...(status ? { status } : {}) })
   }
   const r = rng(7)
   for (const [d, ss] of Object.entries(FILL)) {

@@ -12,6 +12,7 @@ import { Glass } from "../ui/Glass"
 import { Header, RoundButton, TitleBlock } from "../ui/Header"
 import { usePhone } from "../ui/compact"
 import { Screen } from "../ui/Screen"
+import { shade, useTagColor } from "../ui/tagColor"
 import { C, cjk, inter } from "../ui/theme"
 
 type B = { tag: string; count: number; d: number; x: number; y: number }
@@ -55,6 +56,7 @@ export function pack(items: { tag: string; count: number }[], w: number, h: numb
 
 function Bubble({ b, i }: { b: B; i: number }) {
   const { t } = useT()
+  const c = useTagColor()(b.tag)
   const x = useSharedValue(b.x), y = useSharedValue(b.y), f = useSharedValue(0)
   useEffect(() => {
     x.value = withSpring(b.x, { damping: 14, stiffness: 90 })
@@ -72,7 +74,7 @@ function Bubble({ b, i }: { b: B; i: number }) {
           style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.95 : 1 }] })}>
           <Glass radius={b.d / 2} style={{ width: b.d, height: b.d, alignItems: "center", justifyContent: "center" }}>
             <Text style={inter(200, Math.max(22, b.d / 3.6), { color: C.text, lineHeight: Math.max(22, b.d / 3.6) * 1.05 })}>{b.count}</Text>
-            <Text numberOfLines={1} style={cjk(600, b.d > 100 ? 12 : 10.5, { color: C.text, marginTop: 5, maxWidth: b.d - 18 })}>{b.tag}</Text>
+            <Text numberOfLines={1} style={cjk(600, b.d > 100 ? 12 : 10.5, { color: shade(c, 0.22), marginTop: 5, maxWidth: b.d - 18 })}>{b.tag}</Text>
           </Glass>
         </Pressable>
       </Enter>

@@ -5,8 +5,8 @@ The token is checked here (RS256 against the pool's JWKS, issuer, client id, exp
 the user's `sub` picks their partition, so each user only ever sees their own rows.
 
 Storage: DynamoDB table `orbit` (on demand), partition key `pk`, sort key `sk`.
-  pk="user#<sub>"  sk="note#<id>"   body, created (ms), updated (ms), deleted (bool)
-  pk="user#<sub>"  sk="tag#<name>"  state ("keep" | "archived"), merged_into, updated, deleted
+  pk="user#<sub>"  sk="note#<id>"   body, created (ms), updated (ms), deleted (bool), status ("todo" | "doing" | "done", optional)
+  pk="user#<sub>"  sk="tag#<name>"  state ("keep" | "archived"), merged_into, color ("#RRGGBB", optional), updated, deleted
   pk="user#<sub>"  sk="profile"     email, first_seen
 
 Sync is last-write-wins on `updated` (ms); deletes are soft (deleted=true, kept so other devices learn of them).
@@ -35,8 +35,9 @@ POOL_ID = os.environ.get("POOL_ID", "")
 CLIENT_ID = os.environ.get("CLIENT_ID", "")
 ISSUER = f"https://cognito-idp.{REGION}.amazonaws.com/{POOL_ID}"
 
-NOTE_FIELDS = {"body", "created", "updated", "deleted"}
-TAG_FIELDS = {"state", "merged_into", "updated", "deleted"}
+NOTE_FIELDS = {"body", "created", "updated", "deleted", "status"}
+TAG_FIELDS = {"state", "merged_into", "color", "updated", "deleted"}
+STATUSES = {"todo", "doing", "done"}
 MAX_BODY = 20000
 MAX_CHANGES = 500
 
@@ -111,6 +112,12 @@ def _clean(kind, c):
     if kind == "note":
         out["body"] = str(out.get("body", ""))[:MAX_BODY]
         out["created"] = int(out.get("created") or 0)
+        if out.get("status") not in STATUSES:
+            out.pop("status", None)
+    else:
+        color = out.get("color")
+        if not (isinstance(color, str) and len(color) == 7 and color[0] == "#" and all(ch in "0123456789abcdefABCDEF" for ch in color[1:])):
+            out.pop("color", None)
     out["updated"] = int(out.get("updated") or 0)
     out["deleted"] = bool(out.get("deleted", False))
     return out
