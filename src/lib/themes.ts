@@ -186,6 +186,12 @@ export function tagOn(c: string | undefined, t: Pick<Tone, "bg" | "sub">): strin
   return out
 }
 
+/** a link in a note: blue, a light one on dark surfaces; on a finished note a greyer one */
+export function linkOn(t: Pick<Tone, "bg" | "sub" | "dark">, done = false): string {
+  const blue = t.dark ? "#7FAAF8" : "#2A68DC"
+  return tagOn(done ? mix(blue, t.sub, 0.5) : blue, t)
+}
+
 /** a tag chip on a surface: a soft tint of the ink (or of the picked colour) with text that reads well on it; `solid` = a
  *  chosen chip, filled. `fill` is see-through, so it also works over a photo, glass and chat bubbles */
 export function chipOn(c: string | undefined, t: Pick<Tone, "bg" | "ink" | "dark">, solid = false): { fill: string; text: string } {

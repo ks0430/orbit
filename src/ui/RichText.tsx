@@ -4,7 +4,7 @@
 import { memo, useCallback, useRef, type ReactNode } from "react"
 import { Linking, Platform, Pressable, Text, View, type TextStyle } from "react-native"
 import { isSimple, parseRich, type Block, type Span } from "../lib/rich"
-import { chipOn, mix, tagOn, type Tone } from "../lib/themes"
+import { alpha, chipOn, linkOn, mix, tagOn, type Tone } from "../lib/themes"
 import { Icon } from "./Icon"
 import { TagChip } from "./TagChip"
 import { useTagColor } from "./tagColor"
@@ -208,8 +208,10 @@ function Spans({ spans, size, weight, on, inert, ink, bold }: { spans: Span[]; s
     if (s.s) { st.textDecorationLine = "line-through"; st.textDecorationColor = on.sub }
     if (s.url) {
       st.textDecorationLine = s.s ? "underline line-through" : "underline"
-      st.textDecorationColor = on.ink
-      if (web) Object.assign(st, { textUnderlineOffset: 3, color: "inherit" })
+      const c = linkOn(on, ink !== on.ink)
+      st.color = c
+      st.textDecorationColor = alpha(c, 0.4)
+      if (web) Object.assign(st, { textUnderlineOffset: 3 })
       if (inert) return <Text key={i} style={st}>{s.text}</Text>
       // web: a real link in a new tab (middle click and "copy link" work); the tap never reaches the card around it
       const link = web
