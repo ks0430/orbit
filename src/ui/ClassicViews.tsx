@@ -9,7 +9,7 @@ import { isSimple, parseRich, plain } from "../lib/rich"
 import { alpha, mix, statusPill } from "../lib/themes"
 import type { Place } from "../lib/tray"
 import { usePhone } from "./compact"
-import { NewRow, OUT, range, Reveal, SlideIn, useTrayMoves, type RowHandlers } from "./DayViews"
+import { bubbleMax, NewRow, OUT, range, Reveal, SlideIn, useTrayMoves, type RowHandlers } from "./DayViews"
 import { DarkVeil, Glass, Panel } from "./Glass"
 import { Icon } from "./Icon"
 import { SwipeRow, Words } from "./NoteRow"
@@ -268,8 +268,8 @@ export function ClassicChat({ sessions, h, empty }: { sessions: Session[]; h: Ro
   const t = useTheme()
   if (!sessions.length) return <ClassicEmpty text={empty} />
   const last = sessions[sessions.length - 1].notes.at(-1)!.id
-  // wide web: bubbles may take most of the (wider) column; phones keep the narrow chat bubble
-  const max = Platform.OS === "web" && winW >= 840 ? 560 : 270
+  const phone = usePhone()
+  const max = bubbleMax(winW, phone, phone ? 14 : 20)
   return (
     <View style={{ paddingHorizontal: 2 }}>
       {sessions.map((s) => (
@@ -277,13 +277,13 @@ export function ClassicChat({ sessions, h, empty }: { sessions: Session[]; h: Ro
           <Text style={time(t.sub, { textAlign: "center", marginTop: 14, marginBottom: 6 })}>{hhmm(s.start)}</Text>
           {s.notes.map((n) => {
             const place: Place = { key: n.id }
-            const box = { radius: 20, style: { maxWidth: max, paddingVertical: 10, paddingHorizontal: 16 } } as const
+            const box = { radius: 21, style: { maxWidth: max, paddingVertical: 11, paddingHorizontal: 17 } } as const
             return (
               <Animated.View key={n.id} exiting={OUT}>
                 <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: "flex-end" }}>
                   <Pick note={n} h={h}>
                     <SwipeRow note={n} h={h} place={place}>
-                      <Words acts="left"><Panel smoke={n.id === last} {...box}><Body note={n} size={14.5} h={h} /></Panel></Words>
+                      <Words acts="left"><Panel smoke={n.id === last} {...box}><Body note={n} size={16} h={h} /></Panel></Words>
                     </SwipeRow>
                   </Pick>
                   <View style={{ width: "100%", maxWidth: TRAY_MAX }}><NoteTray note={n} h={h} place={place} after={8} /></View>

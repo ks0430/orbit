@@ -19,7 +19,8 @@ import { RichText } from "./RichText"
 import { tagTitle, useTagColor } from "./tagColor"
 import { TagColorPopover } from "./TagColorPicker"
 import { useTheme } from "./ThemeProvider"
-import { cjk, CLIP_Y, NO_RING, small } from "./theme"
+import { COLUMN_MAX } from "./Screen"
+import { cjk, CLIP_Y, EDGE, NO_RING, small } from "./theme"
 
 /** a new note rises a little and fades in (gentle ease-out, no spring bounce, so the list doesn't jump) */
 export function SlideIn({ on, children, style }: { on: boolean; children: ReactNode; style?: any }) {
@@ -375,6 +376,12 @@ export function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandle
 }
 
 // ---- Chat ----
+/** how wide a bubble may get: most of the column (in px: a share in % does not work on a box that hugs its words). With a
+ *  mouse the three icons need their place left of the widest one. `pad` = the page's margin at each side */
+export const bubbleMax = (winW: number, phone: boolean, pad: number): number => {
+  const col = Math.min(winW, COLUMN_MAX) - 2 * pad
+  return Math.round(phone ? col * 0.88 : Math.min(col * 0.8, col - 122))
+}
 /** opaque bubbles; the newest one in the inverse colour with a thin line of the page around it, so it never merges with
  *  a dark element behind it */
 export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHandlers; empty: string }) {
@@ -383,8 +390,7 @@ export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHan
   const t = useTheme()
   if (!sessions.length) return <EmptyText text={empty} />
   const last = sessions[sessions.length - 1].notes.at(-1)!.id
-  // wide web: bubbles may take most of the (wider) column; phones keep the narrow chat bubble
-  const bubbleMax = Platform.OS === "web" && winW >= 840 ? 560 : 270
+  const max = bubbleMax(winW, phone, phone ? 20 : EDGE)
   return (
     <View>
       {sessions.map((s, i) => (
@@ -395,10 +401,10 @@ export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHan
           {s.notes.map((n) => {
             const newest = n.id === last
             const tone = newest ? t.inverse : t.softTone
-            const box = { maxWidth: bubbleMax, paddingVertical: 10, paddingHorizontal: 15, borderRadius: 19 } as const
+            const box = { maxWidth: max, paddingVertical: 11, paddingHorizontal: 16, borderRadius: 20 } as const
             const inside = (
               <>
-                <Body note={n} tone={tone} size={15} h={h} />
+                <Body note={n} tone={tone} size={16.5} h={h} />
                 {n.status && <View style={{ marginTop: 4, marginBottom: 1, alignSelf: "flex-start" }}><StatusMark status={n.status} tone={tone} onPress={h.selected ? undefined : () => h.onStatus(n)} /></View>}
               </>
             )
@@ -406,7 +412,7 @@ export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHan
               <Animated.View key={n.id} exiting={OUT}>
                 <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: phone ? 6 : 4, alignItems: "flex-end" }}>
                   <NoteRow note={n} h={h}>
-                    <SwipeRow note={n} h={h} place={{ key: n.id }}><Words acts="left">{t.surface === "glass" ? <Glass dark={newest !== t.dark} radius={19} style={box}>{inside}</Glass>
+                    <SwipeRow note={n} h={h} place={{ key: n.id }}><Words acts="left">{t.surface === "glass" ? <Glass dark={newest !== t.dark} radius={20} style={box}>{inside}</Glass>
                       : <View style={[box, { backgroundColor: tone.bg, boxShadow: t.bgMode === "photo" ? undefined : `0px 0px 0px 3px ${t.page}` }]}>{inside}</View>}</Words></SwipeRow>
                   </NoteRow>
                   <View style={{ width: "100%", maxWidth: TRAY_MAX }}><NoteTray note={n} h={h} place={{ key: n.id }} after={8} /></View>
