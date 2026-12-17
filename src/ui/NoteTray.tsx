@@ -6,10 +6,10 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { useT } from "../lib/lang"
 import { STATUS_PHASE } from "../lib/moon"
 import { addTag, parseTags, removeTag, STATUSES, withStatus, type Note } from "../lib/notes"
-import { alpha, CARET, mix, statusOn } from "../lib/themes"
+import { alpha, CARET, chipOn, mix, statusOn } from "../lib/themes"
 import { keepOrder, trayTags, type Place } from "../lib/tray"
 import { Icon, Phase, type IconName } from "./Icon"
-import { TagChip } from "./TagChip"
+import { useTagColor } from "./tagColor"
 import { useTheme } from "./ThemeProvider"
 import { cjk, CLIP_Y, NO_RING } from "./theme"
 
@@ -75,6 +75,20 @@ function Act({ icon, label, onPress, danger }: { icon: IconName; label: string; 
   )
 }
 
+const PILL = { height: 28, borderRadius: 14, borderWidth: 1, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 5 } as const
+
+/** a tag to choose: a thin outline; on the note = filled, with a tick (in the tag's colour when it has one) */
+function Pill({ tag, on }: { tag: string; on: boolean }) {
+  const th = useTheme()
+  const { fill, text } = chipOn(useTagColor()(tag), th, true)
+  return (
+    <View style={[PILL, on ? { backgroundColor: fill, borderColor: fill } : { borderColor: alpha(th.ink, 0.22) }]}>
+      {on && <View style={{ marginLeft: -3 }}><Icon name="check" size={12} sw={2.6} color={text} /></View>}
+      <Text selectable={false} style={cjk(500, 13, { color: on ? text : th.sub, lineHeight: 20 })}>{tag}</Text>
+    </View>
+  )
+}
+
 function Lines({ note: saved, h, place }: { note: Note; h: TrayHandlers; place: Place }) {
   const { t, font } = useT()
   const th = useTheme()
@@ -88,12 +102,13 @@ function Lines({ note: saved, h, place }: { note: Note; h: TrayHandlers; place: 
   const toggle = (tag: string) => change({ ...note, body: has.has(tag.toLowerCase()) ? removeTag(note.body, tag) : addTag(note.body, tag) })
 
   const [fresh, setFresh] = useState<string | null>(null)
-  const added = useRef(false) // Enter also blurs the field: add the tag only once
+  const closed = useRef(false) // Enter also blurs the field: add the tag only once
+  const added = useRef(false) // a new tag goes to the end of the line: scroll there
   const addNew = () => {
-    if (added.current) return
-    added.current = true
+    if (closed.current) return
+    closed.current = true
     const x = (fresh ?? "").trim().replace(/^#/, "").replace(/\s+/g, "")
-    if (x && !has.has(x.toLowerCase())) toggle(x)
+    if (x && !has.has(x.toLowerCase())) { added.current = !tags.some((y) => y.toLowerCase() === x.toLowerCase()); toggle(x) }
     setFresh(null)
   }
 
@@ -106,7 +121,7 @@ function Lines({ note: saved, h, place }: { note: Note; h: TrayHandlers; place: 
     setMore(s.all - s.w - s.x > 4)
   }, [])
   const solid = !web && th.surface === "flat" && th.bgMode !== "photo"
-  const grey = mix(th.ink, th.bg, 0.66)
+  const grey = mix(th.ink, th.bg, 0.66), line = alpha(th.ink, 0.32)
   return (
     <View style={{ height: TRAY_H }}>
       <View style={{ height: LINE, flexDirection: "row", alignItems: "center" }}>
@@ -131,34 +146,38 @@ function Lines({ note: saved, h, place }: { note: Note; h: TrayHandlers; place: 
           <Act icon="trash" label={t.delete} danger onPress={() => h.onDelete(saved)} />
         </View>
       </View>
-      <View style={{ height: 40, marginVertical: -5 }}>
-        <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityLabel={t.tagsLabel}
-          onLayout={(e) => measure({ w: e.nativeEvent.layout.width })} onContentSizeChange={(all) => { measure({ all }); if (fresh != null) row.current?.scrollToEnd({ animated: false }) }}
-          scrollEventThrottle={32} onScroll={(e) => measure({ x: e.nativeEvent.contentOffset.x })}
-          style={web && more ? ({ maskImage: "linear-gradient(90deg,#000 calc(100% - 52px),transparent)" } as object) : null} contentContainerStyle={{ alignItems: "center", paddingRight: 4 }}>
-          {tags.map((x) => {
-            const on = has.has(x.toLowerCase())
-            return (
-              <Pressable key={x.toLowerCase()} onPress={() => toggle(x)} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={x}
-                style={({ pressed }) => [{ height: 40, justifyContent: "center", paddingRight: 14, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-                {on ? <TagChip tag={x} on={th} /> : <Text selectable={false} style={cjk(400, 13, { color: th.sub, lineHeight: 20 })}>{th.classic ? "" : "#"}{x}</Text>}
-              </Pressable>
-            )
-          })}
-          {fresh == null ? (
-            <Pressable {...tip(`+ ${t.newTag}`)} onPress={() => { added.current = false; setFresh("") }} accessibilityRole="button" accessibilityLabel={`+ ${t.newTag}`}
-              style={({ pressed }) => [{ height: 40, minWidth: 40, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}><Text selectable={false} style={cjk(400, 14, { color: th.sub, lineHeight: 20 })}>+</Text></Pressable>
-          ) : (
-            <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: th.ring }}>
-              <Text style={cjk(400, 13, { color: th.sub, lineHeight: 20 })}>#</Text>
-              <TextInput autoFocus value={fresh} onChangeText={setFresh} onSubmitEditing={addNew} onBlur={addNew} returnKeyType="done" autoCapitalize="none" accessibilityLabel={t.newTag} selectionColor={web ? undefined : CARET}
-                // Esc leaves the field; the next one closes the tray
-                onKeyPress={(e: any) => { if (e.nativeEvent.key === "Escape") { e.stopPropagation?.(); added.current = true; setFresh(null) } }}
-                style={[cjk(400, 13, { color: th.ink }), { width: 90, height: 20, marginLeft: 1, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
-            </View>
-          )}
-        </ScrollView>
-        {solid && more && <LinearGradient pointerEvents="none" colors={[alpha(th.page, 0), th.page]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 52 }} />}
+      <View style={{ height: 40, marginVertical: -5, flexDirection: "row", alignItems: "center" }}>
+        <View style={{ flexShrink: 1 }}>
+          <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityLabel={t.tagsLabel}
+            onLayout={(e) => measure({ w: e.nativeEvent.layout.width })} onContentSizeChange={(all) => { measure({ all }); if (added.current) row.current?.scrollToEnd({ animated: false }); added.current = false }}
+            scrollEventThrottle={32} onScroll={(e) => measure({ x: e.nativeEvent.contentOffset.x })}
+            style={[{ flexGrow: 0 }, web && more ? ({ maskImage: "linear-gradient(90deg,#000 calc(100% - 44px),transparent calc(100% - 7px))" } as object) : null]} contentContainerStyle={{ alignItems: "center" }}>
+            {tags.map((x) => {
+              const on = has.has(x.toLowerCase())
+              return (
+                <Pressable key={x.toLowerCase()} onPress={() => toggle(x)} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={x}
+                  style={({ pressed }) => [{ height: 40, justifyContent: "center", paddingRight: 8, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+                  <Pill tag={x} on={on} />
+                </Pressable>
+              )
+            })}
+          </ScrollView>
+          {solid && more && <LinearGradient pointerEvents="none" colors={[alpha(th.page, 0), th.page]} locations={[0, 0.82]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 40 }} />}
+        </View>
+        {/* always in sight: after the last tag, or at the right edge when there are more than fit */}
+        {fresh == null ? (
+          <Pressable {...tip(`+ ${t.newTag}`)} onPress={() => { closed.current = false; setFresh("") }} accessibilityRole="button" accessibilityLabel={`+ ${t.newTag}`} hitSlop={{ right: 6 }}
+            style={({ pressed }) => [{ height: 40, flexShrink: 0, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+            <View style={[PILL, { width: 34, paddingHorizontal: 0, justifyContent: "center", borderColor: line, borderStyle: "dashed" }]}><Icon name="plus" size={13} sw={1.8} color={th.sub} /></View>
+          </Pressable>
+        ) : (
+          <View style={[PILL, { flexShrink: 0, borderColor: th.sub }]}>
+            <TextInput autoFocus value={fresh} onChangeText={setFresh} onSubmitEditing={addNew} onBlur={addNew} returnKeyType="done" autoCapitalize="none" accessibilityLabel={t.newTag} placeholder={t.newTag} placeholderTextColor={th.sub} selectionColor={web ? undefined : CARET}
+              // Esc leaves the field; the next one closes the tray
+              onKeyPress={(e: any) => { if (e.nativeEvent.key === "Escape") { e.stopPropagation?.(); closed.current = true; setFresh(null) } }}
+              style={[cjk(500, 13, { color: th.ink }), { width: 84, height: 20, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
+          </View>
+        )}
       </View>
     </View>
   )
