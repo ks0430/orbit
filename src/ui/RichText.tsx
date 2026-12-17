@@ -127,7 +127,14 @@ function Chips({ tags, on, size, done, children }: { tags: string[]; on: Tone; s
  *  corners, so there it is the chip's text alone */
 function Tag({ tag, on, size, bold, dim }: { tag: string; on: Tone; size: number; bold?: boolean; /** on a finished note */ dim?: boolean }) {
   const picked = useTagColor()(tag), { fill, text } = chipOn(picked, on)
-  if (useTheme().classic) return <Text style={cjk(bold ? 600 : 500, size, { color: dim ? undefined : picked ? tagOn(picked, on) : on.ink })}>#{tag}</Text>
+  const { classic } = useTheme()
+  if (classic && !web) return <Text style={cjk(bold ? 600 : 500, size, { color: dim ? undefined : picked ? tagOn(picked, on) : on.ink })}>#{tag}</Text>
+  if (classic) { // the same pill as the tags after the words (TagChip): the name alone, white or soft grey, smoky on a dark bubble
+    const plain = !on.dark && !picked, smoky = on.dark && !picked
+    const pill = { backgroundColor: smoky ? "rgba(255,255,255,0.12)" : !plain ? fill : classic.flat ? "#F0F1F3" : "#FFFFFF", borderRadius: 14, paddingHorizontal: 9, paddingVertical: 2.5, whiteSpace: "nowrap", opacity: dim ? 0.6 : 1,
+      ...(plain && !classic.flat ? { boxShadow: "0px 1px 5px rgba(28,31,36,0.10)" } : null) }
+    return <Text style={cjk(500, Math.max(11, size - 4), { color: plain ? "#1C1F24" : smoky ? "#D6DAE0" : text, ...(pill as object) })}>{tag}</Text>
+  }
   return <Text style={cjk(bold ? 600 : 500, web ? size - 2 : size, { color: text, ...(web ? { backgroundColor: fill, borderRadius: 99, paddingHorizontal: 7, paddingVertical: 1.5, whiteSpace: "nowrap" } as object : null) })}>#{tag}</Text>
 }
 
