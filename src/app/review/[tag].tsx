@@ -19,7 +19,7 @@ import { COLUMN_MAX, Screen } from "../../ui/Screen"
 import { Divider, Row, Sheet, SheetTitle, useSheetTone } from "../../ui/Sheet"
 import { tagTitle, useTagColor } from "../../ui/tagColor"
 import { ColourSwatches } from "../../ui/TagColorPicker"
-import { useTheme } from "../../ui/ThemeProvider"
+import { useOnBox, useTheme } from "../../ui/ThemeProvider"
 import { useToast } from "../../ui/Toast"
 import { cjk, EDGE, inter, NO_RING, small } from "../../ui/theme"
 
@@ -30,7 +30,7 @@ export default function Review() {
   const s = useStore()
   const toast = useToast()
   const { t: tr, lang, font } = useT()
-  const th = useTheme()
+  const th = useTheme(), on = useOnBox() // `on`: what stands on the Surface (Classic: a box)
   const tone = useSheetTone()
   const { bottom } = useSafeAreaInsets()
   const { w, phone, short, aside } = useDims()
@@ -74,20 +74,20 @@ export default function Review() {
               {line !== "" && <Text style={cjk(400, 15.5, { color: th.sub, lineHeight: 23.25 })}>{line}</Text>}
               <Divider gap={short ? 12 : 16} />
               <Surface pad={10}>
-                {shown.length === 0 && <Text style={cjk(400, 15.5, { color: th.sub, paddingVertical: 8 })}>{tr.noNotesWithTag}</Text>}
+                {shown.length === 0 && <Text style={cjk(400, 15.5, { color: on.sub, paddingVertical: 8 })}>{tr.noNotesWithTag}</Text>}
                 {shown.map((n) => {
                   const text = stripTrailingTags(n.body)
                   return (
                     <View key={n.id} style={{ paddingVertical: short ? 8 : 11 }}>
-                      <Text style={[small(th.sub, { marginBottom: 5 }), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, shownAt(n))}</Text>
+                      <Text style={[small(on.sub, { marginBottom: 5 }), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, shownAt(n))}</Text>
                       {all ? <RichText text={text || n.body} size={15.5} done={n.status === "done"} onCheck={(line) => s.edit(n.id, toggleCheck(n.body, line))} />
-                        : <Text numberOfLines={2} style={cjk(400, 15.5, { color: th.ink, lineHeight: 23.25 })}>{plain(text || n.body)}</Text>}
+                        : <Text numberOfLines={2} style={cjk(400, 15.5, { color: on.ink, lineHeight: 23.25 })}>{plain(text || n.body)}</Text>}
                     </View>
                   )
                 })}
                 {notes.length > 3 && (
                   <Pressable onPress={() => setAll(!all)} accessibilityRole="button" style={({ pressed }) => [{ paddingVertical: 11, alignSelf: "flex-start", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-                    <Text style={font(400, 13, { color: th.sub })}>{all ? tr.showKey : tr.showAllN(notes.length)}</Text>
+                    <Text style={font(400, 13, { color: on.sub })}>{all ? tr.showKey : tr.showAllN(notes.length)}</Text>
                   </Pressable>
                 )}
               </Surface>

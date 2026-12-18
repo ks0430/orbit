@@ -8,7 +8,7 @@ import { usePhone } from "./compact"
 import { AccentDot, Icon, type IconName } from "./Icon"
 import { columnLeft } from "./Screen"
 import { Divider, Popover, Row, Sheet, SheetTitle, useSheetTone } from "./Sheet"
-import { useTheme } from "./ThemeProvider"
+import { useOnBox, useTheme } from "./ThemeProvider"
 import { useToast } from "./Toast"
 import { cjk, NO_RING } from "./theme"
 
@@ -28,7 +28,7 @@ export function Menu({ open, onClose, extra, calendar }: { open: boolean; onClos
   const path = usePathname()
   const s = useStore()
   const toast = useToast()
-  const th = useTheme()
+  const th = useOnBox() // its words are on the panel
   const tone = useSheetTone()
   const { t, lang, setLang, font } = useT()
   const [account, setAccount] = useState(false)

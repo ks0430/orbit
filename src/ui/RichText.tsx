@@ -4,7 +4,7 @@
 import { memo, useCallback, useRef, type ReactNode } from "react"
 import { Linking, Platform, Pressable, Text, View, type TextStyle } from "react-native"
 import { isSimple, parseRich, type Block, type Span } from "../lib/rich"
-import { alpha, chipOn, linkOn, mix, tagOn, type Tone } from "../lib/themes"
+import { alpha, chipOn, linkOn, mix, onFill, tagOn, type Tone } from "../lib/themes"
 import { Icon } from "./Icon"
 import { TagChip } from "./TagChip"
 import { useTagColor } from "./tagColor"
@@ -91,7 +91,7 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
                 : b.marker ? <Text selectable={false} style={cjk(weight, size, { lineHeight: line, color: sub, fontVariant: ["tabular-nums"] })}>{b.marker}</Text> : null}
             </View>
             <View style={{ flexShrink: 1 }}>
-              <Text selectable style={base(ticked && !done ? { color: classic && !on.dark ? "#7B828E" : sub } : undefined)}><Spans spans={b.spans} {...look} /></Text>
+              <Text selectable style={base(ticked && !done ? { color: classic && !on.dark && !onFill(theme.classic, on) ? "#7B828E" : sub } : undefined)}><Spans spans={b.spans} {...look} /></Text>
             </View>
           </>
         )
@@ -130,7 +130,8 @@ function Tag({ tag, on, size, bold, dim }: { tag: string; on: Tone; size: number
   const { classic } = useTheme()
   if (classic && !web) return <Text style={cjk(bold ? 600 : 500, size, { color: dim ? undefined : picked ? tagOn(picked, on) : on.ink })}>#{tag}</Text>
   if (classic) { // the same pill as the tags after the words (TagChip): the name alone, white or soft grey, smoky on a dark bubble
-    const plain = !on.dark && !picked, smoky = on.dark && !picked
+    const tint = onFill(classic, on)
+    const plain = !tint && !on.dark && !picked, smoky = !tint && on.dark && !picked
     const pill = { backgroundColor: smoky ? "rgba(255,255,255,0.12)" : !plain ? fill : classic.flat ? "#F0F1F3" : "#FFFFFF", borderRadius: 14, paddingHorizontal: 9, paddingVertical: 2.5, whiteSpace: "nowrap", opacity: dim ? 0.6 : 1,
       ...(plain && !classic.flat ? { boxShadow: "0px 1px 5px rgba(28,31,36,0.10)" } : null) }
     return <Text style={cjk(500, Math.max(11, size - 4), { color: plain ? "#1C1F24" : smoky ? "#D6DAE0" : text, ...(pill as object) })}>{tag}</Text>

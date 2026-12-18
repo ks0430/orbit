@@ -103,12 +103,12 @@ function Body({ note, h, strong, size = 15 }: { note: Note; h: RowHandlers; stro
 
 /** a short white glow behind a note that was just written */
 function Glow({ on }: { on: boolean }) {
-  const { dark, classic } = useTheme()
+  const { dark, classic, ink } = useTheme()
   const o = useSharedValue(on ? 0.7 : 0)
   useEffect(() => { if (on) o.value = withDelay(250, withTiming(0, { duration: 1100, easing: Easing.out(Easing.quad) })) }, [on, o])
   const st = useAnimatedStyle(() => ({ opacity: o.value }))
   if (!on || dark) return null
-  return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: -10, right: -10, top: 2, bottom: 2, borderRadius: 16, ...(classic?.flat ? { backgroundColor: "#EDEEF1" } : { backgroundColor: "rgba(255,255,255,0.9)", boxShadow: "0px 0px 24px rgba(255,255,255,0.95)" }) }, st]} />
+  return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: -10, right: -10, top: 2, bottom: 2, borderRadius: 16, ...(classic?.flat ? { backgroundColor: classic.fill ? alpha(ink, 0.07) : "#EDEEF1" } : { backgroundColor: "rgba(255,255,255,0.9)", boxShadow: "0px 0px 24px rgba(255,255,255,0.95)" }) }, st]} />
 }
 
 /** the tray under a row's words; on phones it needs the whole width, from the time on */

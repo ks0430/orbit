@@ -68,6 +68,7 @@ export default function Login() {
   // phones: the element fills the top, the words and buttons sit at the bottom; wide: side by side
   const { w, h, phone } = useDims()
   const colW = Math.min(w, COLUMN_MAX)
+  const strongInk = th.classic?.own ? th.classic.smoke.ink : th.inverse.ink // on the main button
   const k = phone ? Math.min((3.33 * w) / 340, h * 0.0049) : 4
   const input = (extra?: object) => [inter(400, 17, { color: th.ink }), { height: 46, padding: 0, outlineStyle: "none", backgroundColor: "transparent", borderBottomWidth: 1.5, borderBottomColor: th.ink, ...extra } as any]
 
@@ -85,7 +86,7 @@ export default function Login() {
             {!showEmail ? (
               <>
                 <Pill onPress={google} disabled={busy}>
-                  {busy ? <ActivityIndicator color={th.inverse.ink} /> : <Text style={font(500, 15.5, { color: th.inverse.ink })}>{t.google}</Text>}
+                  {busy ? <ActivityIndicator color={strongInk} /> : <Text style={font(500, 15.5, { color: strongInk })}>{t.google}</Text>}
                 </Pill>
                 {th.classic ? <View style={{ marginTop: 12 }}><Pill light onPress={() => { setErr(""); setShowEmail(true) }} disabled={busy}><Text style={font(500, 15, { color: th.classic.panel.ink })}>{t.emailCode}</Text></Pill></View>
                   : <Link strong label={t.emailCode} onPress={() => { setErr(""); setShowEmail(true) }} />}
@@ -105,7 +106,7 @@ export default function Login() {
                 )}
                 <View style={{ height: 20 }} />
                 <Pill onPress={step ? verify : send} disabled={busy}>
-                  {busy ? <ActivityIndicator color={th.inverse.ink} /> : <Text style={font(500, 15.5, { color: th.inverse.ink })}>{step ? t.signIn : t.sendCode}</Text>}
+                  {busy ? <ActivityIndicator color={strongInk} /> : <Text style={font(500, 15.5, { color: strongInk })}>{step ? t.signIn : t.sendCode}</Text>}
                 </Pill>
                 <Link label={t.back} onPress={reset} />
               </Animated.View>
@@ -123,10 +124,11 @@ const caret = Platform.OS === "web" ? undefined : CARET
 function Pill({ children, onPress, disabled, light }: { children: React.ReactNode; onPress: () => void; disabled?: boolean; /** Classic: the white one */ light?: boolean }) {
   const { inverse, classic, dark } = useTheme()
   if (classic) {
+    const strong = classic.own ? classic.smoke.dark : !dark // with the boxes in a colour of their own: what stands out from them
     const box = { radius: 29, style: { height: 58, alignItems: "center", justifyContent: "center" } } as const
     return (
       <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={({ pressed }) => [{ opacity: disabled ? 0.7 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }, NO_RING]}>
-        {light ? <Panel {...box}>{children}</Panel> : <Glass dark={!dark} {...box}>{children}</Glass>}
+        {light ? <Panel {...box}>{children}</Panel> : <Glass dark={strong} {...box}>{children}</Glass>}
       </Pressable>
     )
   }

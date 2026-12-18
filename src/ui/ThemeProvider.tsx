@@ -4,7 +4,7 @@ import { Platform, StyleSheet, View } from "react-native"
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import { loadPhoto } from "../lib/photo"
 import { prefs } from "../lib/prefs"
-import { CARET, DEFAULT_LOOK, parseLook, resolveTheme, type Look, type Theme, type Tone } from "../lib/themes"
+import { CARET, DEFAULT_LOOK, onSurface, parseLook, resolveTheme, type Look, type Theme, type Tone } from "../lib/themes"
 import { crossfade } from "./crossfade"
 import { WORDS_FONT } from "./theme"
 
@@ -25,8 +25,14 @@ export const useTheme = () => useContext(C)!.theme
 /** what is drawn inside takes the colours of the panel it stands on (Classic's white and smoky glass), not the page's */
 export function OnTone({ tone, children }: { tone: Tone; children: ReactNode }) {
   const c = useContext(C)!
-  const value = useMemo(() => ({ ...c, theme: { ...c.theme, ...tone, danger: tone.dark ? "#F0827B" : "#B83A33" } }), [c, tone])
+  const value = useMemo(() => ({ ...c, theme: onSurface(c.theme, tone) }), [c, tone])
   return <C.Provider value={value}>{children}</C.Provider>
+}
+/** for a page (never inside a Panel) that puts its own words on Classic's boxes, or draws a box itself: with a box
+ *  colour chosen, the theme as it is on the boxes; otherwise the page's, as ever (the boxes follow the page then) */
+export function useOnBox(): Theme {
+  const t = useTheme()
+  return useMemo(() => (t.classic?.own ? onSurface(t, t.classic.panel) : t), [t])
 }
 
 const web = Platform.OS === "web" && typeof document !== "undefined"

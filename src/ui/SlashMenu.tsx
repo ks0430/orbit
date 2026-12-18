@@ -66,6 +66,6 @@ export function SlashList({ items, active, onActive, onPick, maxH = SLASH_MAX_H 
   )
   // glass: a lighter shadow than the big panels', it is a small thing just above the box (Classic Grey keeps its flat one)
   const dark = th.classic?.panel.dark ?? th.dark
-  if (th.surface === "glass") return <Frosted radius={14} style={[backing(dark), !th.classic?.flat && { boxShadow: dark ? "0px 10px 28px rgba(20,24,30,0.26)" : "0px 8px 24px rgba(50,60,80,0.10)" }]}>{body}</Frosted>
+  if (th.surface === "glass") return <Frosted radius={14} style={[backing(th), !th.classic?.flat && { boxShadow: dark ? "0px 10px 28px rgba(20,24,30,0.26)" : "0px 8px 24px rgba(50,60,80,0.10)" }]}>{body}</Frosted>
   return <View style={{ borderRadius: 14, backgroundColor: th.sheet, boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.10), 0px 12px 32px rgba(0,0,0,0.45)" : "0px 0px 0px 0.5px rgba(16,17,20,0.08), 0px 8px 24px rgba(16,17,20,0.08)" }}>{body}</View>
 }

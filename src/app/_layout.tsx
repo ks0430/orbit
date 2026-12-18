@@ -15,6 +15,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context"
 import { LangProvider } from "../lib/lang"
 import { StoreProvider, useStore } from "../lib/store"
 import { Background } from "../ui/Background"
+import { usePhone } from "../ui/compact"
 import { DOCUMENT_CSS, ThemeProvider, useTheme } from "../ui/ThemeProvider"
 import { ToastProvider } from "../ui/Toast"
 
@@ -72,11 +73,14 @@ function Gate() {
   const { mode } = useStore()
   const theme = useTheme()
   const path = usePathname()
+  const phone = usePhone(), c = theme.classic
+  // phones, Classic with boxes of their own colour: the clock and battery stand on the frosted bar, not on the page
+  const top = c?.own && !c.flat && phone && mode !== "signed-out" ? c.panel.dark : theme.dark
   if (mode === "loading") return <View style={{ flex: 1 }}><Background /></View>
   if (mode === "signed-out" && path !== "/login" && !path.startsWith("/auth")) return <Redirect href="/login" />
   return (
     <>
-      <StatusBar style={theme.dark ? "light" : "dark"} />
+      <StatusBar style={top ? "light" : "dark"} />
       <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: theme.page } }} />
     </>
   )

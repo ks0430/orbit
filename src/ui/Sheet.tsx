@@ -2,11 +2,11 @@ import { useRef, type ReactNode } from "react"
 import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
-import { alpha, sheetTone } from "../lib/themes"
+import { alpha, sheetTone, type Theme } from "../lib/themes"
 import { usePhone } from "./compact"
 import { Enter } from "./Enter"
 import { Glass, LIVE_BLUR, Panel } from "./Glass"
-import { useTheme } from "./ThemeProvider"
+import { useOnBox, useTheme } from "./ThemeProvider"
 import { cjk, EDGE, NO_RING } from "./theme"
 
 /** the colours on a sheet or menu panel */
@@ -25,7 +25,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   const H = useWindowDimensions().height
   const phone = usePhone()
   const { t } = useT()
-  const th = useTheme()
+  const th = useTheme(), handle = useOnBox().ring // the handle is on the panel
   const y0 = useRef<number | null>(null)
   const glass = th.surface === "glass"
   const body = (
@@ -35,7 +35,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           onResponderGrant={(e) => { y0.current = e.nativeEvent.pageY }}
           onResponderRelease={(e) => { const d = e.nativeEvent.pageY - (y0.current ?? e.nativeEvent.pageY); if (d > 24 || Math.abs(d) < 4) onClose() }}
           style={{ position: "absolute", left: 0, right: 0, top: 0, height: 28, alignItems: "center", zIndex: 2 }}>
-          <View style={{ width: 36, height: 4, marginTop: 10, borderRadius: 2, backgroundColor: th.ring, opacity: 0.8 }} />
+          <View style={{ width: 36, height: 4, marginTop: 10, borderRadius: 2, backgroundColor: handle, opacity: 0.8 }} />
         </View>
       )}
       <ScrollView style={{ maxHeight: H * (phone ? 0.88 : 0.8), flexGrow: 0 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
@@ -72,7 +72,7 @@ export function Popover({ open, onClose, at, width, origin, children, pad = 20, 
         <Enter duration={160} style={{ flex: 1, backgroundColor: th.classic ? THIN : alpha(th.page, 0.5) }} />
       </Pressable>
       <Enter scale={0.97} dy={-6} duration={200} layer={false} style={[{ position: "absolute", width, transformOrigin: origin }, at]}>
-        {th.surface === "glass" ? <Frosted radius={22} style={backing(th.classic?.panel.dark ?? th.dark)}>{body}</Frosted>
+        {th.surface === "glass" ? <Frosted radius={22} style={backing(th)}>{body}</Frosted>
           : <View style={{ borderRadius: 22, backgroundColor: th.sheet, overflow: "hidden", boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.10), 0px 16px 50px rgba(0,0,0,0.5)" : light ? "0px 0px 0px 0.5px rgba(16,17,20,0.06), 0px 10px 30px rgba(16,17,20,0.07)" : "0px 0px 0px 0.5px rgba(16,17,20,0.08), 0px 16px 50px rgba(16,17,20,0.13)" }}>{body}</View>}
       </Enter>
     </Modal>
@@ -81,8 +81,9 @@ export function Popover({ open, onClose, at, width, origin, children, pad = 20, 
 
 /** Classic: a menu only dims the page a little */
 const THIN = "rgba(20,22,26,0.10)"
-/** Clear Glass without a live blur: something solid behind a panel that stands on words, so they do not shine through */
-export const backing = (dark: boolean) => (LIVE_BLUR ? null : { backgroundColor: dark ? "#16191D" : "#F3F5F8" })
+/** Clear Glass without a live blur: something solid behind a panel that stands on words, so they do not shine through
+ *  (Classic: as light or dark as its boxes, or their own colour) */
+export const backing = (t: Theme) => (LIVE_BLUR ? null : { backgroundColor: t.classic?.fill ?? ((t.classic?.panel.dark ?? t.dark) ? "#16191D" : "#F3F5F8") })
 
 /** phones: a panel that drops from under the top bar (the calendar) */
 export function Drop({ open, onClose, top, children }: { open: boolean; onClose: () => void; top: number; children: ReactNode }) {
@@ -97,7 +98,7 @@ export function Drop({ open, onClose, top, children }: { open: boolean; onClose:
         <Enter duration={200} style={{ flex: 1, backgroundColor: th.classic ? THIN : th.dim }} />
       </Pressable>
       <Enter dy={-18} duration={260} layer={false} style={{ position: "absolute", left: 0, right: 0, top }}>
-        {glass ? <Frosted radius={26} style={[{ marginHorizontal: 8 }, backing(th.dark)]}>{body}</Frosted>
+        {glass ? <Frosted radius={26} style={[{ marginHorizontal: 8 }, backing(th)]}>{body}</Frosted>
           : <View style={{ borderBottomLeftRadius: 26, borderBottomRightRadius: 26, backgroundColor: th.sheet, overflow: "hidden", boxShadow: th.dark ? "0px 10px 30px rgba(0,0,0,0.35)" : "0px 10px 30px rgba(16,17,20,0.06)" }}>{body}</View>}
       </Enter>
     </Modal>

@@ -17,7 +17,7 @@ import { parseRich } from "../lib/rich"
 import { docToMd, flow, type Line } from "../lib/richDoc"
 import { $applyBlock, $backspaceAtStart, $caret, $caretInfo, $copy, $formatWords, $indent, $isBlank, $link, $newLine, $paste, $removeAll, $replaceAround, $rereadLine, $selectNode, $shortcut, $slash, $wantsShortcut } from "../lib/richEdit"
 import { $fromMarkdown, $isCodeBlockNode, $isDividerNode, $isItemNode, $lines, $toMarkdown, NODES, registerRules } from "../lib/richState"
-import { alpha, CARET, chipOn, linkOn, mix, type Classic, type Tone } from "../lib/themes"
+import { alpha, CARET, chipOn, linkOn, mix, onFill, type Classic, type Tone } from "../lib/themes"
 import type { RichFieldHandle, RichFieldProps } from "./RichField.types"
 import { isLabel, space, spaceClassic } from "./RichText"
 import { WORDS_FONT } from "./theme"
@@ -73,13 +73,13 @@ function vars(on: Tone, classic: Classic | null, weight: number, maxHeight: numb
   const title = (level: number) => (classic ? SIZE + 3 - level : SIZE + 1 + (3 - level) * 1.5)
   const tick = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M5 12.5l4.5 4.5L19 7.5' stroke='${on.bg}' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>`
   // a #tag: RichText's chip in a sentence (Classic: the white or soft grey pill, smoky on a dark panel)
-  const plain = !!classic && !on.dark
-  const tag = classic
-    ? { size: Math.max(11, SIZE - 4), text: plain ? "#1C1F24" : "#D6DAE0", fill: !plain ? "rgba(255,255,255,0.12)" : classic.flat ? "#F0F1F3" : "#FFFFFF", round: "14px", pad: "2.5px 9px", shadow: plain && !classic.flat ? "0px 1px 5px rgba(28,31,36,0.10)" : "none" }
+  const tint = onFill(classic, on), plain = !!classic && !on.dark && !tint
+  const tag = classic && tint ? { size: Math.max(11, SIZE - 4), text: chip.text, fill: chip.fill, round: "14px", pad: "2.5px 9px", shadow: "none" }
+    : classic ? { size: Math.max(11, SIZE - 4), text: plain ? "#1C1F24" : "#D6DAE0", fill: !plain ? "rgba(255,255,255,0.12)" : classic.flat ? "#F0F1F3" : "#FFFFFF", round: "14px", pad: "2.5px 9px", shadow: plain && !classic.flat ? "0px 1px 5px rgba(28,31,36,0.10)" : "none" }
     : { size: SIZE - 2, text: chip.text, fill: chip.fill, round: "99px", pad: "1.5px 7px", shadow: "none" }
   return {
     "--ob-max": `${maxHeight}px`, "--ob-weight": weight, "--ob-ink": on.ink, "--ob-sub": on.sub, "--ob-hair": on.hair, "--ob-code": on.code,
-    "--ob-bar": classic ? on.hair : on.ring, "--ob-box": mix(on.ink, on.bg, 0.5), "--ob-ticked": classic && !on.dark ? "#7B828E" : on.sub,
+    "--ob-bar": classic ? on.hair : on.ring, "--ob-box": mix(on.ink, on.bg, 0.5), "--ob-ticked": plain ? "#7B828E" : on.sub,
     "--ob-tick": `url("data:image/svg+xml,${encodeURIComponent(tick)}")`, "--ob-link": link, "--ob-linkline": alpha(link, 0.4),
     "--ob-h1": `${title(1)}px`, "--ob-h2": `${title(2)}px`, "--ob-h3": `${title(3)}px`, "--ob-hline": `${classic ? LINE : LINE + 2}px`,
     "--ob-tagsize": `${tag.size}px`, "--ob-tagtext": tag.text, "--ob-tagfill": tag.fill, "--ob-taground": tag.round, "--ob-tagpad": tag.pad, "--ob-tagshadow": tag.shadow,
