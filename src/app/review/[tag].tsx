@@ -6,7 +6,7 @@ import { Pressable, ScrollView, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { dates } from "../../lib/i18n"
 import { useT } from "../../lib/lang"
-import { arcLine, dayKey, live, notesWithTag, stripTrailingTags, tagCounts } from "../../lib/notes"
+import { arcLine, dayKey, live, notesWithTag, shownAt, stripTrailingTags, tagCounts } from "../../lib/notes"
 import { plain, toggleCheck } from "../../lib/rich"
 import { useStore } from "../../lib/store"
 import { Backdrop } from "../../ui/Backdrop"
@@ -38,7 +38,7 @@ export default function Review() {
   const [merge, setMerge] = useState(false)
   const [more, setMore] = useState(false)
   const notes = useMemo(() => notesWithTag(live(s.notes), tag), [s.notes, tag])
-  const days = new Set(notes.map((n) => dayKey(n.created))).size
+  const days = new Set(notes.map((n) => dayKey(shownAt(n)))).size
   const others = useMemo(() => tagCounts(live(s.notes)).filter((t) => t.tag.toLowerCase() !== tag.toLowerCase()), [s.notes, tag])
   // three notes that show how the idea grew: the first, one from the middle, the latest
   const key = notes.length <= 3 ? notes : [notes[0], notes[Math.floor(notes.length / 2)], notes[notes.length - 1]]
@@ -79,7 +79,7 @@ export default function Review() {
                   const text = stripTrailingTags(n.body)
                   return (
                     <View key={n.id} style={{ paddingVertical: short ? 8 : 11 }}>
-                      <Text style={[small(th.sub, { marginBottom: 5 }), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, n.created)}</Text>
+                      <Text style={[small(th.sub, { marginBottom: 5 }), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, shownAt(n))}</Text>
                       {all ? <RichText text={text || n.body} size={15.5} done={n.status === "done"} onCheck={(line) => s.edit(n.id, toggleCheck(n.body, line))} />
                         : <Text numberOfLines={2} style={cjk(400, 15.5, { color: th.ink, lineHeight: 23.25 })}>{plain(text || n.body)}</Text>}
                     </View>

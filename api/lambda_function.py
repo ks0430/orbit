@@ -5,7 +5,10 @@ The token is checked here (RS256 against the pool's JWKS, issuer, client id, exp
 the user's `sub` picks their partition, so each user only ever sees their own rows.
 
 Storage: DynamoDB table `orbit` (on demand), partition key `pk`, sort key `sk`.
-  pk="user#<sub>"  sk="note#<id>"   body, created (ms), updated (ms), deleted (bool), status ("todo" | "doing" | "done", optional)
+  pk="user#<sub>"  sk="note#<id>"   body, created (ms), updated (ms), deleted (bool), status ("todo" | "doing" | "done", optional),
+                                    at (ms, optional: where a note moved to another day stands; absent = created),
+                                    log (optional: up to 40 events, oldest first, each {t (ms), k: "status", s?: status}
+                                    or {t (ms), k: "move", from (ms)}; anything else in it is dropped)
   pk="user#<sub>"  sk="tag#<name>"  state ("keep" | "archived"), merged_into, color ("#RRGGBB", optional), updated, deleted
   pk="user#<sub>"  sk="profile"     email, first_seen
 
@@ -35,10 +38,11 @@ POOL_ID = os.environ.get("POOL_ID", "")
 CLIENT_ID = os.environ.get("CLIENT_ID", "")
 ISSUER = f"https://cognito-idp.{REGION}.amazonaws.com/{POOL_ID}"
 
-NOTE_FIELDS = {"body", "created", "updated", "deleted", "status"}
+NOTE_FIELDS = {"body", "created", "updated", "deleted", "status", "at", "log"}
 TAG_FIELDS = {"state", "merged_into", "color", "updated", "deleted"}
 STATUSES = {"todo", "doing", "done"}
 MAX_BODY = 20000
+MAX_LOG = 40
 MAX_CHANGES = 500
 
 
@@ -106,6 +110,31 @@ def verify(token, now=None):
 
 
 # ---- data ----
+def _ms(v):
+    """a time in ms as an int, or None (no bools, no words, nothing negative or beyond what DynamoDB holds)"""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or not 0 < v < 1e15:
+        return None
+    return int(v)
+
+
+def _log(v):
+    """a note's log with only the events and keys we know, the newest MAX_LOG of them"""
+    out = []
+    for e in v if isinstance(v, list) else []:
+        t = _ms(e.get("t")) if isinstance(e, dict) else None
+        if t is None:
+            continue
+        if e.get("k") == "status":
+            s = e.get("s")
+            if s is None:
+                out.append({"t": t, "k": "status"})  # the status was taken off
+            elif isinstance(s, str) and s in STATUSES:
+                out.append({"t": t, "k": "status", "s": s})
+        elif e.get("k") == "move" and _ms(e.get("from")) is not None:
+            out.append({"t": t, "k": "move", "from": _ms(e.get("from"))})
+    return out[-MAX_LOG:]
+
+
 def _clean(kind, c):
     fields = NOTE_FIELDS if kind == "note" else TAG_FIELDS
     out = {k: v for k, v in c.items() if k in fields}
@@ -114,6 +143,11 @@ def _clean(kind, c):
         out["created"] = int(out.get("created") or 0)
         if out.get("status") not in STATUSES:
             out.pop("status", None)
+        at, log = _ms(out.pop("at", None)), _log(out.pop("log", None))
+        if at is not None:
+            out["at"] = at
+        if log:
+            out["log"] = log
     else:
         color = out.get("color")
         if not (isinstance(color, str) and len(color) == 7 and color[0] == "#" and all(ch in "0123456789abcdefABCDEF" for ch in color[1:])):

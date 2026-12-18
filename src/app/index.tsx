@@ -16,7 +16,7 @@ import { plain, toggleCheck } from "../lib/rich"
 import { useStore } from "../lib/store"
 import {
   addDays, dayKey, filterNotes, filterSessions, filterTagGroups, live, monthRange, nextStatus, notesInRange, notesOnDay, parseDayKey, sessions as toSessions,
-  sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleFilter, toggleGroup, withAutoTags, week, type Note,
+  shownAt, sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleFilter, toggleGroup, tracesOnDay, withAutoTags, week, type Note,
 } from "../lib/notes"
 import { CARET, type Tone } from "../lib/themes"
 import { staysPut } from "../lib/tray"
@@ -146,6 +146,8 @@ export default function Timeline() {
   const daySessions = useMemo(() => filterSessions(toSessions(dayAll), filter), [dayAll, filter])
   const [open, setOpen] = useDaySessionOpen(daySessions, wantSession)
   const dayTags = useMemo(() => filterTagGroups(tagGroups(dayAll), filter), [dayAll, filter])
+  // what the notes moved away from this day left behind (List, Sessions and Chat show them; they are not notes)
+  const dayTraces = useMemo(() => tracesOnDay(filtered, date), [filtered, date])
   const tagList = useMemo(() => tagCounts(all), [all])
   const recentTags = useMemo(() => [...tagList].sort((a, b) => b.last - a.last).map((t) => t.tag), [tagList])
 
@@ -209,8 +211,8 @@ export default function Timeline() {
     if (!done) return
     setTray(null)
     if (editing && done.notes.some((n) => n.id === editing.id)) cancelEdit()
-    const days = done.notes.map((n) => dayKey(n.created))
-    if (scope === "day" && days.length && !days.includes(dayKey(date))) { setDir(0); setWantSession(null); setDate(startOfDay(done.notes[0].created)) }
+    const days = done.notes.map((n) => dayKey(shownAt(n)))
+    if (scope === "day" && days.length && !days.includes(dayKey(date))) { setDir(0); setWantSession(null); setDate(startOfDay(shownAt(done.notes[0]))) }
     toast((redo ? t.redid : t.undid)(done.what), () => stepBack.current(!redo), redo ? t.undo : t.redo)
   }
   const stepBack = useRef(back)
@@ -326,6 +328,18 @@ export default function Timeline() {
       setTray(null) // the note moves away (to the finished ones, another tag, out of the filter): close first
       setTimeout(write, TRAY_MS)
     },
+    onMove: (n) => {
+      setTray(null) // the note leaves this day (its trace stays): close first
+      setTimeout(() => toast(t.movedToToday, s.moveToToday(n.id)), TRAY_MS)
+    },
+    // a trace leads to the day the note is on now (in Sessions: with its session open)
+    onTrace: (x) => {
+      const to = startOfDay(x.to)
+      Keyboard.dismiss()
+      setDir(to > date ? 1 : -1)
+      setWantSession(toSessions(notesOnDay(all, to)).find((ss) => ss.notes.some((n) => n.id === x.note.id))?.id ?? null)
+      setDate(to)
+    },
     onEdit: startEdit, onDelete: del, onSelect: startSelect,
     onCopy: (n) => { setTray(null); rememberCopy(n.body); Clipboard.setStringAsync(unmark(n.body)); toast(t.copied) },
   }
@@ -425,12 +439,12 @@ export default function Timeline() {
   )
 
   const notesView = useMemo(() => {
-    if (classic) return view === "tags" ? <ClassicTags groups={dayTags} h={h} empty={empty} /> : view === "sessions" ? <ClassicSessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />
-      : view === "chat" ? <ClassicChat sessions={daySessions} h={h} empty={empty} /> : <ClassicList notes={dayNotes} sessions={daySessions} h={h} empty={empty} />
+    if (classic) return view === "tags" ? <ClassicTags groups={dayTags} h={h} empty={empty} /> : view === "sessions" ? <ClassicSessions sessions={daySessions} traces={dayTraces} h={h} open={open} setOpen={setOpen} empty={empty} />
+      : view === "chat" ? <ClassicChat sessions={daySessions} traces={dayTraces} h={h} empty={empty} /> : <ClassicList notes={dayNotes} sessions={daySessions} traces={dayTraces} h={h} empty={empty} />
     if (view === "tags") return <DayTags groups={dayTags} h={h} empty={empty} />
-    if (view === "sessions") return <DaySessions sessions={daySessions} h={h} open={open} setOpen={setOpen} empty={empty} />
-    return view === "chat" ? <DayChat sessions={daySessions} h={h} empty={empty} /> : <DayList notes={dayNotes} h={h} empty={empty} />
-  }, [classic, view, dayTags, daySessions, dayNotes, h, open, setOpen, empty])
+    if (view === "sessions") return <DaySessions sessions={daySessions} traces={dayTraces} h={h} open={open} setOpen={setOpen} empty={empty} />
+    return view === "chat" ? <DayChat sessions={daySessions} traces={dayTraces} h={h} empty={empty} /> : <DayList notes={dayNotes} traces={dayTraces} h={h} empty={empty} />
+  }, [classic, view, dayTags, daySessions, dayNotes, dayTraces, h, open, setOpen, empty])
 
   // ---- layout ----
   const undoBelow = phone || (classic && winW < 680) // no room for a fourth button at the top: it stands beside the writing box
@@ -445,7 +459,7 @@ export default function Timeline() {
   if (search != null) return (
     <Screen balls="list">
       <SearchPanel q={search} setQ={setSearch} results={results} onClose={() => setSearch(null)} textW={textW ?? (aside && th.element ? colW - ASIDE : phone ? undefined : 720)}
-        onPick={(n) => { setSearch(null); setScope("day"); setDate(startOfDay(n.created)); setView("list") }} />
+        onPick={(n) => { setSearch(null); setScope("day"); setDate(startOfDay(shownAt(n))); setView("list") }} />
     </Screen>
   )
 
@@ -564,7 +578,7 @@ function SearchPanel({ q, setQ, results, onPick, onClose, textW }: { q: string; 
   const cl = th.classic
   const hit = (n: Note, on: Tone, line?: boolean) => (
     <Pressable key={n.id} onPress={() => onPick(n)} accessibilityRole="button" style={({ pressed }) => [{ paddingVertical: 12, opacity: pressed ? 0.5 : 1 }, line && { borderTopWidth: 1, borderTopColor: on.hair }, NO_RING]}>
-      <Text style={[small(on.sub), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, n.created)}</Text>
+      <Text style={[small(on.sub), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, shownAt(n))}</Text>
       <Text numberOfLines={2} style={cjk(400, 15.5, { color: on.sub, marginTop: 5, lineHeight: 23.25 })}>
         {highlight(excerpt(plain(n.body), q), q).map((x, i) => (x.hit ? <Text key={i} style={cjk(600, 15.5, { color: on.ink })}>{x.text}</Text> : x.text))}
       </Text>

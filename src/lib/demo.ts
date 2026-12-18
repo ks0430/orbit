@@ -121,6 +121,12 @@ export function demoNotes(): Note[] {
       }
     }
   }
+  // one note that was moved: written on the 14th, a to-do a minute later, begun in the afternoon, moved to the 15th at noon
+  const written = at(14, 10, 42), moved = at(15, 12, 0)
+  out.push({
+    id: "kmoved", body: "Renew the car insurance", created: written, updated: moved, status: "doing", at: moved,
+    log: [{ t: at(14, 10, 43), k: "status", s: "todo" }, { t: at(14, 16, 40), k: "status", s: "doing" }, { t: moved, k: "move", from: written }],
+  })
   // the 13th's two key notes sit inside its sessions
   return out
 }

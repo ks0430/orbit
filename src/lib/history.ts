@@ -1,21 +1,22 @@
 /** undo and redo for everything the user changes (pure): each change is one step, a list of rows before and after it.
  *  Kept for as long as the app is open; changes that arrive from other devices are not steps. */
 import type { Row } from "./db.types"
-import type { Note, TagState } from "./notes"
+import { shownAt, type Note, type TagState } from "./notes"
 
 export type Data = Note | TagState
 /** `before` undefined = the row did not exist yet */
 export type Change = { kind: Row["kind"]; id: string; before?: Data; after: Data }
 export type Step = { id: number; changes: Change[] }
 export type History = { past: Step[]; future: Step[] }
-export type What = "add" | "delete" | "restore" | "edit" | "status" | "tag"
+export type What = "add" | "delete" | "restore" | "edit" | "status" | "move" | "tag"
 
 export const EMPTY: History = { past: [], future: [] }
 export const MAX_STEPS = 100
 
-/** the same content, whenever it was written */
+/** the same content, whenever it was written. Where a note stands (`at`) and how long its log is are content too:
+ *  moving a note to today changes neither its words nor its status */
 export function same(a: Data | undefined, b: Data | undefined): boolean {
-  const key = (d: any) => JSON.stringify(!d || d.deleted ? null : [d.body, d.status, d.state, d.color, d.merged_into].map((x) => x ?? null))
+  const key = (d: any) => JSON.stringify(!d || d.deleted ? null : [d.body, d.status, d.state, d.color, d.merged_into, d.at, d.log?.length || null].map((x) => x ?? null))
   return key(a) === key(b)
 }
 
@@ -60,5 +61,5 @@ export function what(step: Step): What {
   if (b.deleted) return "delete"
   if (!a) return "add"
   if (a.deleted) return "restore"
-  return a.body !== b.body ? "edit" : "status"
+  return a.body !== b.body ? "edit" : shownAt(a) !== shownAt(b) ? "move" : "status"
 }

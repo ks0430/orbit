@@ -10,7 +10,7 @@ import { db } from "./db"
 import type { Row } from "./db.types"
 import { demoNotes } from "./demo"
 import { EMPTY, move, record, what, type Change, type What } from "./history"
-import { markDeleted, newId, renameTag, withStatus, type Note, type Status, type TagState } from "./notes"
+import { markDeleted, moveToDay, newId, renameTag, withStatus, type Note, type Status, type TagState } from "./notes"
 import { prefs } from "./prefs"
 import { secure } from "./secure"
 import { refresh as refreshTokens, type Tokens } from "./tokens"
@@ -34,8 +34,10 @@ type Ctx = {
    *  returns what it was, the notes it touched, and the way back */
   undo?: () => Undone | null
   redo?: () => Undone | null
-  /** none / to do / doing / done; bumps `updated` so it syncs */
+  /** none / to do / doing / done; bumps `updated` so it syncs, and goes into the note's log */
   setStatus(id: string, status: Status | undefined): void
+  /** the note leaves its (earlier) day and stands at the end of today; its log keeps where it was */
+  moveToToday(id: string): () => void
   /** a tag's colour (undefined = back to the automatic one) */
   setTagColor(tag: string, color: string | undefined): void
   setTagState(tag: string, state: TagState["state"]): () => void
@@ -279,6 +281,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (n && n.status !== status) write([noteRow(withStatus(n, status, Date.now()))])
   }, [write])
 
+  const moveToToday = useCallback((id: string) => {
+    const n = get(id), moved = n && !n.deleted ? moveToDay(n, Date.now()) : n
+    return n && moved && moved !== n ? write([noteRow(moved)]) : () => {}
+  }, [write])
+
   // tag rows keep every field (state, colour, merged_into); each setter changes only its own
   const tagRow = (k: string, patch: Partial<TagState>): Row => {
     const cur = rowsRef.current[`tag:${k}`]?.data as TagState | undefined
@@ -351,7 +358,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const undo = useCallback(() => back("undo"), [back]), redo = useCallback(() => back("redo"), [back])
   const value: Ctx = {
     mode, email: tokens?.email ?? "", notes, tags, sync, lastAdded,
-    add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
+    add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, moveToToday, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }

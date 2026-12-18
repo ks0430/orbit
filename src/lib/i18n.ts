@@ -8,8 +8,8 @@ import type { What } from "./history"
 
 export type Lang = "en" | "zh"
 
-const WHAT_EN: Record<What, string> = { add: "new note", delete: "delete", restore: "restore", edit: "edit", status: "status", tag: "tag change" }
-const WHAT_ZH: Record<What, string> = { add: "新笔记", delete: "删除", restore: "恢复", edit: "修改", status: "状态", tag: "标签设置" }
+const WHAT_EN: Record<What, string> = { add: "new note", delete: "delete", restore: "restore", edit: "edit", status: "status", move: "move", tag: "tag change" }
+const WHAT_ZH: Record<What, string> = { add: "新笔记", delete: "删除", restore: "恢复", edit: "修改", status: "状态", move: "移动", tag: "标签设置" }
 
 /** zh* (zh-CN, zh-Hans, zh-TW…) → "zh", anything else → "en" (first preferred language wins) */
 export function detectLang(locales: readonly (string | undefined | null)[]): Lang {
@@ -167,6 +167,13 @@ const en = {
   undoLast: "Undo the last change",
   undid: (w: What) => `Undone: ${WHAT_EN[w]}`,
   redid: (w: What) => `Redone: ${WHAT_EN[w]}`,
+  // a note moved to today: the button, the label it keeps ("from Mon 14 Dec"), its history, the trace on the old day
+  moveToToday: "Move to today",
+  movedToToday: "Moved to today",
+  movedTo: (day: string) => `Moved to ${day}`,
+  fromDay: (day: string) => `from ${day}`,
+  noteHistory: "History",
+  history: { written: "Written", movedHere: "Moved here", noStatus: "No status" },
   // composer
   writePlaceholder: "Write a thought…",
   write: "Write a thought",
@@ -359,6 +366,12 @@ const zh: Strings = {
   undoLast: "撤销上一步",
   undid: (w) => `已撤销：${WHAT_ZH[w]}`,
   redid: (w) => `已重做：${WHAT_ZH[w]}`,
+  moveToToday: "移到今天",
+  movedToToday: "移到了今天",
+  movedTo: (day) => `移到了 ${day}`,
+  fromDay: (day) => `来自 ${day}`,
+  noteHistory: "记录",
+  history: { written: "写下", movedHere: "移到这里", noStatus: "无状态" },
   writePlaceholder: "写下一个念头…",
   write: "写下一个念头",
   editing: "编辑中",

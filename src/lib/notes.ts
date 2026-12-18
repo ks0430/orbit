@@ -15,7 +15,15 @@ export type Note = {
   deleted?: boolean
   /** optional task status; none = a plain thought */
   status?: Status
+  /** where it stands on the timeline (ms), once it has been moved to another day; absent = `created` */
+  at?: number
+  /** what happened to it since it was written, oldest first: status changes and moves (at most LOG_MAX) */
+  log?: LogEvent[]
 }
+
+/** a status change (`s` absent = the status was taken off), or a move (`from` = where it stood before) */
+export type LogEvent = { t: number; k: "status"; s?: Status } | { t: number; k: "move"; from: number }
+export const LOG_MAX = 40
 
 export type Status = "todo" | "doing" | "done"
 export const STATUSES: Status[] = ["todo", "doing", "done"]
@@ -104,8 +112,8 @@ export function tagCounts(notes: Note[]): { tag: string; count: number; last: nu
       const k = t.toLowerCase()
       const e = map.get(k) ?? { tag: t, count: 0, last: 0, dayset: new Set<string>() }
       e.count++
-      e.last = Math.max(e.last, n.created)
-      e.dayset.add(dayKey(n.created))
+      e.last = Math.max(e.last, shownAt(n))
+      e.dayset.add(dayKey(shownAt(n)))
       map.set(k, e)
     }
   }
@@ -138,10 +146,11 @@ export function nextStatus(s?: Status): Status | undefined {
   return s === undefined ? "todo" : s === "todo" ? "doing" : s === "doing" ? "done" : undefined
 }
 
-/** a copy with the new status (undefined removes it) and a fresh `updated` */
+/** a copy with the new status (undefined removes it) and a fresh `updated`; a change is written into its log */
 export function withStatus(n: Note, status: Status | undefined, t: number): Note {
-  const { status: _old, ...rest } = n
-  return status ? { ...rest, status, updated: t } : { ...rest, updated: t }
+  const { status: old, ...rest } = n
+  const log = old === status ? n.log : logged(n.log, status ? { t, k: "status", s: status } : { t, k: "status" })
+  return { ...rest, ...(status ? { status } : {}), ...(log ? { log } : {}), updated: t }
 }
 
 export function statusCounts(notes: Note[]): Record<Status, number> {
@@ -173,14 +182,14 @@ export function tagGroups(notes: Note[]): TagGroup[] {
     if (!tags.length) none.push(n)
     for (const t of tags) {
       const k = t.toLowerCase()
-      const g = map.get(k) ?? { id: `tag:${k}`, tag: t, start: n.created, end: n.created, notes: [], counts: { todo: 0, doing: 0, done: 0 } }
+      const g = map.get(k) ?? { id: `tag:${k}`, tag: t, start: shownAt(n), end: shownAt(n), notes: [], counts: { todo: 0, doing: 0, done: 0 } }
       g.notes.push(n)
-      g.end = n.created
+      g.end = shownAt(n)
       map.set(k, g)
     }
   }
   const out = [...map.values()]
-  if (none.length) out.push({ id: "tag:", tag: null, start: none[0].created, end: none[none.length - 1].created, notes: none, counts: { todo: 0, doing: 0, done: 0 } })
+  if (none.length) out.push({ id: "tag:", tag: null, start: shownAt(none[0]), end: shownAt(none[none.length - 1]), notes: none, counts: { todo: 0, doing: 0, done: 0 } })
   for (const g of out) g.counts = statusCounts(g.notes)
   return out
 }
@@ -253,8 +262,12 @@ export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "
 export const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
+/** where a note stands on the timeline: where it was moved to, or when it was written. Everything that places a note in
+ *  time (order, days, sessions, counts) goes through here; `created` itself is only "when it was written" */
+export const shownAt = (n: Note): number => n.at ?? n.created
+
 export function sortNotes(notes: Note[]): Note[] {
-  return [...notes].sort((a, b) => a.created - b.created || a.id.localeCompare(b.id))
+  return [...notes].sort((a, b) => shownAt(a) - shownAt(b) || a.id.localeCompare(b.id))
 }
 export const live = (notes: Note[]) => notes.filter((n) => !n.deleted)
 
@@ -267,6 +280,79 @@ export function toggleGroup(selected: string[], ids: string[]): string[] {
   const has = new Set(selected)
   if (ids.length && ids.every((id) => has.has(id))) return selected.filter((id) => !ids.includes(id))
   return [...selected, ...ids.filter((id) => !has.has(id))]
+}
+
+// ---- moving a note to another day, and its history ----
+/** the log with one more event. Over LOG_MAX the oldest status change goes first: the moves are what the old days' traces are made of */
+function logged(log: LogEvent[] | undefined, e: LogEvent): LogEvent[] {
+  const out = [...(log ?? []), e]
+  while (out.length > LOG_MAX) {
+    const i = out.findIndex((x) => x.k === "status")
+    out.splice(i < 0 || i === out.length - 1 ? 0 : i, 1)
+  }
+  return out
+}
+
+/** the note at `now`, on the day of `now`: body, tags and status stay, the move is written into its log.
+ *  A note that already stands on that day is returned as it is */
+export function moveToDay(n: Note, now: number): Note {
+  const from = shownAt(n)
+  if (dayKey(from) === dayKey(now)) return n
+  return { ...n, at: now, log: logged(n.log, { t: now, k: "move", from }), updated: now }
+}
+
+/** has it been moved away from the day it was written on? (then it shows "from Mon 14 Dec") */
+export const isMoved = (n: Note): boolean => n.at != null && dayKey(n.at) !== dayKey(n.created)
+
+/** one line of a note's history. `day` = the first line of its day (the day is written once per group);
+ *  a move: `here` = the latest one ("Moved here"), otherwise "Moved to <the day of t>" */
+export type HistoryLine = { t: number; day: boolean } & ({ k: "written" } | { k: "status"; s?: Status } | { k: "move"; here: boolean })
+
+/** the lines to show under a note: written, every status change since, every move. Notes from before the log existed
+ *  have only "Written": what happened to them earlier is not known */
+export function historyOf(n: Note): HistoryLine[] {
+  const log = n.log ?? []
+  const lastMove = log.reduce((at, e, i) => (e.k === "move" ? i : at), -1)
+  const out: HistoryLine[] = [{ t: n.created, day: true, k: "written" }]
+  log.forEach((e, i) => {
+    const day = dayKey(e.t) !== dayKey(out[out.length - 1].t)
+    out.push(e.k === "move" ? { t: e.t, day, k: "move", here: i === lastMove } : { t: e.t, day, k: "status", ...(e.s ? { s: e.s } : {}) })
+  })
+  return out
+}
+
+/** what a note leaves on a day it was moved away from: `at` = the time it had there, `to` = where it stands now */
+export type Trace = { key: string; note: Note; at: number; to: number }
+
+/** the traces to show on `day`: one for every (not deleted) note that once stood on this day and now stands on another */
+export function tracesOnDay(notes: Note[], day: number): Trace[] {
+  const k = dayKey(day)
+  const out: Trace[] = []
+  for (const n of live(notes)) {
+    if (!n.log || dayKey(shownAt(n)) === k) continue
+    const from = n.log.filter((e) => e.k === "move" && dayKey(e.from) === k).map((e) => (e as { from: number }).from).at(-1)
+    if (from != null) out.push({ key: `trace:${n.id}`, note: n, at: from, to: shownAt(n) })
+  }
+  return out.sort((a, b) => a.at - b.at || a.note.id.localeCompare(b.note.id))
+}
+
+/** a day's notes and traces in one line of time */
+export type DayItem = { key: string; t: number; note?: Note; trace?: Trace }
+export function withTraces(notes: Note[], traces: Trace[]): DayItem[] {
+  if (!traces.length) return notes.map((n) => ({ key: n.id, t: shownAt(n), note: n }))
+  return [...notes.map((n): DayItem => ({ key: n.id, t: shownAt(n), note: n })), ...traces.map((x): DayItem => ({ key: x.key, t: x.at, trace: x }))]
+    .sort((a, b) => a.t - b.t || Number(!!a.note) - Number(!!b.note) || a.key.localeCompare(b.key))
+}
+
+/** each trace with the session it falls in: the last one that began before it (the first one, when none did) */
+export function tracesBySession(ss: Session[], traces: Trace[]): Map<string, Trace[]> {
+  const out = new Map<string, Trace[]>()
+  if (!ss.length) return out
+  for (const x of traces) {
+    const s = [...ss].reverse().find((s) => s.start <= x.at) ?? ss[0]
+    out.set(s.id, [...(out.get(s.id) ?? []), x])
+  }
+  return out
 }
 
 // ---- sessions ----
@@ -289,10 +375,11 @@ export function sessions(notes: Note[], titles?: Record<string, string | null | 
   const out: Session[] = []
   for (const n of sortNotes(live(notes))) {
     const cur = out[out.length - 1]
-    if (cur && n.created - cur.end < SESSION_GAP) {
+    const t = shownAt(n)
+    if (cur && t - cur.end < SESSION_GAP) {
       cur.notes.push(n)
-      cur.end = n.created
-    } else out.push({ id: n.id, start: n.created, end: n.created, notes: [n], title: "" })
+      cur.end = t
+    } else out.push({ id: n.id, start: t, end: t, notes: [n], title: "" })
   }
   for (const s of out) s.title = titles?.[s.id] || fallbackTitle(s.notes)
   return out
@@ -300,7 +387,7 @@ export function sessions(notes: Note[], titles?: Record<string, string | null | 
 
 export function notesOnDay(notes: Note[], day: number): Note[] {
   const k = dayKey(day)
-  return sortNotes(live(notes).filter((n) => dayKey(n.created) === k))
+  return sortNotes(live(notes).filter((n) => dayKey(shownAt(n)) === k))
 }
 
 /** the 7 days ending on `end` (newest first), each with its sessions, as in the Week view */
@@ -338,12 +425,12 @@ export function monthGrid(t: number): (number | null)[][] {
 /** notes per day (dayKey -> count) */
 export function countsByDay(notes: Note[]): Map<string, number> {
   const m = new Map<string, number>()
-  for (const n of live(notes)) m.set(dayKey(n.created), (m.get(dayKey(n.created)) ?? 0) + 1)
+  for (const n of live(notes)) m.set(dayKey(shownAt(n)), (m.get(dayKey(shownAt(n))) ?? 0) + 1)
   return m
 }
 
 export function notesInRange(notes: Note[], from: number, to: number): Note[] {
-  return sortNotes(live(notes).filter((n) => n.created >= from && n.created < to))
+  return sortNotes(live(notes).filter((n) => shownAt(n) >= from && shownAt(n) < to))
 }
 
 export function monthRange(t: number): [number, number] {
@@ -388,7 +475,7 @@ export function monthMood(notes: Note[]): { tags: string[]; weekend: "quieter" |
   const tags = tagCounts(live(notes)).slice(0, 2).map((t) => t.tag)
   const c = countsByDay(notes)
   if (notes.length < 8 || c.size < 4) return { tags, weekend: null }
-  const times = [...notes].map((n) => n.created)
+  const times = [...notes].map(shownAt)
   let wd = 0, we = 0, wdDays = 0, weDays = 0
   for (let d = startOfDay(Math.min(...times)), end = startOfDay(Math.max(...times)); d <= end; d = startOfDay(addDays(d, 1))) {
     const x = c.get(dayKey(d)) ?? 0

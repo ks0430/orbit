@@ -1,13 +1,15 @@
-/** the tray that opens under a note: two quiet lines, no box. The status moons and Edit / Copy / Select / Delete, then the tags. */
+/** the tray that opens under a note: two quiet lines, no box. The status moons and Move to today (on earlier days) / Edit /
+ *  Copy / Select / Delete, then the tags. */
 import { LinearGradient } from "expo-linear-gradient"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type ViewInstance } from "react-native"
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import { useT } from "../lib/lang"
 import { STATUS_PHASE } from "../lib/moon"
-import { addTag, parseTags, removeTag, STATUSES, withStatus, type Note } from "../lib/notes"
+import { addTag, parseTags, removeTag, shownAt, startOfDay, STATUSES, withStatus, type Note } from "../lib/notes"
 import { alpha, CARET, chipOn, mix, statusOn } from "../lib/themes"
 import { keepOrder, trayTags, type Place } from "../lib/tray"
+import { useDims } from "./compact"
 import { Icon, Phase, type IconName } from "./Icon"
 import { useTagColor } from "./tagColor"
 import { useTheme } from "./ThemeProvider"
@@ -31,6 +33,8 @@ export type TrayHandlers = {
   recent: string[]
   /** writes the note's new status or words; when that takes it away from `place` the tray closes first */
   onChange: (before: Note, after: Note, place: Place) => void
+  /** a note on an earlier day goes to the end of today (the tray closes first: the note leaves this day) */
+  onMove: (n: Note) => void
   onEdit: (n: Note) => void
   onCopy: (n: Note) => void
   onSelect: (n: Note) => void
@@ -64,13 +68,30 @@ function Box({ open, gone, note, h, place, lift, after }: { open: boolean; gone:
   )
 }
 
-function Act({ icon, label, onPress, danger }: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) {
+function Act({ icon, label, onPress, danger, w = STEP }: { icon: IconName; label: string; onPress: () => void; danger?: boolean; w?: number }) {
   const th = useTheme()
   const [hot, setHot] = useState(false) // the danger colour only once the mouse or finger is on it
   return (
     <Pressable {...tip(label)} onPress={onPress} onHoverIn={() => setHot(true)} onHoverOut={() => setHot(false)} onPressIn={() => setHot(true)} onPressOut={() => setHot(false)} accessibilityRole="button" accessibilityLabel={label}
-      style={({ pressed }) => [{ width: STEP, height: 40, marginVertical: -5, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 }, NO_RING]}>
+      style={({ pressed }) => [{ width: w, height: 40, marginVertical: -5, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 }, NO_RING]}>
       <Icon name={icon} size={17} sw={1.5} color={hot ? (danger ? th.danger : th.ink) : th.sub} />
+    </Pressable>
+  )
+}
+
+/** wide screens: "→| Today" as a small outlined pill (phones have no room for the word: the icon alone, see Lines) */
+function MovePill({ label, word, onPress }: { label: string; word: string; onPress: () => void }) {
+  const th = useTheme()
+  const { font } = useT()
+  const [hot, setHot] = useState(false)
+  const c = hot ? th.ink : th.sub
+  return (
+    <Pressable {...tip(label)} onPress={onPress} onHoverIn={() => setHot(true)} onHoverOut={() => setHot(false)} accessibilityRole="button" accessibilityLabel={label}
+      style={({ pressed }) => [{ height: 40, marginVertical: -5, paddingRight: 8, justifyContent: "center", opacity: pressed ? 0.6 : 1 }, NO_RING]}>
+      <View style={{ height: 26, borderRadius: 13, borderWidth: 1, borderColor: alpha(th.ink, hot ? 0.4 : 0.22), paddingLeft: 9, paddingRight: 11, flexDirection: "row", alignItems: "center", gap: 5 }}>
+        <Icon name="toDay" size={15} sw={1.5} color={c} />
+        <Text selectable={false} style={font(500, 13, { color: c, lineHeight: 18 })}>{word}</Text>
+      </View>
     </Pressable>
   )
 }
@@ -92,6 +113,11 @@ function Pill({ tag, on }: { tag: string; on: boolean }) {
 function Lines({ note: saved, h, place }: { note: Note; h: TrayHandlers; place: Place }) {
   const { t, font } = useT()
   const th = useTheme()
+  const { phone, w: winW } = useDims()
+  // only a note on a day before today can be moved to today. Phones: five icons in the room of four, so they stand closer
+  // (28 each on a 360 wide screen, the full 37 from 400 on): the status word beside them still has to fit, in Classic's List too
+  const past = shownAt(saved) < startOfDay(Date.now())
+  const step = past && phone ? Math.max(28, Math.min(STEP, 28 + Math.floor((winW - 360) / 4.5))) : STEP
   const [ahead, setAhead] = useState<Note | null>(null) // a change that closes the tray shows here before it is written
   useEffect(() => setAhead(null), [saved])
   const note = ahead ?? saved
@@ -139,11 +165,13 @@ function Lines({ note: saved, h, place }: { note: Note; h: TrayHandlers; place: 
           })}
         </View>
         <View style={{ flex: 1 }} />
-        <View style={{ flexDirection: "row", marginRight: -SIDE }}>
-          <Act icon="edit" label={t.edit} onPress={() => h.onEdit(saved)} />
-          <Act icon="copy" label={t.copy} onPress={() => h.onCopy(saved)} />
-          <Act icon="checklist" label={t.select} onPress={() => h.onSelect(saved)} />
-          <Act icon="trash" label={t.delete} danger onPress={() => h.onDelete(saved)} />
+        {/* the last icon ends where the line ends, whatever the step */}
+        <View style={{ flexDirection: "row", marginRight: -(step - 17) / 2 }}>
+          {past && (phone ? <Act icon="toDay" label={t.moveToToday} w={step} onPress={() => h.onMove(saved)} /> : <MovePill label={t.moveToToday} word={t.today} onPress={() => h.onMove(saved)} />)}
+          <Act icon="edit" label={t.edit} w={step} onPress={() => h.onEdit(saved)} />
+          <Act icon="copy" label={t.copy} w={step} onPress={() => h.onCopy(saved)} />
+          <Act icon="checklist" label={t.select} w={step} onPress={() => h.onSelect(saved)} />
+          <Act icon="trash" label={t.delete} danger w={step} onPress={() => h.onDelete(saved)} />
         </View>
       </View>
       <View style={{ height: 40, marginVertical: -5, flexDirection: "row", alignItems: "center" }}>

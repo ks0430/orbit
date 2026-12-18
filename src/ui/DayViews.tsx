@@ -6,13 +6,14 @@ import { Platform, Pressable, Text, useWindowDimensions, View } from "react-nati
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 import { useT } from "../lib/lang"
 import { STATUS_PHASE } from "../lib/moon"
-import { hhmm, parseTags, stripTrailingTags, type Note, type Session, type Status, type TagGroup } from "../lib/notes"
+import { hhmm, parseTags, shownAt, stripTrailingTags, tracesBySession, withTraces, type Note, type Session, type Status, type TagGroup, type Trace } from "../lib/notes"
 import { plain } from "../lib/rich"
 import { mix, statusOn, type Tone } from "../lib/themes"
 import type { Place } from "../lib/tray"
 import { useDims } from "./compact"
 import { Glass, Surface } from "./Glass"
 import { Icon, Phase } from "./Icon"
+import { TraceLine, TracePress, TraceWords, useOrigin } from "./Moved"
 import { SwipeRow, Words, type SwipeHandlers } from "./NoteRow"
 import { NoteTray, TRAY_MS } from "./NoteTray"
 import { RichText } from "./RichText"
@@ -48,6 +49,8 @@ export type RowHandlers = SwipeHandlers & {
   onStatus: (n: Note) => void
   /** tap a checklist item in a note: tick / untick that line of the body */
   onCheck: (n: Note, line: number) => void
+  /** tap the trace a moved note left on an earlier day: go to the day it is on now */
+  onTrace: (x: Trace) => void
 }
 
 /** select mode: an empty moon, or a full one */
@@ -127,7 +130,8 @@ function TimelineRow({ note, h, first, last }: { note: Note; h: RowHandlers; fir
   const place: Place = { key: note.id }
   // wide: a status word under the time can reach lower than the words; the tray stays right under the words all the same
   const [under, setUnder] = useState(0)
-  const when = <Text style={small(th.sub, { lineHeight: phone ? 15 : 23 })}>{hhmm(note.created)}</Text>
+  const from = useOrigin(note, undefined, !!h.selected)
+  const when = <Text style={small(th.sub, { lineHeight: phone ? 15 : 23 })}>{hhmm(shownAt(note))}</Text>
   const label = note.status && <Text numberOfLines={1} style={font(500, 12, { color: statusOn(note.status, th).word, lineHeight: 15, letterSpacing: 0.24 })}>{t.status[note.status]}</Text>
   const word = label && press ? (
     <Pressable onPress={press} hitSlop={{ top: 8, bottom: 6, left: 8, right: 10 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[note.status!])} style={NO_RING}>{label}</Pressable>
@@ -141,7 +145,11 @@ function TimelineRow({ note, h, first, last }: { note: Note; h: RowHandlers; fir
         {!phone && <View style={{ width: TIME }}>{when}{word}</View>}
         <Words clip style={{ flex: 1 }} acts={phone ? -8.5 : -4.5}>
           {phone && <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6, minHeight: 15 }}>{when}{word}</View>}
-          <View onLayout={phone ? undefined : (e) => setUnder(Math.max(0, 23 + 15 - e.nativeEvent.layout.height))}><Body note={note} h={h} /></View>
+          <View onLayout={phone ? undefined : (e) => setUnder(Math.max(0, 23 + 15 - e.nativeEvent.layout.height))}>
+            <Body note={note} h={h} />
+            {from.label && <View style={{ alignSelf: "flex-start", marginTop: 4 }}>{from.label}</View>}
+            {from.lines}
+          </View>
         </Words>
       </SwipeRow>
       <View style={{ marginLeft: phone ? RAIL : RAIL + TIME, maxWidth: TRAY_MAX }}><NoteTray note={note} h={h} place={place} lift={gap - 6 + (label && !phone ? under : 0)} after={gap} /></View>
@@ -149,20 +157,51 @@ function TimelineRow({ note, h, first, last }: { note: Note; h: RowHandlers; fir
   )
 }
 
-// ---- List ----
-export function DayList({ notes, h, empty }: { notes: Note[]; h: RowHandlers; empty: string }) {
-  if (!notes.length) return <EmptyText text={empty} />
+/** what a moved note left on this day, at the time it had here: a hollow dot on the line, its first line in a soft grey,
+ *  and where it went. Tap = go there. Not a note: no swipe, no tray, not selected */
+function TraceRow({ trace, h, first, last }: { trace: Trace; h: RowHandlers; first: boolean; last: boolean }) {
+  const th = useTheme()
+  const { phone } = useDims()
+  const gap = phone ? 16 : 13, y = gap + (phone ? 7.5 : 11.5), space = 9 // as in TimelineRow
+  const grey = mix(th.ink, th.bg, th.dark ? 0.62 : th.surface === "glass" ? 0.82 : 0.68)
+  const line = { position: "absolute", left: 4, width: 1, backgroundColor: grey } as const
+  const when = <Text style={small(th.sub, { lineHeight: phone ? 15 : 23 })}>{hhmm(trace.at)}</Text>
   return (
-    <Surface pad={7}>
-      {notes.map((n, i) => (
-        <Animated.View key={n.id} exiting={OUT}>
-          <SlideIn on={n.id === h.lastAdded}>
-            <NoteRow note={n} h={h}><TimelineRow note={n} h={h} first={i === 0} last={i === notes.length - 1} /></NoteRow>
-          </SlideIn>
-        </Animated.View>
-      ))}
-    </Surface>
+    // select mode: the notes stand right of their moons
+    <View style={h.selected ? { marginLeft: 35 } : null}>
+      {!first && <View style={[line, { top: 0, height: y - space }]} />}
+      {!last && <View style={[line, { top: y + space, bottom: 0 }]} />}
+      <View style={{ position: "absolute", left: 1, top: y - 3.5, width: 7, height: 7, borderRadius: 4, borderWidth: 1, borderColor: grey }} />
+      <TracePress trace={trace} onPress={h.onTrace} off={!!h.selected} style={{ flexDirection: "row", paddingVertical: gap, paddingLeft: RAIL }}>
+        {!phone && <View style={{ width: TIME }}>{when}</View>}
+        <View style={{ flex: 1 }}>
+          {phone && <View style={{ marginBottom: 6, minHeight: 15 }}>{when}</View>}
+          <TraceWords trace={trace} />
+        </View>
+      </TracePress>
+    </View>
   )
+}
+
+/** notes and traces on one dotted line, in time order */
+function TimelineRows({ notes, traces, h, soft }: { notes: Note[]; traces: Trace[]; h: RowHandlers; /** in a session: a new note fades in, it does not rise */ soft?: boolean }) {
+  const items = withTraces(notes, traces)
+  return (
+    <>
+      {items.map(({ key, note: n, trace }, i) => {
+        const first = i === 0, last = i === items.length - 1
+        if (!n) return <Animated.View key={key} exiting={OUT}><TraceRow trace={trace!} h={h} first={first} last={last} /></Animated.View>
+        const row = <NoteRow note={n} h={h}><TimelineRow note={n} h={h} first={first} last={last} /></NoteRow>
+        return <Animated.View key={key} exiting={OUT}>{soft ? <NewRow on={n.id === h.lastAdded}>{row}</NewRow> : <SlideIn on={n.id === h.lastAdded}>{row}</SlideIn>}</Animated.View>
+      })}
+    </>
+  )
+}
+
+// ---- List ----
+export function DayList({ notes, traces, h, empty }: { notes: Note[]; traces: Trace[]; h: RowHandlers; empty: string }) {
+  if (!notes.length && !traces.length) return <EmptyText text={empty} />
+  return <Surface pad={7}><TimelineRows notes={notes} traces={traces} h={h} /></Surface>
 }
 
 /** nothing here: one quiet sentence on the page */
@@ -172,6 +211,7 @@ export function EmptyText({ text }: { text: string }) {
 }
 
 // ---- Sessions ----
+const NONE: Trace[] = []
 const EASE = Easing.out(Easing.cubic)
 let trayAt = 0 // a tray opened or closed just now: the session's height follows it at once, gliding after it would cut it off
 export function useTrayMoves(tray: string | null) {
@@ -216,7 +256,7 @@ export const range = (s: Session & { total?: number }, nOfM: (n: number, m: numb
 
 /** one session: its first words, the time, and (open) its notes on the same dotted timeline as List. Only the header toggles it:
  *  tapping empty space leaves it open */
-function Fold({ title, meta, isOpen, onPress, notes, h }: { title: string; meta: string; isOpen: boolean; onPress: () => void; notes: Note[]; h: RowHandlers }) {
+function Fold({ title, meta, isOpen, onPress, notes, traces, h }: { title: string; meta: string; isOpen: boolean; onPress: () => void; notes: Note[]; traces: Trace[]; h: RowHandlers }) {
   const t = useTheme()
   const { phone } = useDims()
   return (
@@ -230,35 +270,28 @@ function Fold({ title, meta, isOpen, onPress, notes, h }: { title: string; meta:
         <Icon name={isOpen ? "down" : "chev"} size={15} color={t.sub} />
       </Pressable>
       <Reveal open={isOpen}>
-        <View style={{ marginTop: phone ? -10 : -6, marginBottom: phone ? 6 : 10 }}>
-          {notes.map((n, i) => (
-            <Animated.View key={n.id} exiting={OUT}>
-              <NewRow on={n.id === h.lastAdded}>
-                <NoteRow note={n} h={h}><TimelineRow note={n} h={h} first={i === 0} last={i === notes.length - 1} /></NoteRow>
-              </NewRow>
-            </Animated.View>
-          ))}
-        </View>
+        <View style={{ marginTop: phone ? -10 : -6, marginBottom: phone ? 6 : 10 }}><TimelineRows notes={notes} traces={traces} h={h} soft /></View>
       </Reveal>
     </>
   )
 }
 
-export function DaySessions({ sessions, h, open, setOpen, empty }: {
-  sessions: (Session & { total?: number })[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
+export function DaySessions({ sessions, traces, h, open, setOpen, empty }: {
+  sessions: (Session & { total?: number })[]; traces: Trace[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
 }) {
   const { t } = useT()
   const th = useTheme()
   useTrayMoves(h.tray)
-  if (!sessions.length) return <EmptyText text={empty} />
+  if (!sessions.length) return <DayList notes={[]} traces={traces} h={h} empty={empty} /> // a day whose notes have all moved on
   const glass = th.surface === "glass"
+  const left = tracesBySession(sessions, traces)
   return (
     <View style={{ gap: glass ? 10 : 0, marginTop: glass ? 0 : -4 }}>
       {sessions.map((s, i) => {
         const isOpen = s.id === open
         return (
           <Surface key={s.id} pad={0} style={!glass && i > 0 ? { borderTopWidth: 1, borderTopColor: th.hair } : null}>
-            <Fold title={s.title === "Untitled" ? t.untitled : s.title} meta={range(s, t.nOfM)} isOpen={isOpen} notes={s.notes} h={h}
+            <Fold title={s.title === "Untitled" ? t.untitled : s.title} meta={range(s, t.nOfM)} isOpen={isOpen} notes={s.notes} traces={left.get(s.id) ?? NONE} h={h}
               onPress={() => { if (h.selected) { h.onToggleSession(s); setOpen(s.id) } else setOpen(isOpen ? null : s.id) }} />
           </Surface>
         )
@@ -294,6 +327,7 @@ function TagRow({ note, h, group, tag, line, open, onOpen }: { note: Note; h: Ro
   const place: Place = { key: `${group}|${note.id}`, group: tag }
   const th = useTheme()
   const b = brief(note.body)
+  const from = useOrigin(note, undefined, !!h.selected)
   const more = (label: string) => (
     <Pressable onPress={onOpen} accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={8} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 3, marginTop: 6, alignSelf: "flex-start", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
       <Text style={font(500, 12.5, { color: th.sub })}>{label}</Text>
@@ -315,9 +349,11 @@ function TagRow({ note, h, group, tag, line, open, onOpen }: { note: Note; h: Ro
               {b.rest !== "" && <Text selectable numberOfLines={2} style={cjk(400, 14, { color: th.sub, lineHeight: 21, marginTop: 2 })}>{b.rest}</Text>}
             </>
           ) : <Body note={note} h={h} hideTag={tag} />}
+          {from.label && <View style={{ alignSelf: "flex-start", marginTop: 4 }}>{from.label}</View>}
+          {from.lines}
           {b && !h.selected && more(open ? t.showLess : t.showMore)}
         </Words>
-        <Text style={small(th.sub, { marginLeft: 16, lineHeight: 23.25 })}>{hhmm(note.created)}</Text>
+        <Text style={small(th.sub, { marginLeft: 16, lineHeight: 23.25 })}>{hhmm(shownAt(note))}</Text>
       </SwipeRow>
       <View style={{ marginLeft: GUTTER, maxWidth: TRAY_MAX }}><NoteTray note={note} h={h} place={place} lift={gap - 6} after={gap} /></View>
     </View>
@@ -384,30 +420,46 @@ export const bubbleMax = (winW: number, phone: boolean, pad: number): number => 
 }
 /** opaque bubbles; the newest one in the inverse colour with a thin line of the page around it, so it never merges with
  *  a dark element behind it */
-export function DayChat({ sessions, h, empty }: { sessions: Session[]; h: RowHandlers; empty: string }) {
+/** what is in a bubble: the words, then the status and (a moved note) where it came from, on one quiet line */
+function Said({ note: n, tone, h }: { note: Note; tone: Tone; h: RowHandlers }) {
+  const from = useOrigin(n, tone, !!h.selected)
+  return (
+    <>
+      <Body note={n} tone={tone} size={16.5} h={h} />
+      {(n.status || from.label) && (
+        <View style={{ marginTop: 4, marginBottom: 1, alignSelf: "flex-start", flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4 }}>
+          {n.status && <StatusMark status={n.status} tone={tone} onPress={h.selected ? undefined : () => h.onStatus(n)} />}
+          {from.label}
+        </View>
+      )}
+      {from.lines}
+    </>
+  )
+}
+
+export function DayChat({ sessions, traces, h, empty }: { sessions: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
   const winW = useWindowDimensions().width
   const { phone } = useDims()
   const t = useTheme()
-  if (!sessions.length) return <EmptyText text={empty} />
+  const photo = t.bgMode === "photo"
+  const trace = (x: Trace) => <Animated.View key={x.key} exiting={OUT}><TraceLine trace={x} onPress={h.onTrace} off={!!h.selected} tone={photo ? t.softTone : undefined} soft={photo ? t.soft : undefined} /></Animated.View>
+  if (!sessions.length) return traces.length ? <View>{traces.map(trace)}</View> : <EmptyText text={empty} />
   const last = sessions[sessions.length - 1].notes.at(-1)!.id
   const max = bubbleMax(winW, phone, phone ? 20 : EDGE)
+  const left = tracesBySession(sessions, traces)
   return (
     <View>
       {sessions.map((s, i) => (
         <View key={s.id}>
-          <View style={{ alignSelf: "center", marginTop: i ? 14 : 0, marginBottom: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, ...(t.bgMode === "photo" ? { backgroundColor: t.soft } : {}) }}>
-            <Text style={small(t.bgMode === "photo" ? t.softTone.sub : t.sub)}>{hhmm(s.start)}</Text>
+          <View style={{ alignSelf: "center", marginTop: i ? 14 : 0, marginBottom: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, ...(photo ? { backgroundColor: t.soft } : {}) }}>
+            <Text style={small(photo ? t.softTone.sub : t.sub)}>{hhmm(s.start)}</Text>
           </View>
-          {s.notes.map((n) => {
+          {withTraces(s.notes, left.get(s.id) ?? NONE).map(({ note: n, trace: x }) => {
+            if (!n) return trace(x!)
             const newest = n.id === last
             const tone = newest ? t.inverse : t.softTone
             const box = { maxWidth: max, paddingVertical: 11, paddingHorizontal: 16, borderRadius: 20 } as const
-            const inside = (
-              <>
-                <Body note={n} tone={tone} size={16.5} h={h} />
-                {n.status && <View style={{ marginTop: 4, marginBottom: 1, alignSelf: "flex-start" }}><StatusMark status={n.status} tone={tone} onPress={h.selected ? undefined : () => h.onStatus(n)} /></View>}
-              </>
-            )
+            const inside = <Said note={n} tone={tone} h={h} />
             return (
               <Animated.View key={n.id} exiting={OUT}>
                 <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: phone ? 6 : 4, alignItems: "flex-end" }}>

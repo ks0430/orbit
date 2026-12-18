@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   addTag, arcLine, countsByDay, dailySeries, stepDate, fallbackTitle, markDeleted, monthGrid, notesOnDay, parseTags, removeTag, renameTag,
   sessions, stripTrailingTags, tagAtCursor, tagCounts, toggleGroup, week, type Note,
+  historyOf, isMoved, LOG_MAX, moveToDay, notesInRange, shownAt, sortNotes, tracesBySession, tracesOnDay, withTraces,
   nextStatus, splitTags, filterNotes, filterSessions, filterTagGroups, matchesFilter, toggleFilter, withAutoTags, statusCounts, tagColor, tagGroups, TAG_COLORS, withStatus,
 } from "./notes"
 
@@ -273,5 +274,116 @@ describe("‹ and ›", () => {
     expect(stepDate("month", day(11, 1), 1, today)).toBe(today)
     expect(stepDate("month", today, 1, today)).toBe(today)
     expect(stepDate("month", day(1, 5), -1, today)).toBe(new Date(2025, 11, 1).getTime())
+  })
+})
+
+describe("moving a note to today, and its history", () => {
+  const written = at(14, 10, 46), noon = at(15, 12, 0)
+  const todo = (): Note => ({ id: "m", body: "Renew the car insurance #car", created: written, updated: written })
+  it("old notes have no `at`: they stand where they were written", () => {
+    expect(shownAt(todo())).toBe(written)
+    expect(isMoved(todo())).toBe(false)
+    expect(historyOf(todo())).toEqual([{ t: written, day: true, k: "written" }])
+  })
+  it("moves to the moment of the move, keeping body, tags, status and when it was written", () => {
+    const a = withStatus(todo(), "todo", at(14, 10, 47))
+    const b = moveToDay(a, noon)
+    expect(b).toMatchObject({ id: "m", body: a.body, status: "todo", created: written, at: noon, updated: noon })
+    expect(b.log).toEqual([{ t: at(14, 10, 47), k: "status", s: "todo" }, { t: noon, k: "move", from: written }])
+    expect(shownAt(b)).toBe(noon)
+    expect(isMoved(b)).toBe(true)
+    expect(a.at).toBeUndefined() // the note it was made from is not touched
+  })
+  it("a note already on that day stays as it is", () => {
+    const a = todo()
+    expect(moveToDay(a, at(14, 23, 59))).toBe(a)
+    const b = moveToDay(a, noon)
+    expect(moveToDay(b, at(15, 18, 0))).toBe(b)
+  })
+  it("status changes are logged, the same status again is not", () => {
+    const a = withStatus(todo(), "todo", 5)
+    expect(withStatus(a, "todo", 6).log).toEqual(a.log)
+    const b = withStatus(withStatus(a, "done", 7), undefined, 8)
+    expect(b.status).toBeUndefined()
+    expect(b.log).toEqual([{ t: 5, k: "status", s: "todo" }, { t: 7, k: "status", s: "done" }, { t: 8, k: "status" }])
+    expect(withStatus(todo(), undefined, 9).log).toBeUndefined() // nothing changed: no log appears
+  })
+  it("the history: written, each status, each move; the day once per group", () => {
+    let x = withStatus(todo(), "todo", at(14, 10, 47))
+    x = withStatus(x, "doing", at(14, 16, 40))
+    x = moveToDay(x, noon)
+    x = withStatus(x, "done", at(15, 12, 5))
+    expect(historyOf(x)).toEqual([
+      { t: written, day: true, k: "written" },
+      { t: at(14, 10, 47), day: false, k: "status", s: "todo" },
+      { t: at(14, 16, 40), day: false, k: "status", s: "doing" },
+      { t: noon, day: true, k: "move", here: true },
+      { t: at(15, 12, 5), day: false, k: "status", s: "done" },
+    ])
+    // moved again a day later: the earlier move is no longer "here"
+    const y = moveToDay(withStatus(x, undefined, at(15, 13, 0)), at(16, 9, 0))
+    expect(historyOf(y).slice(3)).toEqual([
+      { t: noon, day: true, k: "move", here: false },
+      { t: at(15, 12, 5), day: false, k: "status", s: "done" },
+      { t: at(15, 13, 0), day: false, k: "status" },
+      { t: at(16, 9, 0), day: true, k: "move", here: true },
+    ])
+  })
+  it("the log is capped: old status changes go first, the moves stay", () => {
+    let x = moveToDay(todo(), noon)
+    for (let i = 0; i < 60; i++) x = withStatus(x, i % 2 ? "todo" : "doing", noon + i + 1)
+    expect(x.log).toHaveLength(LOG_MAX)
+    expect(x.log![0]).toEqual({ t: noon, k: "move", from: written })
+    expect(x.log!.at(-1)).toEqual({ t: noon + 60, k: "status", s: "todo" })
+    let y = todo()
+    for (let d = 0; d < 50; d++) y = moveToDay(y, new Date(2027, 0, 1 + d, 9).getTime())
+    expect(y.log).toHaveLength(LOG_MAX)
+    expect(y.log!.at(-1)).toMatchObject({ k: "move", t: new Date(2027, 0, 50, 9).getTime() })
+  })
+  it("every place in time follows the move: days, order, sessions, counts, tags", () => {
+    const a = n(at(15, 9, 0), "first"), b = n(at(15, 11, 50), "last #car")
+    const m = moveToDay(todo(), noon)
+    const all = [m, a, b]
+    expect(notesOnDay(all, at(14, 0, 0))).toEqual([])
+    expect(notesOnDay(all, at(15, 0, 0)).map((x) => x.id)).toEqual([a.id, b.id, "m"])
+    expect(sortNotes(all).at(-1)!.id).toBe("m")
+    const ss = sessions(all)
+    expect(ss.map((s) => s.notes.length)).toEqual([1, 2]) // 11:50 and 12:00 are one session
+    expect(ss[1].end).toBe(noon)
+    expect(countsByDay(all).get("2026-12-14")).toBeUndefined()
+    expect(countsByDay(all).get("2026-12-15")).toBe(3)
+    expect(notesInRange(all, at(15, 0, 0), at(16, 0, 0))).toHaveLength(3)
+    expect(week(all, at(15, 0, 0))[1].count).toBe(0)
+    expect(tagCounts(all)[0]).toMatchObject({ tag: "car", count: 2, last: noon, days: 1 })
+    expect(tagGroups(all)[0]).toMatchObject({ tag: "car", start: at(15, 11, 50), end: noon })
+  })
+  it("the old day keeps a trace at the time the note had there", () => {
+    const m = moveToDay(todo(), noon)
+    const other = n(at(14, 9, 0))
+    expect(tracesOnDay([m, other], at(14, 8, 0))).toEqual([{ key: "trace:m", note: m, at: written, to: noon }])
+    expect(tracesOnDay([m, other], at(15, 8, 0))).toEqual([]) // not where it stands now
+    expect(tracesOnDay([m, other], at(13, 8, 0))).toEqual([])
+    expect(tracesOnDay([{ ...m, deleted: true }], at(14, 8, 0))).toEqual([]) // a deleted note takes its traces along
+    expect(tracesOnDay([todo()], at(14, 8, 0))).toEqual([])
+  })
+  it("moved twice: a trace on each earlier day, both lead to where it is now", () => {
+    const later = at(16, 9, 30)
+    const m = moveToDay(moveToDay(todo(), noon), later)
+    expect(tracesOnDay([m], at(14, 0, 0))).toEqual([{ key: "trace:m", note: m, at: written, to: later }])
+    expect(tracesOnDay([m], at(15, 0, 0))).toEqual([{ key: "trace:m", note: m, at: noon, to: later }])
+    expect(tracesOnDay([m], at(16, 0, 0))).toEqual([])
+    expect(notesOnDay([m], at(16, 0, 0))).toHaveLength(1)
+  })
+  it("notes and traces share one line of time; a trace joins the session it falls in", () => {
+    const a = n(at(14, 9, 0)), b = n(at(14, 10, 50)), c = n(at(14, 22, 0))
+    const m = moveToDay(todo(), noon)
+    const traces = tracesOnDay([a, b, c, m], at(14, 0, 0))
+    expect(withTraces([a, b, c], traces).map((x) => x.key)).toEqual([a.id, "trace:m", b.id, c.id])
+    expect(withTraces([a, b], []).map((x) => x.note?.id)).toEqual([a.id, b.id])
+    const ss = sessions([a, b, c])
+    expect([...tracesBySession(ss, traces)].map(([id, x]) => [id, x.length])).toEqual([[a.id, 1]])
+    const early = { ...traces[0], at: at(14, 6, 0) }
+    expect([...tracesBySession(ss, [early]).keys()]).toEqual([a.id])
+    expect(tracesBySession([], traces).size).toBe(0)
   })
 })
