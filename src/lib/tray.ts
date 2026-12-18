@@ -1,5 +1,5 @@
-/** a note's options (pure; the strip itself is ui/NoteTray): the tags on offer, and whether a change would take the note
- *  away from the place it was picked at */
+/** a note's options (pure; the strip itself is ui/NoteTray, the phones' sheet ui/NoteSheet): which of the two they come
+ *  as, the tags on offer, and whether a change would take the note away from the place it was picked at */
 import { matchesFilter, parseTags, type Note } from "./notes"
 
 /** where a note is drawn: a note can stand under several tags, so its options belong to one `key` */
@@ -8,6 +8,10 @@ export type Place = {
   /** Tags view: the group's tag (null = "No tag"); finished notes are folded away there */
   group?: string | null
 }
+
+/** do the options come as a sheet from the bottom? On phones (`phone` = the narrow layout, ui/compact) and always in the
+ *  apps; a wide browser window keeps the strip that floats over the notes */
+export const asSheet = (phone: boolean, os: string): boolean => phone || os !== "web"
 
 const low = (t: string) => t.toLowerCase()
 

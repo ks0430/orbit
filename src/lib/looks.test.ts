@@ -3,7 +3,7 @@ import { rgb, toHex, contrast } from "./colour"
 import { excerpt, highlight } from "./highlight"
 import { dayPhase, phasePath } from "./moon"
 import { monthMood, type Note } from "./notes"
-import { BOX_DARK, BOX_LIGHT, BOX_PRESETS, chipOn, DEFAULT_LOOK, inkOn, onFill, onSurface, parseLook, PRESETS, resolveTheme, sheetTone, statusOn, statusPill, subOn, linkOn, tagOn, THEME_IDS, type Look } from "./themes"
+import { BOX_DARK, BOX_LIGHT, BOX_PRESETS, chipOn, DEFAULT_LOOK, inkOn, onFill, onSurface, parseLook, PRESETS, resolveTheme, sheetTone, softBox, statusOn, statusPill, subOn, linkOn, tagOn, THEME_IDS, type Look } from "./themes"
 
 /** how a see-through fill looks on a surface */
 const over = (fill: string, bg: string) => {
@@ -150,6 +150,32 @@ describe("themes", () => {
     expect(of("#D8D0C0").dark).toBe(false)
     expect(of("#203040").dark).toBe(true)
     expect(of("#203040").stars).toBe(false)
+  })
+})
+
+describe("the sheet with a note's options", () => {
+  const pages = [{}, { bg: "colour" as const, colour: "#17181C" }, { bg: "colour" as const, colour: "#F4E9E7" }, { bg: "photo" as const, photo: { avg: "#2B3A4A", blur: 0, dim: 0.3 } }]
+  const sheets = THEME_IDS.flatMap((theme) => pages.flatMap((page) => (theme.startsWith("classic") ? ["auto", ...BOX_PRESETS, "#767676", "#C2553D", "#3355AA", "#FFE800"] : ["auto"]).map((box) => {
+    const t = resolveTheme({ ...DEFAULT_LOOK, theme, ...page, box })
+    return { name: `${theme} ${JSON.stringify(page)} ${box}`, on: onSurface(t, sheetTone(t)) }
+  })))
+  it("a status that is not the chosen one reads well in its soft box, in every look", () => {
+    for (const { name, on } of sheets) {
+      const { fill, word } = softBox(on)
+      expect(contrast(word, fill ? over(fill, on.bg) : on.bg), name).toBeGreaterThanOrEqual(4.5)
+      // the quiet grey only with some to spare, the ink otherwise
+      if (word !== on.ink) expect(contrast(on.sub, over(fill!, on.bg)), name).toBeGreaterThanOrEqual(5)
+    }
+  })
+  it("a surface with no contrast to spare gets no box", () => {
+    expect(softBox({ bg: "#FFFFFF", ink: "#101114", sub: "#6B6E76", dark: false }).fill).not.toBeNull()
+    expect(softBox({ bg: "#C2553D", ink: inkOn("#C2553D"), sub: inkOn("#C2553D"), dark: false })).toEqual({ fill: null, word: inkOn("#C2553D") })
+  })
+  it("Delete's red and the words of the lines read well on it", () => {
+    for (const { name, on } of sheets) {
+      expect(contrast(on.ink, on.bg), name).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(on.danger, on.bg), name).toBeGreaterThanOrEqual(4.5)
+    }
   })
 })
 

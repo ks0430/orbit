@@ -1,5 +1,5 @@
 /** what a finger or the mouse does with a note, in every view: swipe left = its options (the strip above the writing box,
- *  ui/NoteTray), swipe right = done. A mouse dragged left opens them too (to the right it selects text, as anywhere), and
+ *  ui/NoteTray; on phones a sheet from the bottom, ui/NoteSheet), swipe right = done. A mouse dragged left opens them too (to the right it selects text, as anywhere), and
  *  three icons show beside the note while it is over it. A long press is left to the system: it selects text.
  *  With "Long press" (lib/trayPref, the usual way) the options open with a long press anywhere on the note instead, its
  *  words too (a finger selects no text then: the options' Copy copies the note; the mouse still selects by dragging); a
@@ -48,7 +48,7 @@ export function SwipeRow({ note, h, place, children, style, bubble }: { note: No
   const press = h.press
   const mine = h.tray === place.key
   const start = (y: number) => setHint({ top: hintAt(y - (row.current - height.current) / 2, height.current), done: note.status === "done" })
-  // the row itself goes along: the list keeps it in sight above the strip
+  // the row itself goes along: the strip stands clear of it
   const show = useRef(() => {})
   show.current = () => h.setTray(place, note, me.current)
   const open = useCallback(() => show.current(), [])
@@ -88,7 +88,7 @@ export function SwipeRow({ note, h, place, children, style, bubble }: { note: No
   )
 }
 
-/** the note whose options are open: a soft tint behind all of it, so it is clear which note the strip belongs to */
+/** the note whose options are open: a soft tint behind all of it, so it is clear which note they belong to */
 function Picked({ on, bubble }: { on: boolean; bubble?: number }) {
   const [mounted, setMounted] = useState(false)
   if (on && !mounted) setMounted(true)

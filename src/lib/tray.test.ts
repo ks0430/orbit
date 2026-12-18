@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest"
 import type { Note } from "./notes"
-import { keepOrder, staysPut, trayTags, stripTop } from "./tray"
+import { asSheet, keepOrder, staysPut, trayTags, stripTop } from "./tray"
 
 const n = (body: string, status?: Note["status"]): Note => ({ id: "a", body, created: 1, updated: 1, ...(status ? { status } : {}) })
+
+describe("a sheet or the strip?", () => {
+  it("phones get the sheet; a wide browser window keeps the strip", () => {
+    expect(asSheet(true, "web")).toBe(true)
+    expect(asSheet(false, "web")).toBe(false)
+  })
+  it("the apps always get the sheet, a tablet too", () => {
+    expect(asSheet(true, "android")).toBe(true)
+    expect(asSheet(false, "android")).toBe(true)
+    expect(asSheet(false, "ios")).toBe(true)
+  })
+})
 
 describe("the tray's tags", () => {
   it("has the note's own first, then the recent ones, each once", () => {

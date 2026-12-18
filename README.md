@@ -5,8 +5,9 @@ time (a **session** = notes less than 20 minutes apart) and shows them as a day 
 chat bubbles, a week of dots, a month calendar, a board of tag bubbles, and a recap.
 
 Swipe a note left for its options (status, tags, edit, copy, select, move to today, delete), right to mark it done; with a mouse, drag it
-left, or use the actions that appear beside the note on hover. The options pop up as one strip just above the writing box, in sight however
-long the note is (right above the note itself when they would cover it there; the list never moves for them), and the note they belong to is tinted. They open with a long press anywhere
+left, or use the actions that appear beside the note on hover. On wide screens the options pop up as one strip just above the writing box, in sight however
+long the note is (right above the note itself when they would cover it there); on phones and in the apps they are a sheet from the bottom with a line for each: the three statuses with their words,
+then Edit, Copy, Select text, Select notes, Move to today and Delete, then the tags on as many lines as they need. The list never moves for them, and the note they belong to is tinted. They open with a long press anywhere
 on the note (a finger selects no text then: Copy in the options copies the note, and Select text opens its words on a page where a part can be selected); the Appearance page can set a swipe left instead. A note on an earlier day can be moved to today: it
 keeps a small "from Mon 14 Dec" that opens its history (written, each status, each move), and the day it left keeps a faded trace that leads to it. ‹ › step through the days, and the date opens a month calendar.
 Undo (top bar, or beside the writing box on a phone; Cmd/Ctrl+Z) goes back through every change since the app was opened.
@@ -29,7 +30,7 @@ src/lib/        notes.ts (tags, sessions, day/week/month; unit-tested), store.ts
                 themes.ts (12 element themes, Clear Glass, Classic and Classic Grey, contrast), moon.ts (phases), photo.web.ts (background photo, kept in
                 this browser), db.ts / db.web.ts (local store), tokens.ts, google(.web).ts, email.ts (sign-in)
 src/ui/         ThemeProvider (tokens, cross-fade), Classic* (the first look: its header, day, week and month views), Element + Backdrop (the artwork), header, composer, sheets, calendar, day / week / month views,
-                NoteRow (swipe, long press + hover actions), NoteTray (the options strip above the writing box), Moved (a moved note's "from" label, history and trace),
+                NoteRow (swipe, long press + hover actions), NoteTray (the options strip above the writing box, and what the options do), NoteSheet (the same options as a sheet, on phones), Moved (a moved note's "from" label, history and trace),
                 RichField.web (the rich writing box: Lexical, loaded only when its switch is on; the apps bundle the empty RichField.tsx)
 assets/elements/ the artwork: full size (only the active one loads) and thumbs (Appearance page)
 public/         index.html: sets the saved page colour before the first paint

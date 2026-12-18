@@ -14,7 +14,7 @@ const editable = (el: Element | null) =>
  * shrink to the visible part, so the composer stays above the keyboard. iOS Safari can report a stale
  * visualViewport after the keyboard closes, so the shrink needs a focused field, not just a small viewport.
  */
-function useWebKeyboardBox() {
+export function useWebKeyboardBox() {
   const [box, setBox] = useState<{ h: number; top: number } | null>(null)
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined" || !window.visualViewport) return

@@ -19,7 +19,7 @@ import {
   shownAt, sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleFilter, toggleGroup, tracesOnDay, withAutoTags, week, type Note,
 } from "../lib/notes"
 import { CARET, type Tone } from "../lib/themes"
-import { staysPut, stripTop, type Place } from "../lib/tray"
+import { asSheet, staysPut, stripTop, type Place } from "../lib/tray"
 import { useTrayOpen } from "../lib/trayPref"
 import { Backdrop } from "../ui/Backdrop"
 import { Calendar, type Scope } from "../ui/Calendar"
@@ -35,6 +35,7 @@ import { Menu, PickMenu } from "../ui/Menu"
 import { Panel } from "../ui/Glass"
 import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
 import { rememberCopy, unmark } from "../lib/rawHash"
+import { NoteSheet } from "../ui/NoteSheet"
 import { tip, TRAY_GAP, TRAY_H, TRAY_MS, TrayStrip } from "../ui/NoteTray"
 import { TextPage } from "../ui/TextPage"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
@@ -65,8 +66,8 @@ export default function Timeline() {
   const [wantSession, setWantSession] = useState<string | null>(params.session ?? null)
   const [draft, setDraft] = useState("")
   const [editing, setEditing] = useState<Note | null>(null)
-  // the note whose options are open (a popup: above the writing box, or right above the note it would cover there), and
-  // the place (lib/tray) where the note is drawn
+  // the note whose options are open (wide screens: a popup above the writing box, or right above the note it would cover
+  // there; phones and the apps: a sheet from the bottom), and the place (lib/tray) where the note is drawn
   const [picked, setPicked] = useState<{ place: Place; id: string } | null>(null)
   const [popTop, setPopTop] = useState<number | null>(null)
   const [textOf, setTextOf] = useState<Note | null>(null) // "Select text": this note's words on a page of their own
@@ -80,6 +81,7 @@ export default function Timeline() {
   const scroll = useRef<ScrollViewInstance>(null)
   const th = useTheme()
   const { w: winW, phone, short, barH, aside, wideWeb } = useDims()
+  const sheet = asSheet(phone, Platform.OS) // a note's options: a sheet from the bottom, not the strip over the notes
   const top = useSafeAreaInsets().top
   // wide web: the scroll area reaches 32px past the centred column on each side, so nothing (a glass shadow, a bubble's
   // outline) is cut in a hard line at the column edge (content stays aligned with the header and composer)
@@ -253,22 +255,18 @@ export default function Timeline() {
   }
   const selSet = useMemo(() => (selected ? new Set(selected) : null), [selected])
 
-  // ---- a note's options: the strip above the writing box ----
+  // ---- a note's options: the strip above the writing box, or the phones' sheet ----
   const area = useRef<ViewInstance>(null)
   const at = useRef({ y: 0, h: 0, all: 0 }) // the list's scroll position, height and content height
   const room = () => { const el = node(scroll.current); return el ? { y: el.scrollTop, h: el.clientHeight, all: el.scrollHeight } : at.current }
-  const pickedRow = useRef<ViewInstance | null>(null)
-  const pickedAt = useRef(0)
   const setTray = (place: Place | null, note?: Note, row?: ViewInstance | null) => {
     if ((place?.key ?? null) === tray) return
     if (place && note) {
       Keyboard.dismiss()
-      pickedRow.current = row ?? null
-      pickedAt.current = Date.now()
       // a popup: the list stays as it is. Where the popup would cover its own note, it stands right above the note
       const show = (top: number | null) => { setPopTop(top); setPicked({ place, id: note.id }) }
       const a = area.current
-      if (!row || !a) return show(null)
+      if (!row || !a || sheet) return show(null)
       let shown = false
       const once = (top: number | null) => { if (!shown) { shown = true; show(top) } }
       row.measureInWindow((_x, y, _w, h) => a.measureInWindow((_ax, ay, _aw, ah) => once(stripTop(y - ay, y + h - ay, ah, TRAY_H, TRAY_GAP))))
@@ -282,26 +280,17 @@ export default function Timeline() {
   useEffect(() => { if (web) document.documentElement.toggleAttribute("data-press", press) }, [press])
   const pickedNote = useMemo(() => (picked ? all.find((n) => n.id === picked.id) ?? null : null), [all, picked])
   useEffect(() => { if (picked && !pickedNote) setPicked(null) }, [picked, pickedNote]) // the note is gone (deleted elsewhere)
+  const pickedAt = useMemo(() => (picked && pickedNote ? { note: pickedNote, place: picked.place } : null), [picked, pickedNote])
   useEffect(() => setPicked(null), [date, view, scope, search != null])
-  // a tap anywhere else closes it (a scroll does not), so does Esc
+  // the strip: a tap anywhere else closes it (a scroll does not), so does Esc. (The sheet has both of its own.)
   useEffect(() => {
-    if (!web || !tray) return
+    if (!web || !tray || sheet) return
     const click = (e: MouseEvent) => { if (!(e.target as Element | null)?.closest?.("[data-tray]")) act.current.setTray(null) }
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.isComposing) act.current.setTray(null) }
     document.addEventListener("click", click, true)
     window.addEventListener("keydown", key)
     return () => { document.removeEventListener("click", click, true); window.removeEventListener("keydown", key) }
-  }, [tray])
-  const touch = useRef({ x: 0, y: 0, t: 0, inside: false })
-  const tapAway = web ? null : {
-    onTouchStart: (e: any) => { const n = e.nativeEvent; touch.current = { x: n.pageX, y: n.pageY, t: Date.now(), inside: touch.current.inside } },
-    onTouchEnd: (e: any) => {
-      const n = e.nativeEvent, a = touch.current
-      // (not the touch that opened it: a long press that has just taken)
-      if (tray && !a.inside && a.t > pickedAt.current && Math.hypot(n.pageX - a.x, n.pageY - a.y) < 10 && Date.now() - a.t < 400) setTray(null)
-      a.inside = false
-    },
-  }
+  }, [tray, sheet])
   // web: a mouse drag selects text, so the notes' swipe never hears of the mouse (a finger or pen still swipes)
   useEffect(() => {
     const el = area.current as unknown as HTMLElement | null
@@ -323,7 +312,6 @@ export default function Timeline() {
     selected: selSet,
     tray, reader, press, recent: recentTags,
     setTray,
-    onTrayTouch: () => { touch.current.inside = true },
     onToggle: (n) => setSelected((x) => (x ? toggleGroup(x, [n.id]) : x)),
     onToggleSession: (ss) => setSelected((x) => (x ? toggleGroup(x, ss.notes.map((n) => n.id)) : x)),
     onStatus: (n) => s.setStatus(n.id, nextStatus(n.status)),
@@ -460,12 +448,11 @@ export default function Timeline() {
   const colW = Math.min(winW, COLUMN_MAX) - 2 * EDGE
   // wide: long lines never run under the element (its own column on the right); Chat's bubbles keep to the right themselves
   const textW = phone || chat || classic ? undefined : aside && th.element ? colW - ASIDE : Math.min(colW, 720)
-  // the strip with a note's options floats over the end of the notes' area: phones nearly the whole width; wide screens from
-  // where the notes' words begin to the end of their column (Chat: under the bubbles, at the right)
+  // the strip with a note's options floats over the end of the notes' area: from where the notes' words begin to the end
+  // of their column (Chat: under the bubbles, at the right)
   const pad = classic ? 18 : EDGE, colRight = classic ? (chat ? 20 : view === "list" ? 50 : 48) : EDGE
   const wordsAt = classic ? (view === "list" ? 40 + 74 : view === "sessions" ? 38 + 45 : 38 + 48) : pad + (view === "tags" ? 22 : 23 + 54)
-  const stripAt = phone ? { left: 10, right: 10 }
-    : chat ? { right: colRight, width: Math.min(Math.min(winW, COLUMN_MAX) - 2 * colRight, Math.max(560, bubbleMax(winW, false, colRight))) }
+  const stripAt = chat ? { right: colRight, width: Math.min(Math.min(winW, COLUMN_MAX) - 2 * colRight, Math.max(560, bubbleMax(winW, false, colRight))) }
     : { left: wordsAt - 14, right: colRight, maxWidth: 840 }
   const [areaH, setAreaH] = useState(0)
   const [chatH, setChatH] = useState(0)
@@ -480,7 +467,7 @@ export default function Timeline() {
 
   return (
     <Screen balls={scope !== "day" ? scope : view === "tags" ? "sessions" : view}>
-      <View style={{ flex: 1 }} {...tapAway}>
+      <View style={{ flex: 1 }}>
       {phone ? (
         <Bar plain={selecting} title={selTop ? "" : classic || chat || titleGone ? bar : ""} titleLabel={scope === "day" ? `${bar}, ${t.calendar}` : t.scopes.day} onTitle={scope === "day" ? pickDate : zoom} steps={steps} menuExtra={menuExtra}
           right={selTop ? cancelBtn : <>
@@ -508,6 +495,7 @@ export default function Timeline() {
       ]} />
       {phone && !selTop && <FilterStrip filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} />}
       <TextPage note={textOf} onClose={() => setTextOf(null)} />
+      {sheet && <NoteSheet at={pickedAt} h={h} onClose={() => setTray(null)} />}
       <TagFilterMenu open={filterMenu} onClose={() => setFilterMenu(false)} tags={tagList} total={all.length} filter={filter}
         onToggle={(tg) => setFilter(toggleFilter(filter, tg))} onAll={() => setFilter([])} />
 
@@ -557,7 +545,7 @@ export default function Timeline() {
               </LayoutAnimationConfig>
             </Animated.View>
           </ScrollView>
-          <TrayStrip at={picked && pickedNote ? { note: pickedNote, place: picked.place } : null} h={h} style={stripAt} top={popTop} />
+          {!sheet && <TrayStrip at={pickedAt} h={h} style={stripAt} top={popTop} />}
         </View>
       </GestureDetector>
 

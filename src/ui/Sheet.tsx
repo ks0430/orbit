@@ -1,11 +1,12 @@
 import { useRef, type ReactNode } from "react"
-import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native"
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
 import { alpha, sheetTone, type Theme } from "../lib/themes"
 import { usePhone } from "./compact"
 import { Enter } from "./Enter"
 import { Glass, LIVE_BLUR, Panel } from "./Glass"
+import { useWebKeyboardBox } from "./Screen"
 import { useOnBox, useTheme } from "./ThemeProvider"
 import { cjk, EDGE, NO_RING } from "./theme"
 
@@ -19,8 +20,10 @@ export function Frosted({ children, ...box }: { children: ReactNode; radius: num
 }
 
 /** a sheet from the bottom: full width on phones (drag the handle down or tap outside to close), a floating panel on
- *  wide screens. The page fades to its own colour behind it. */
-export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+ *  wide screens. The page fades to its own colour behind it (glass without a live blur has something solid
+ *  behind it, `backing`: Classic fades the page only a little). `typing` = there is a field to type in on it: it stands
+ *  clear of the keyboard */
+export function Sheet({ open, onClose, children, typing }: { open: boolean; onClose: () => void; children: ReactNode; typing?: boolean }) {
   const bottom = useSafeAreaInsets().bottom
   const H = useWindowDimensions().height
   const phone = usePhone()
@@ -47,15 +50,29 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   const box: StyleProp<ViewStyle> = phone ? { borderTopLeftRadius: 30, borderTopRightRadius: 30 } : { borderRadius: 28 }
   return (
     <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
-      <Enter duration={200} style={{ flex: 1, backgroundColor: th.dim, justifyContent: "flex-end" }}>
-        <Pressable style={[{ flex: 1 }, NO_RING]} onPress={onClose} accessibilityLabel={t.close} />
-        <Enter dy={40} duration={260} layer={false} style={phone ? null : { width: 420, maxWidth: "92%", alignSelf: "center", marginBottom: 28 }}>
-          {glass ? <Frosted radius={phone ? 30 : 28} style={phone ? { marginHorizontal: 8, marginBottom: 8 } : null}>{body}</Frosted>
-            : <View style={[box, { backgroundColor: th.sheet, overflow: "hidden", boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.08)" : phone ? "0px -14px 50px rgba(16,17,20,0.10)" : "0px 14px 50px rgba(16,17,20,0.14)" }]}>{body}</View>}
-        </Enter>
+      <Enter duration={200} style={{ flex: 1, backgroundColor: th.dim }}>
+        <Stand clear={!!typing}>
+          <Pressable style={[{ flex: 1 }, NO_RING]} onPress={onClose} accessibilityLabel={t.close} />
+          <Enter dy={40} duration={260} layer={false} style={phone ? null : { width: 420, maxWidth: "92%", alignSelf: "center", marginBottom: 28 }}>
+            {glass ? <Frosted radius={phone ? 30 : 28} style={[phone ? { marginHorizontal: 8, marginBottom: 8 } : null, backing(th)]}>{body}</Frosted>
+              : <View style={[box, { backgroundColor: th.sheet, overflow: "hidden", boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.08)" : phone ? "0px -14px 50px rgba(16,17,20,0.10)" : "0px 14px 50px rgba(16,17,20,0.14)" }]}>{body}</View>}
+          </Enter>
+        </Stand>
       </Enter>
     </Modal>
   )
+}
+
+const STAND = { flex: 1, justifyContent: "flex-end" } as const
+/** where a sheet stands: at the bottom of the screen; `clear` = above the keyboard while that is up (a sheet is not
+ *  part of the page, which makes room for the keyboard itself: ui/Screen) */
+function Stand({ clear, children }: { clear: boolean; children: ReactNode }) {
+  if (!clear) return <View style={STAND}>{children}</View>
+  return Platform.OS === "web" ? <WebStand>{children}</WebStand> : <KeyboardAvoidingView behavior="padding" style={STAND}>{children}</KeyboardAvoidingView>
+}
+function WebStand({ children }: { children: ReactNode }) {
+  const kb = useWebKeyboardBox(), H = useWindowDimensions().height
+  return <View style={[STAND, kb && { paddingBottom: Math.max(0, H - kb.top - kb.h) }]}>{children}</View>
 }
 
 /** a small panel near what was tapped (wide screens, the colour picker) */
@@ -106,14 +123,15 @@ export function Drop({ open, onClose, top, children }: { open: boolean; onClose:
 }
 
 /** one line of a sheet or menu: a word, and something quiet at the right */
-export function Row({ label, onPress, on, danger, right, left, role = "button", compact, checked, onLongPress }: {
+export function Row({ label, onPress, on, danger, right, left, role = "button", compact, checked, onLongPress, height }: {
   label: ReactNode; onPress?: () => void; on?: boolean; danger?: boolean; right?: ReactNode; left?: ReactNode; role?: "button" | "checkbox" | "radio"; compact?: boolean; checked?: boolean; onLongPress?: () => void
+  /** at least this high (a line of its own for a finger) */ height?: number
 }) {
   const th = useTheme()
   const { font } = useT()
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} disabled={!onPress} accessibilityRole={role} accessibilityState={role === "button" ? { selected: !!on } : { checked: checked ?? !!on }}
-      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", minHeight: compact ? 38 : 43, opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", minHeight: height ?? (compact ? 38 : 43), opacity: pressed ? 0.45 : 1 }, NO_RING]}>
       {left}
       {typeof label === "string" ? <Text numberOfLines={1} style={font(on ? 600 : 400, compact ? 15 : 17, { color: danger ? th.danger : th.ink, flexShrink: 1 })}>{label}</Text> : label}
       <View style={{ flex: 1, minWidth: 12 }} />

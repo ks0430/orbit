@@ -1,5 +1,6 @@
 /** Timeline · Day: List (a line with a dot per note, the time, the words), Sessions (headers that open to the same rows), Tags, Chat (bubbles).
- *  Swiping, the long press and the mouse icons of a note: NoteRow; its options (the strip above the writing box): NoteTray.
+ *  Swiping, the long press and the mouse icons of a note: NoteRow; its options: NoteTray (the strip above the writing box)
+ *  and NoteSheet (phones).
  *  Flat themes put the text straight on the page; Clear Glass puts the same blocks on glass panels (Surface). */
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native"

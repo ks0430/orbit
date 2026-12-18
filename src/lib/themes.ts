@@ -271,3 +271,12 @@ export function statusPill(s: keyof typeof STATUS_COLOR, t: Tone & { classic?: C
   const seen = mix(t.bg, c, k)
   return { fill: alpha(c, k), seen, word: todo ? (contrast(t.sub, seen) >= 4.5 ? t.sub : t.ink) : statusOn(s, { ...t, bg: seen }).word }
 }
+
+/** a choice that is not the chosen one, as a soft box of ink with its word (the sheet with a note's options: the two
+ *  other statuses). The quiet grey where it reads well with some to spare (glass is a touch lighter at its top than
+ *  `bg` says), else the ink. `fill` null = a mid-tone surface with no contrast to spare: no box there, a thin line */
+export function softBox(t: Pick<Tone, "bg" | "ink" | "sub" | "dark">): { fill: string | null; word: string } {
+  const k = t.dark ? 0.11 : 0.07, seen = mix(t.bg, t.ink, k)
+  if (contrast(t.ink, seen) < 4.8) return { fill: null, word: t.ink }
+  return { fill: alpha(t.ink, k), word: contrast(t.sub, seen) >= 5 ? t.sub : t.ink }
+}
