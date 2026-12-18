@@ -9,12 +9,12 @@ import { isSimple, parseRich, plain } from "../lib/rich"
 import { alpha, mix, statusPill } from "../lib/themes"
 import type { Place } from "../lib/tray"
 import { usePhone } from "./compact"
-import { bubbleMax, NewRow, OUT, range, Reveal, SlideIn, useTrayMoves, type RowHandlers } from "./DayViews"
+import { bubbleMax, NewRow, OUT, range, Reveal, SlideIn, type RowHandlers } from "./DayViews"
 import { DarkVeil, Glass, Panel } from "./Glass"
 import { Icon } from "./Icon"
 import { TraceLine, TracePress, TraceWords, useOrigin } from "./Moved"
+import { QUIET, SOLID } from "./hold"
 import { SwipeRow, Words } from "./NoteRow"
-import { NoteTray } from "./NoteTray"
 import { RichText } from "./RichText"
 import { TagChip } from "./TagChip"
 import { dotColor, tagTitle, useTagColor } from "./tagColor"
@@ -22,7 +22,6 @@ import { TagColorPopover } from "./TagColorPicker"
 import { OnTone, useTheme } from "./ThemeProvider"
 import { cjk, inter, NO_RING } from "./theme"
 
-const TRAY_MAX = 430
 const NONE: Trace[] = []
 const time = (color: string, extra?: object) => inter(500, 11, { color, fontVariant: ["tabular-nums"], ...extra })
 
@@ -66,7 +65,7 @@ function StatusPill({ status, onPress }: { status: Status; onPress?: () => void 
     </>
   )
   if (!onPress) return <View style={style}>{body}</View>
-  return <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[status])} style={[style, NO_RING]}>{body}</Pressable>
+  return <Pressable {...SOLID} onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[status])} style={[style, NO_RING]}>{body}</Pressable>
 }
 
 /** the words, then the tags as chips: beside a short note; on a row of their own with the status, or under lists. Never
@@ -111,12 +110,6 @@ function Glow({ on }: { on: boolean }) {
   return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: -10, right: -10, top: 2, bottom: 2, borderRadius: 16, ...(classic?.flat ? { backgroundColor: "#EDEEF1" } : { backgroundColor: "rgba(255,255,255,0.9)", boxShadow: "0px 0px 24px rgba(255,255,255,0.95)" }) }, st]} />
 }
 
-/** the tray under a row's words; on phones it needs the whole width, from the time on */
-function Tray({ note, h, place, left, gap }: { note: Note; h: RowHandlers; place: Place; left: number; gap: number }) {
-  const phone = usePhone()
-  return <View style={{ marginLeft: phone ? Math.min(left, 24) : left, marginRight: phone ? -10 : 0, maxWidth: TRAY_MAX }}><NoteTray note={note} h={h} place={place} lift={gap - 4} after={gap} /></View>
-}
-
 export function ClassicEmpty({ text }: { text: string }) {
   const { panel } = useTheme().classic!
   return <Panel style={{ paddingVertical: 26, paddingHorizontal: 24 }}><Text style={cjk(300, 14.5, { color: panel.sub, lineHeight: 22 })}>{text}</Text></Panel>
@@ -137,11 +130,10 @@ function ListRow({ note, h, first, last, end = last, gap }: { note: Note; h: Row
         <SwipeRow note={note} h={h} place={place} style={{ flexDirection: "row", gap: 16, paddingVertical: 12 }}>
           {h.selected ? <View style={{ width: 8, alignItems: "center", marginTop: 2 }}><View style={{ position: "absolute" }}><Check on={h.selected.has(note.id)} /></View></View>
             : <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 7, backgroundColor: last ? t.ink : mix(t.ink, t.bg, 0.65), ...(last ? { boxShadow: `0px 0px 0px 4px ${alpha(t.ink, 0.12)}` } : {}) }} />}
-          <Text style={time(t.sub, { width: 34, paddingTop: 3 })}>{hhmm(shownAt(note))}</Text>
+          <Text {...QUIET} style={time(t.sub, { width: 34, paddingTop: 3 })}>{hhmm(shownAt(note))}</Text>
           <Words clip={22} style={{ flex: 1 }} acts={-5}><Body note={note} strong={last} h={h} /></Words>
         </SwipeRow>
       </Pick>
-      <Tray note={note} h={h} place={place} left={74} gap={12} />
     </View>
   )
 }
@@ -187,11 +179,10 @@ function Row({ note, h, place, timeW }: { note: Note; h: RowHandlers; place: Pla
     <View>
       <Pick note={note} h={h}>
         <SwipeRow note={note} h={h} place={place} style={{ flexDirection: "row", gap: 14, paddingVertical: 8 }}>
-          <Text style={time(t.sub, { paddingTop: 3, width: timeW })}>{hhmm(shownAt(note))}</Text>
+          <Text {...QUIET} style={time(t.sub, { paddingTop: 3, width: timeW })}>{hhmm(shownAt(note))}</Text>
           <Words clip={20} style={{ flex: 1 }} acts={-5}><Body note={note} size={14.5} h={h} /></Words>
         </SwipeRow>
       </Pick>
-      <Tray note={note} h={h} place={place} left={usePhone() ? 0 : (timeW ?? 31) + 14} gap={8} />
     </View>
   )
 }
@@ -241,7 +232,6 @@ function Fold({ s, traces, isOpen, onPress, h }: { s: Session & { total?: number
 export function ClassicSessions({ sessions, traces, h, open, setOpen, empty }: {
   sessions: (Session & { total?: number })[]; traces: Trace[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
 }) {
-  useTrayMoves(h.tray)
   if (!sessions.length) return <ClassicList notes={[]} sessions={sessions} traces={traces} h={h} empty={empty} /> // a day whose notes have all moved on
   const left = tracesBySession(sessions, traces)
   return (
@@ -324,11 +314,10 @@ export function ClassicChat({ sessions, traces, h, empty }: { sessions: Session[
               <Animated.View key={n.id} exiting={OUT}>
                 <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: "flex-end" }}>
                   <Pick note={n} h={h}>
-                    <SwipeRow note={n} h={h} place={place}>
+                    <SwipeRow note={n} h={h} place={place} bubble={21}>
                       <Words acts="left"><Panel smoke={n.id === last} {...box}><Body note={n} size={16} h={h} /></Panel></Words>
                     </SwipeRow>
                   </Pick>
-                  <View style={{ width: "100%", maxWidth: TRAY_MAX }}><NoteTray note={n} h={h} place={place} after={8} /></View>
                 </SlideIn>
               </Animated.View>
             )

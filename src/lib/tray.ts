@@ -1,7 +1,8 @@
-/** the tray under a note (pure): its tags, and whether a change would take the note away from where the tray is open */
+/** a note's options (pure; the strip itself is ui/NoteTray): the tags on offer, and whether a change would take the note
+ *  away from the place it was picked at */
 import { matchesFilter, parseTags, type Note } from "./notes"
 
-/** where a note is drawn: a note can stand under several tags, so the tray belongs to one `key` */
+/** where a note is drawn: a note can stand under several tags, so its options belong to one `key` */
 export type Place = {
   key: string
   /** Tags view: the group's tag (null = "No tag"); finished notes are folded away there */

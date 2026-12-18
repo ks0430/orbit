@@ -51,6 +51,8 @@ function useWebHead() {
       // a note being dragged to the left with the mouse
       "[data-dragging],[data-dragging] *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}",
       "[data-dragging] [data-acts]{opacity:0!important;transition:none!important}",
+      // with the long press chosen (lib/trayPref): a press on a time beside a note opens its options, it selects nothing
+      "[data-press] [data-quiet]{user-select:none;-webkit-user-select:none}",
       DOCUMENT_CSS,
     ].join("")
     document.head.appendChild(css)

@@ -2,6 +2,7 @@
 import type { ReactNode } from "react"
 import { Text, View } from "react-native"
 import { chipOn, mix, type Tone } from "../lib/themes"
+import { SOLID } from "./hold"
 import { dotColor, useTagColor } from "./tagColor"
 import { useTheme } from "./ThemeProvider"
 import { cjk } from "./theme"
@@ -32,7 +33,7 @@ export function TagChip({ tag, on, size = 12.5, solid, dim, colour, maxWidth, se
     const plain = !solid && !on.dark && (dot || (!picked && !colour)), grey = classic.flat && !dot, px = Math.max(11, size - 1.5)
     const smoky = on.dark && !solid && !picked && !colour
     return (
-      <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, maxWidth: maxWidth ?? "100%", borderRadius: 14, paddingVertical: dot ? 5 : 3, paddingHorizontal: 10, backgroundColor: smoky ? "rgba(255,255,255,0.12)" : !plain ? fill : grey ? "#F0F1F3" : "#FFFFFF", opacity: dim ? 0.6 : 1, ...(plain && !grey ? { boxShadow: "0px 1px 5px rgba(28,31,36,0.10)" } : {}) }}>
+      <View {...SOLID} style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, maxWidth: maxWidth ?? "100%", borderRadius: 14, paddingVertical: dot ? 5 : 3, paddingHorizontal: 10, backgroundColor: smoky ? "rgba(255,255,255,0.12)" : !plain ? fill : grey ? "#F0F1F3" : "#FFFFFF", opacity: dim ? 0.6 : 1, ...(plain && !grey ? { boxShadow: "0px 1px 5px rgba(28,31,36,0.10)" } : {}) }}>
         {dot && <View style={{ width: 7, height: 7, borderRadius: 4, marginRight: 6, backgroundColor: picked ? dotColor(picked, on) : mix(on.ink, on.bg, 0.6) }} />}
         <Text numberOfLines={1} selectable={selectable} style={cjk(500, px, { color: plain ? "#1C1F24" : smoky ? "#D6DAE0" : text, lineHeight: Math.round(px * 1.45), flexShrink: 1 })}>{tag}</Text>
         {children?.(plain ? "#1C1F24" : text)}
@@ -40,7 +41,7 @@ export function TagChip({ tag, on, size = 12.5, solid, dim, colour, maxWidth, se
     )
   }
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, maxWidth: maxWidth ?? "100%", height, borderRadius: height / 2, paddingHorizontal: Math.round(size * 0.66), backgroundColor: fill, opacity: dim ? 0.6 : 1 }}>
+    <View {...SOLID} style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, maxWidth: maxWidth ?? "100%", height, borderRadius: height / 2, paddingHorizontal: Math.round(size * 0.66), backgroundColor: fill, opacity: dim ? 0.6 : 1 }}>
       <Text numberOfLines={1} selectable={selectable} style={cjk(500, size, { color: text, lineHeight: height, flexShrink: 1 })}>#{tag}</Text>
       {children?.(text)}
     </View>

@@ -1,5 +1,6 @@
 /** Appearance: the themes (an element each), the page behind them (the theme's, a colour, or on the web a photo) and
- *  whether the element shows. Saved on this device only. */
+ *  whether the element shows; then how the app behaves here: the rich writing box (web) and how a note's options open
+ *  (a swipe left or a long press). Saved on this device only. */
 import { LinearGradient } from "expo-linear-gradient"
 import { router } from "expo-router"
 import { createElement, useState } from "react"
@@ -9,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
 import { PHOTO_OK, removePhoto, savePhoto } from "../lib/photo"
 import { RICH_OK, setRichEditor, useRichEditor } from "../lib/richPref"
+import { setTrayOpen, TRAY_OPENS, useTrayOpen } from "../lib/trayPref"
 import { CHEMISTRY, ELEMENTS, PRESETS, SPACE, TILE, type BgMode, type ThemeId } from "../lib/themes"
 import { Backdrop } from "../ui/Backdrop"
 import { ASIDE, useDims } from "../ui/compact"
@@ -95,6 +97,7 @@ export default function Appearance() {
   const bottom = useSafeAreaInsets().bottom
   const [tab, setTab] = useState<BgMode>(look.bg)
   const rich = useRichEditor()
+  const trayOpen = useTrayOpen()
   const width = phone ? w - 2 * EDGE : aside ? Math.min(w, COLUMN_MAX) - 2 * EDGE - ASIDE : Math.min(w - 2 * EDGE, 560)
   const cols = phone ? 3 : 5, gap = 14, inset = th.classic ? (phone ? 8 : 28) : 0 // the panel around it all
   const tile = Math.floor((width - inset - gap * (cols - 1)) / cols)
@@ -197,6 +200,13 @@ export default function Appearance() {
           <Switch on={rich} label={t.richEditor} onPress={() => setRichEditor(!rich)} />
         </View>
       </>}
+      {/* how a note's options open: a swipe to the left (as always) or a long press on an empty part of it */}
+      <Divider gap={20} />
+      <View accessibilityLabel={t.trayOpen} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 20, rowGap: 12, minHeight: 34 }}>
+        <Text style={cjk(400, 15.5, { color: th.ink })}>{t.trayOpen}</Text>
+        <Tabs items={TRAY_OPENS.map((k) => ({ key: k, label: t.trayOpens[k] }))} value={trayOpen} onChange={setTrayOpen} />
+      </View>
+      <Text style={font(400, 12.5, { color: th.sub, marginTop: 8 })}>{t.trayOpenNote}</Text>
     </>
   )
 

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
 import { Enter } from "./Enter"
 import { Glass } from "./Glass"
+import { TRAY_GAP, TRAY_H, useTrayUp } from "./NoteTray"
 import { useTheme } from "./ThemeProvider"
 import { NO_RING } from "./theme"
 
@@ -12,12 +13,14 @@ type Toast = { label: string; undo?: () => void; word?: string; id: number }
 const Ctx = createContext<(label: string, undo?: () => void, word?: string) => void>(() => {})
 export const useToast = () => useContext(Ctx)
 
-/** one flat pill in the inverse colour near the bottom; "Undo" for a few seconds after a delete / edit / merge */
+/** one flat pill in the inverse colour near the bottom; "Undo" for a few seconds after a delete / edit / merge.
+ *  While a note's options are open (ui/NoteTray) it stands above that strip */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [t, setT] = useState<Toast | null>(null)
   const { t: tr, font } = useT()
   const { inverse: inv, page, classic } = useTheme()
   const bottom = useSafeAreaInsets().bottom
+  const lift = useTrayUp() ? TRAY_H + TRAY_GAP : 0 // a note's options are open: the toast stands above the strip, not on it
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const show = useCallback((label: string, undo?: () => void, word?: string) => {
     if (timer.current) clearTimeout(timer.current)
@@ -28,7 +31,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={show}>
       {children}
       {t && (
-        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: bottom + 92, alignItems: "center", zIndex: 50 }}>
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: bottom + 92 + lift, alignItems: "center", zIndex: 50 }}>
           <Enter key={t.id} dy={14} duration={220}>
             {classic ? (
               <Glass dark radius={22} style={{ flexDirection: "row", alignItems: "center", paddingLeft: 18, paddingRight: t.undo ? 6 : 18, height: 44 }}>

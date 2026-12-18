@@ -19,12 +19,13 @@ import {
   shownAt, sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleFilter, toggleGroup, tracesOnDay, withAutoTags, week, type Note,
 } from "../lib/notes"
 import { CARET, type Tone } from "../lib/themes"
-import { staysPut } from "../lib/tray"
+import { staysPut, type Place } from "../lib/tray"
+import { useTrayOpen } from "../lib/trayPref"
 import { Backdrop } from "../ui/Backdrop"
 import { Calendar, type Scope } from "../ui/Calendar"
 import { ASIDE, useDims } from "../ui/compact"
 import { Composer } from "../ui/Composer"
-import { DayChat, DayList, DaySessions, DayTags, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
+import { bubbleMax, DayChat, DayList, DaySessions, DayTags, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
 import type { Steps } from "../ui/Arrows"
 import { CLASSIC_BAR } from "../ui/Classic"
 import { ClassicChat, ClassicList, ClassicSessions, ClassicTags } from "../ui/ClassicViews"
@@ -34,7 +35,7 @@ import { Menu, PickMenu } from "../ui/Menu"
 import { Panel } from "../ui/Glass"
 import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
 import { rememberCopy, unmark } from "../lib/rawHash"
-import { tip, TRAY_H, TRAY_MS } from "../ui/NoteTray"
+import { tip, TRAY_GAP, TRAY_H, TRAY_MS, TRAY_ROOM, TrayRoom, TrayStrip } from "../ui/NoteTray"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { Drop, Row } from "../ui/Sheet"
 import { useTheme } from "../ui/ThemeProvider"
@@ -63,7 +64,10 @@ export default function Timeline() {
   const [wantSession, setWantSession] = useState<string | null>(params.session ?? null)
   const [draft, setDraft] = useState("")
   const [editing, setEditing] = useState<Note | null>(null)
-  const [tray, setTrayRaw] = useState<string | null>(null) // the place (lib/tray) whose tray is open
+  // the note whose options are open (the strip above the writing box), and the place (lib/tray) where it is drawn
+  const [picked, setPicked] = useState<{ place: Place; id: string } | null>(null)
+  const tray = picked?.place.key ?? null
+  const press = useTrayOpen() === "press" // they open with a long press on an empty part of the note, not a swipe left
   const [search, setSearch] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
   // the tag filter: global (every day / week / month view), notes with ANY of these tags; [] = off
@@ -245,37 +249,45 @@ export default function Timeline() {
   }
   const selSet = useMemo(() => (selected ? new Set(selected) : null), [selected])
 
-  // ---- the tray under a note ----
+  // ---- a note's options: the strip above the writing box ----
   const area = useRef<ViewInstance>(null)
   const at = useRef({ y: 0, h: 0, all: 0 }) // the list's scroll position, height and content height
   const room = () => { const el = node(scroll.current); return el ? { y: el.scrollTop, h: el.clientHeight, all: el.scrollHeight } : at.current }
-  const setTray = (key: string | null) => {
-    if (key === tray) return
-    if (key) {
+  const pickedRow = useRef<ViewInstance | null>(null)
+  const pickedAt = useRef(0)
+  const setTray = (place: Place | null, note?: Note, row?: ViewInstance | null) => {
+    if ((place?.key ?? null) === tray) return
+    if (place && note) {
       Keyboard.dismiss()
-      // it opens where it is: the list must not hold on to its end and push the note away
+      // the list must not hold on to its end and push the note away
       landUntil.current = pinUntil.current = 0
       atBottom.current = false
-      setTimeout(() => showTray.current(true), TRAY_MS + 80)
+      pickedRow.current = row ?? null
+      pickedAt.current = Date.now()
+      setTimeout(() => showPicked.current(), 80) // once the list has made room for the strip
+      setPicked({ place, id: note.id })
     } else {
       const r = room()
-      atBottom.current = r.y + r.h >= r.all - TRAY_H - 64
+      atBottom.current = r.y + r.h >= r.all - TRAY_ROOM - 64
+      setPicked(null)
     }
-    setTrayRaw(key)
   }
-  /** scroll just enough to keep the tray above the composer: a little with every frame while it grows */
-  const trayBox = useRef<ViewInstance | null>(null)
-  const showTray = useRef<(calm: boolean) => void>(() => {})
-  showTray.current = (calm) => {
-    if (tray && trayBox.current) trayBox.current.measureInWindow((_x, y, _w, h) => area.current?.measureInWindow((_ax, ay, _aw, ah) => {
-      const over = y + h - (ay + ah)
-      if (!h || over < 1) return
-      const to = room().y + over
+  /** the strip must not hide its own note: the list moves up just enough to show the note's end above it, but never so
+   *  far that its beginning leaves the page (a long note stays where it is: that is what the strip is for) */
+  const showPicked = useRef(() => {})
+  showPicked.current = () => {
+    if (tray) pickedRow.current?.measureInWindow((_x, y, _w, h) => area.current?.measureInWindow((_ax, ay, _aw, ah) => {
+      const over = y + h - (ay + ah - TRAY_GAP - TRAY_H - 12), by = Math.min(over, y - ay - 12)
+      if (!h || by < 1) return
+      const to = room().y + by
       if (!web) at.current.y = to
-      scroll.current?.scrollTo({ y: to, animated: calm })
+      scroll.current?.scrollTo({ y: to, animated: true })
     }))
   }
-  useEffect(() => setTrayRaw(null), [date, view, scope, search != null])
+  useEffect(() => { if (web) document.documentElement.toggleAttribute("data-press", press) }, [press])
+  const pickedNote = useMemo(() => (picked ? all.find((n) => n.id === picked.id) ?? null : null), [all, picked])
+  useEffect(() => { if (picked && !pickedNote) setPicked(null) }, [picked, pickedNote]) // the note is gone (deleted elsewhere)
+  useEffect(() => setPicked(null), [date, view, scope, search != null])
   // a tap anywhere else closes it (a scroll does not), so does Esc
   useEffect(() => {
     if (!web || !tray) return
@@ -290,7 +302,8 @@ export default function Timeline() {
     onTouchStart: (e: any) => { const n = e.nativeEvent; touch.current = { x: n.pageX, y: n.pageY, t: Date.now(), inside: touch.current.inside } },
     onTouchEnd: (e: any) => {
       const n = e.nativeEvent, a = touch.current
-      if (tray && !a.inside && Math.hypot(n.pageX - a.x, n.pageY - a.y) < 10 && Date.now() - a.t < 400) setTray(null)
+      // (not the touch that opened it: a long press that has just taken)
+      if (tray && !a.inside && a.t > pickedAt.current && Math.hypot(n.pageX - a.x, n.pageY - a.y) < 10 && Date.now() - a.t < 400) setTray(null)
       a.inside = false
     },
   }
@@ -313,9 +326,8 @@ export default function Timeline() {
   const handlers: RowHandlers = {
     lastAdded: s.lastAdded,
     selected: selSet,
-    tray, reader, recent: recentTags,
+    tray, reader, press, recent: recentTags,
     setTray,
-    onTrayGrow: (box) => { trayBox.current = box; showTray.current(false) },
     onTrayTouch: () => { touch.current.inside = true },
     onToggle: (n) => setSelected((x) => (x ? toggleGroup(x, [n.id]) : x)),
     onToggleSession: (ss) => setSelected((x) => (x ? toggleGroup(x, ss.notes.map((n) => n.id)) : x)),
@@ -350,7 +362,7 @@ export default function Timeline() {
     const out: any = {}
     for (const k of Object.keys(act.current) as (keyof RowHandlers)[]) out[k] = typeof act.current[k] === "function" ? (...a: unknown[]) => (act.current[k] as any)(...a) : act.current[k]
     return out as RowHandlers
-  }, [s.lastAdded, selSet, tray, reader, recentTags])
+  }, [s.lastAdded, selSet, tray, reader, press, recentTags])
 
   // ---- titles (phones: the big title block, later the bar; wide web: the top row) ----
   const isToday = dayKey(date) === dayKey(today)
@@ -452,6 +464,13 @@ export default function Timeline() {
   const colW = Math.min(winW, COLUMN_MAX) - 2 * EDGE
   // wide: long lines never run under the element (its own column on the right); Chat's bubbles keep to the right themselves
   const textW = phone || chat || classic ? undefined : aside && th.element ? colW - ASIDE : Math.min(colW, 720)
+  // the strip with a note's options floats over the end of the notes' area: phones nearly the whole width; wide screens from
+  // where the notes' words begin to the end of their column (Chat: under the bubbles, at the right)
+  const pad = classic ? 18 : EDGE, colRight = classic ? (chat ? 20 : view === "list" ? 50 : 48) : EDGE
+  const wordsAt = classic ? (view === "list" ? 40 + 74 : view === "sessions" ? 38 + 45 : 38 + 48) : pad + (view === "tags" ? 22 : 23 + 54)
+  const stripAt = phone ? { left: 10, right: 10 }
+    : chat ? { right: colRight, width: Math.min(Math.min(winW, COLUMN_MAX) - 2 * colRight, Math.max(560, bubbleMax(winW, false, colRight))) }
+    : { left: wordsAt - 14, right: colRight, maxWidth: 840 }
   const [areaH, setAreaH] = useState(0)
   const [chatH, setChatH] = useState(0)
   const crowded = phone && chat && areaH > 0 && chatH > areaH - (short ? 84 : 92)
@@ -499,7 +518,6 @@ export default function Timeline() {
         <View ref={area} style={{ flex: 1 }} onLayout={(e) => {
           setAreaH(e.nativeEvent.layout.height)
           at.current.h = e.nativeEvent.layout.height
-          if (tray) showTray.current(false)
           // the composer grew (a longer draft, the Aa row) or the keyboard came up: the newest note stays in sight
           if (toEnd && atBottom.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
         }}>
@@ -541,7 +559,9 @@ export default function Timeline() {
               {scope === "month" && <MonthView notes={filtered} month={date} today={today} onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }} />}
               </LayoutAnimationConfig>
             </Animated.View>
+            <TrayRoom on={!!tray} />
           </ScrollView>
+          <TrayStrip at={picked && pickedNote ? { note: pickedNote, place: picked.place } : null} h={h} style={stripAt} />
         </View>
       </GestureDetector>
 

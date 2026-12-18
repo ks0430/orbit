@@ -7,6 +7,7 @@ import { useT } from "../lib/lang"
 import { dayKey, hhmm, historyOf, isMoved, stripTrailingTags, type Note, type Trace } from "../lib/notes"
 import { plain } from "../lib/rich"
 import { mix, type Tone } from "../lib/themes"
+import { SOLID } from "./hold"
 import { Icon } from "./Icon"
 import { useTheme } from "./ThemeProvider"
 import { cjk, NO_RING } from "./theme"
@@ -34,7 +35,7 @@ export function useOrigin(note: Note, tone?: Tone, off?: boolean): { label: Reac
   )
   const label = off ? <View style={row}>{words}</View> : (
     <Pressable onPress={() => setOpen((x) => !x)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 10 }} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${text}, ${t.noteHistory}`}
-      {...({ dataSet: { from: note.id } } as object)} style={({ pressed }) => [row, { opacity: pressed ? 0.5 : 1 }, NO_RING]}>{words}</Pressable>
+      {...SOLID} {...({ dataSet: { from: note.id } } as object)} style={({ pressed }) => [row, { opacity: pressed ? 0.5 : 1 }, NO_RING]}>{words}</Pressable>
   )
   return { label, lines: open && !off ? <History note={note} on={on} /> : null }
 }

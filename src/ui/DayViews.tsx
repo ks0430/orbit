@@ -1,5 +1,5 @@
 /** Timeline · Day: List (a line with a dot per note, the time, the words), Sessions (headers that open to the same rows), Tags, Chat (bubbles).
- *  Swiping, the tray and the mouse icons of a note: NoteRow and NoteTray.
+ *  Swiping, the long press and the mouse icons of a note: NoteRow; its options (the strip above the writing box): NoteTray.
  *  Flat themes put the text straight on the page; Clear Glass puts the same blocks on glass panels (Surface). */
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native"
@@ -14,8 +14,8 @@ import { useDims } from "./compact"
 import { Glass, Surface } from "./Glass"
 import { Icon, Phase } from "./Icon"
 import { TraceLine, TracePress, TraceWords, useOrigin } from "./Moved"
-import { SwipeRow, Words, type SwipeHandlers } from "./NoteRow"
-import { NoteTray, TRAY_MS } from "./NoteTray"
+import { QUIET, SOLID } from "./hold"
+import { PICK, SwipeRow, Words, type SwipeHandlers } from "./NoteRow"
 import { RichText } from "./RichText"
 import { tagTitle, useTagColor } from "./tagColor"
 import { TagColorPopover } from "./TagColorPicker"
@@ -85,7 +85,7 @@ export function StatusMark({ status, tone, onPress, bare }: { status: Status; to
   )
   if (!onPress) return <View style={row}>{body}</View> // not even a disabled button: a phone's browser would give it the taps meant for the row
   return (
-    <Pressable onPress={onPress} hitSlop={{ top: 8, bottom: 8, left: 8, right: 12 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[status])} style={[row, NO_RING]}>{body}</Pressable>
+    <Pressable {...SOLID} onPress={onPress} hitSlop={{ top: 8, bottom: 8, left: 8, right: 12 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[status])} style={[row, NO_RING]}>{body}</Pressable>
   )
 }
 
@@ -114,7 +114,7 @@ function Body({ note, tone, size = 15.5, h, hideTag }: { note: Note; tone?: Tone
   return <RichText text={text} tail={tail} size={size} tone={tone} done={note.status === "done"} inert={off} onCheck={off ? undefined : (line) => h.onCheck(note, line)} />
 }
 
-const RAIL = 23, TIME = 54, TRAY_MAX = 430
+const RAIL = 23, TIME = 54
 /** a note on the timeline: a small dot on a thin line of the same grey that runs from note to note, the time, the words.
  *  Wide screens give the time a column of its own; phones put it above the words. The only colour is the status's word. */
 function TimelineRow({ note, h, first, last }: { note: Note; h: RowHandlers; first: boolean; last: boolean }) {
@@ -128,13 +128,11 @@ function TimelineRow({ note, h, first, last }: { note: Note; h: RowHandlers; fir
   const space = 9 // the line stops short of the dot
   const press = h.selected ? undefined : () => h.onStatus(note)
   const place: Place = { key: note.id }
-  // wide: a status word under the time can reach lower than the words; the tray stays right under the words all the same
-  const [under, setUnder] = useState(0)
   const from = useOrigin(note, undefined, !!h.selected)
-  const when = <Text style={small(th.sub, { lineHeight: phone ? 15 : 23 })}>{hhmm(shownAt(note))}</Text>
+  const when = <Text {...QUIET} style={small(th.sub, { lineHeight: phone ? 15 : 23 })}>{hhmm(shownAt(note))}</Text>
   const label = note.status && <Text numberOfLines={1} style={font(500, 12, { color: statusOn(note.status, th).word, lineHeight: 15, letterSpacing: 0.24 })}>{t.status[note.status]}</Text>
   const word = label && press ? (
-    <Pressable onPress={press} hitSlop={{ top: 8, bottom: 6, left: 8, right: 10 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[note.status!])} style={NO_RING}>{label}</Pressable>
+    <Pressable {...SOLID} onPress={press} hitSlop={{ top: 8, bottom: 6, left: 8, right: 10 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[note.status!])} style={NO_RING}>{label}</Pressable>
   ) : label
   return (
     <View>
@@ -145,14 +143,11 @@ function TimelineRow({ note, h, first, last }: { note: Note; h: RowHandlers; fir
         {!phone && <View style={{ width: TIME }}>{when}{word}</View>}
         <Words clip style={{ flex: 1 }} acts={phone ? -8.5 : -4.5}>
           {phone && <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6, minHeight: 15 }}>{when}{word}</View>}
-          <View onLayout={phone ? undefined : (e) => setUnder(Math.max(0, 23 + 15 - e.nativeEvent.layout.height))}>
-            <Body note={note} h={h} />
-            {from.label && <View style={{ alignSelf: "flex-start", marginTop: 4 }}>{from.label}</View>}
-            {from.lines}
-          </View>
+          <Body note={note} h={h} />
+          {from.label && <View style={{ alignSelf: "flex-start", marginTop: 4 }}>{from.label}</View>}
+          {from.lines}
         </Words>
       </SwipeRow>
-      <View style={{ marginLeft: phone ? RAIL : RAIL + TIME, maxWidth: TRAY_MAX }}><NoteTray note={note} h={h} place={place} lift={gap - 6 + (label && !phone ? under : 0)} after={gap} /></View>
     </View>
   )
 }
@@ -213,14 +208,10 @@ export function EmptyText({ text }: { text: string }) {
 // ---- Sessions ----
 const NONE: Trace[] = []
 const EASE = Easing.out(Easing.cubic)
-let trayAt = 0 // a tray opened or closed just now: the session's height follows it at once, gliding after it would cut it off
-export function useTrayMoves(tray: string | null) {
-  const was = useRef(tray)
-  if (was.current !== tray) { was.current = tray; trayAt = Date.now() }
-}
 /** opens/closes by animating height (content is measured, never scaled) with a soft fade; while open it also glides
- *  to the new height when a note is added. Stays mounted while closing. */
-export function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
+ *  to the new height when a note is added. Stays mounted while closing. `bleed` = what is inside may reach this far past
+ *  its sides (the tint of a picked note): the apps cut off everything outside a box that opens and closes */
+export function Reveal({ open, children, bleed = 0 }: { open: boolean; children: ReactNode; bleed?: number }) {
   const [mounted, setMounted] = useState(open)
   const [ch, setCh] = useState(0)
   const first = useRef(open) // mounted already open (page load): show at full height, no animation
@@ -236,16 +227,16 @@ export function Reveal({ open, children }: { open: boolean; children: ReactNode 
   useEffect(() => {
     if (!open || ch <= 0) return
     if (first.current) { first.current = false; hv.value = ch; return }
-    hv.value = Date.now() - trayAt < TRAY_MS + 200 ? ch : withTiming(ch, { duration: 240, easing: EASE })
+    hv.value = withTiming(ch, { duration: 240, easing: EASE })
     op.value = withDelay(40, withTiming(1, { duration: 220 }))
   }, [open, ch]) // eslint-disable-line react-hooks/exhaustive-deps
   const st = useAnimatedStyle(() => (hv.value < 0 ? { opacity: op.value } : { height: hv.value, opacity: op.value }))
   if (!mounted) return null
   return (
-    <Animated.View style={[CLIP_Y, Platform.OS === "web" && ({ willChange: "height, opacity" } as any), st]} pointerEvents={open ? "auto" : "none"} aria-hidden={!open}>
+    <Animated.View style={[CLIP_Y, { marginHorizontal: -bleed, paddingHorizontal: bleed }, Platform.OS === "web" && ({ willChange: "height, opacity" } as any), st]} pointerEvents={open ? "auto" : "none"} aria-hidden={!open}>
       {/* the content is measured as an absolute layer (except when shown open at mount, before it is measured): a normal child of a
           0-height clipped box was sometimes never measured on Android, so a session opened to nothing */}
-      <View style={natural ? null : { position: "absolute", left: 0, right: 0, top: 0 }} onLayout={(e) => setCh(e.nativeEvent.layout.height)}>{children}</View>
+      <View style={natural ? null : { position: "absolute", left: bleed, right: bleed, top: 0 }} onLayout={(e) => setCh(e.nativeEvent.layout.height)}>{children}</View>
     </Animated.View>
   )
 }
@@ -269,7 +260,7 @@ function Fold({ title, meta, isOpen, onPress, notes, traces, h }: { title: strin
         </View>
         <Icon name={isOpen ? "down" : "chev"} size={15} color={t.sub} />
       </Pressable>
-      <Reveal open={isOpen}>
+      <Reveal open={isOpen} bleed={PICK}>
         <View style={{ marginTop: phone ? -10 : -6, marginBottom: phone ? 6 : 10 }}><TimelineRows notes={notes} traces={traces} h={h} soft /></View>
       </Reveal>
     </>
@@ -281,7 +272,6 @@ export function DaySessions({ sessions, traces, h, open, setOpen, empty }: {
 }) {
   const { t } = useT()
   const th = useTheme()
-  useTrayMoves(h.tray)
   if (!sessions.length) return <DayList notes={[]} traces={traces} h={h} empty={empty} /> // a day whose notes have all moved on
   const glass = th.surface === "glass"
   const left = tracesBySession(sessions, traces)
@@ -329,7 +319,7 @@ function TagRow({ note, h, group, tag, line, open, onOpen }: { note: Note; h: Ro
   const b = brief(note.body)
   const from = useOrigin(note, undefined, !!h.selected)
   const more = (label: string) => (
-    <Pressable onPress={onOpen} accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={8} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 3, marginTop: 6, alignSelf: "flex-start", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+    <Pressable {...SOLID} onPress={onOpen} accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={8} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 3, marginTop: 6, alignSelf: "flex-start", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
       <Text style={font(500, 12.5, { color: th.sub })}>{label}</Text>
       <View style={open ? { transform: [{ rotate: "180deg" }] } : null}><Icon name="down" size={12} color={th.sub} /></View>
     </Pressable>
@@ -353,9 +343,8 @@ function TagRow({ note, h, group, tag, line, open, onOpen }: { note: Note; h: Ro
           {from.lines}
           {b && !h.selected && more(open ? t.showLess : t.showMore)}
         </Words>
-        <Text style={small(th.sub, { marginLeft: 16, lineHeight: 23.25 })}>{hhmm(shownAt(note))}</Text>
+        <Text {...QUIET} style={small(th.sub, { marginLeft: 16, lineHeight: 23.25 })}>{hhmm(shownAt(note))}</Text>
       </SwipeRow>
-      <View style={{ marginLeft: GUTTER, maxWidth: TRAY_MAX }}><NoteTray note={note} h={h} place={place} lift={gap - 6} after={gap} /></View>
     </View>
   )
 }
@@ -464,10 +453,9 @@ export function DayChat({ sessions, traces, h, empty }: { sessions: Session[]; t
               <Animated.View key={n.id} exiting={OUT}>
                 <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: phone ? 6 : 4, alignItems: "flex-end" }}>
                   <NoteRow note={n} h={h}>
-                    <SwipeRow note={n} h={h} place={{ key: n.id }}><Words acts="left">{t.surface === "glass" ? <Glass dark={newest !== t.dark} radius={20} style={box}>{inside}</Glass>
+                    <SwipeRow note={n} h={h} place={{ key: n.id }} bubble={20}><Words acts="left">{t.surface === "glass" ? <Glass dark={newest !== t.dark} radius={20} style={box}>{inside}</Glass>
                       : <View style={[box, { backgroundColor: tone.bg, boxShadow: t.bgMode === "photo" ? undefined : `0px 0px 0px 3px ${t.page}` }]}>{inside}</View>}</Words></SwipeRow>
                   </NoteRow>
-                  <View style={{ width: "100%", maxWidth: TRAY_MAX }}><NoteTray note={n} h={h} place={{ key: n.id }} after={8} /></View>
                 </SlideIn>
               </Animated.View>
             )

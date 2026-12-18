@@ -1,18 +1,21 @@
-/** what a finger or the mouse does with a note, in every view: swipe left = its tray, swipe right = done. A mouse dragged
- *  left opens the tray too (to the right it selects text, as anywhere), and three icons show beside the note while it is
- *  over it. A long press is left to the system: it selects text. */
-import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+/** what a finger or the mouse does with a note, in every view: swipe left = its options (the strip above the writing box,
+ *  ui/NoteTray), swipe right = done. A mouse dragged left opens them too (to the right it selects text, as anywhere), and
+ *  three icons show beside the note while it is over it. A long press is left to the system: it selects text.
+ *  With "Long press" chosen (lib/trayPref) the options open with a long press on an empty part of the note instead (on the
+ *  words it still selects text); a swipe or a drag to the left does nothing then. */
+import { createContext, memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, View, type StyleProp, type ViewInstance, type ViewStyle } from "react-native"
 import { Gesture, GestureDetector, PointerType } from "react-native-gesture-handler"
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated"
 import { useT } from "../lib/lang"
 import type { Note } from "../lib/notes"
-import { drag, HOLD, hintAt, PULL, pull, release, SLOP } from "../lib/swipe"
-import { statusOn } from "../lib/themes"
+import { drag, HOLD, hintAt, LONG, onLetters, PULL, pull, release, SLOP, strayed, type Box } from "../lib/swipe"
+import { alpha, statusOn } from "../lib/themes"
 import type { Place } from "../lib/tray"
 import { useDims } from "./compact"
 import { Icon } from "./Icon"
-import { tip, type TrayHandlers } from "./NoteTray"
+import { SOLID, wasSolid } from "./hold"
+import { tip, TRAY_MS, type TrayHandlers } from "./NoteTray"
 import { useTheme } from "./ThemeProvider"
 import { CLIP, EDGE, NO_RING } from "./theme"
 
@@ -25,47 +28,206 @@ export type SwipeHandlers = TrayHandlers & {
   onDone: (n: Note) => void
   /** phones with a screen reader on: there is no swiping, so every note shows a "…" button */
   reader: boolean
+  /** the options open with a long press on an empty part of the note, not with a swipe left */
+  press: boolean
 }
 
 /** while swiping: how far down the hints sit, and whether the note was done when it began */
 type Hint = { top: number; done: boolean } | null
-type Ctx = { note: Note; h: SwipeHandlers; place: Place; x: SharedValue<number>; hint: Hint; height: { current: number } }
+type Ctx = { note: Note; h: SwipeHandlers; place: Place; x: SharedValue<number>; hint: Hint; height: { current: number }; /** opens the note's options */ open: () => void }
 const C = createContext<Ctx | null>(null)
 
-/** the part of a row that listens (the tray below it does not: its tags scroll sideways) */
-export function SwipeRow({ note, h, place, children, style }: { note: Note; h: SwipeHandlers; place: Place; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/** the part of a row that listens. `bubble` = a chat bubble with corners this round: the tint it gets while its options
+ *  are open goes around it (a row has room of its own above and below its words) */
+export function SwipeRow({ note, h, place, children, style, bubble }: { note: Note; h: SwipeHandlers; place: Place; children: ReactNode; style?: StyleProp<ViewStyle>; bubble?: number }) {
   const x = useSharedValue(0), since = useSharedValue(0), on = useSharedValue(false)
   const [hint, setHint] = useState<Hint>(null)
   const height = useRef(0), row = useRef(0)
+  const me = useRef<ViewInstance>(null)
+  const press = h.press
+  const mine = h.tray === place.key
   const start = (y: number) => setHint({ top: hintAt(y - (row.current - height.current) / 2, height.current), done: note.status === "done" })
+  // the row itself goes along: the list keeps it in sight above the strip
+  const show = useRef(() => {})
+  show.current = () => h.setTray(place, note, me.current)
+  const open = useCallback(() => show.current(), [])
   const end = (what: "tray" | "done" | null) => {
-    const mine = h.tray === place.key
-    if (what) h.setTray(what === "tray" && !mine ? place.key : null)
+    if (what === "tray" && !mine) open()
+    else if (what) h.setTray(null)
     if (what === "done") h.onDone(note)
   }
   const gone = () => setHint(null)
   const back = () => { x.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(gone)() }) }
-  const me = useRef<ViewInstance>(null)
-  useMouseDrag(me, !h.selected, { start, move: (dx) => { x.value = pull(Math.min(dx, 0)) }, end: (dx) => { if (dx != null && release(dx) === "tray") end("tray"); back() } })
-  const pan = Gesture.Pan().activeOffsetX([-SLOP, SLOP]).failOffsetY([-12, 12])
+  useMouseDrag(me, !h.selected && !press, { start, move: (dx) => { x.value = pull(Math.min(dx, 0)) }, end: (dx) => { if (dx != null && release(dx) === "tray") end("tray"); back() } })
+  const hold = useHold(me, !h.selected && press, () => { if (!mine) open() })
+  // with the long press only a swipe to the right is the note's: one to the left is given up at once
+  const pan = (press ? Gesture.Pan().activeOffsetX(SLOP).failOffsetX(-SLOP) : Gesture.Pan().activeOffsetX([-SLOP, SLOP])).failOffsetY([-12, 12])
     .onTouchesDown(() => { since.value = Date.now(); on.value = false })
     // a finger that rested first is selecting text: moving on changes the selection, not the note
     // the mouse has its own rules: useMouseDrag
     .onTouchesMove((e, m) => { if (e.pointerType === PointerType.MOUSE || (!on.value && Date.now() - since.value > HOLD)) m.fail() })
     .onStart((e) => { on.value = true; runOnJS(start)(e.y) })
-    .onUpdate((e) => { x.value = pull(e.translationX) })
-    .onEnd((e, ok) => { if (ok) runOnJS(end)(release(e.translationX)) })
+    .onUpdate((e) => { x.value = pull(press ? Math.max(e.translationX, 0) : e.translationX) })
+    .onEnd((e, ok) => { if (ok) runOnJS(end)(release(e.translationX, press)) })
     .onFinalize(() => {
       if (!on.value) return
       on.value = false
       x.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(gone)() })
     })
-  const body = <View ref={me} {...({ dataSet: { note: note.id } } as object)} onLayout={(e) => { row.current = e.nativeEvent.layout.height }} style={style}>{children}</View>
+  const body = (
+    <View ref={me} {...({ dataSet: { note: note.id } } as object)} {...hold} onLayout={(e) => { row.current = e.nativeEvent.layout.height }} style={style}>
+      <Picked on={mine} bubble={bubble} />
+      {children}
+    </View>
+  )
   return (
-    <C.Provider value={{ note, h, place, x, hint, height }}>
+    <C.Provider value={{ note, h, place, x, hint, height, open }}>
       {h.selected ? body : <GestureDetector gesture={pan} touchAction="pan-y" userSelect="auto">{body}</GestureDetector>}
     </C.Provider>
   )
+}
+
+/** the note whose options are open: a soft tint behind all of it, so it is clear which note the strip belongs to */
+function Picked({ on, bubble }: { on: boolean; bubble?: number }) {
+  const [mounted, setMounted] = useState(false)
+  if (on && !mounted) setMounted(true)
+  return mounted ? <Tint on={on} bubble={bubble} gone={() => setMounted(false)} /> : null
+}
+function Tint({ on, bubble, gone }: { on: boolean; bubble?: number; gone: () => void }) {
+  const th = useTheme()
+  const o = useSharedValue(0)
+  useEffect(() => {
+    o.value = withTiming(on ? 1 : 0, { duration: TRAY_MS, easing: Easing.out(Easing.cubic) }, (done) => { if (done && !on) runOnJS(gone)() })
+  }, [on]) // eslint-disable-line react-hooks/exhaustive-deps
+  const st = useAnimatedStyle(() => ({ opacity: o.value }))
+  const y = bubble ? PICK : 2
+  return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: -PICK, right: -PICK, top: -y, bottom: -y, borderRadius: bubble ? bubble + PICK : 16, backgroundColor: alpha(th.ink, th.dark ? 0.1 : bubble ? 0.07 : 0.05) }, st]} />
+}
+/** how far the tint reaches past the note */
+export const PICK = 6
+
+/** web: what a long press takes for something of its own inside a note (never empty) */
+const SOLID_AT = "a,button,input,textarea,[role=link],[role=button],[role=checkbox],[role=radio],[role=switch],[data-solid],[data-acts]"
+/** web: is this point of the row empty? Not on a button, a link, a box or a chip, and not on letters: the blank space
+ *  after a short line is empty, and so are the times */
+function emptyAt(row: HTMLElement, target: Element | null, x: number, y: number): boolean {
+  if (!target || !row.contains(target)) return false
+  const solid = target.closest(SOLID_AT)
+  if (solid && solid !== row && row.contains(solid)) return false
+  if (target.closest("[data-quiet]")) return true
+  const walk = document.createTreeWalker(target, NodeFilter.SHOW_TEXT), range = document.createRange(), boxes: Box[] = []
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    range.selectNodeContents(n)
+    for (const b of range.getClientRects()) boxes.push(b)
+  }
+  return !onLetters(x, y, boxes)
+}
+
+let haptics: { impactAsync?: (style?: any) => Promise<void> } | null | undefined
+/** apps: a light tap in the hand when the long press takes (only where the module is in the build) */
+function buzz() {
+  if (web) return
+  try {
+    if (haptics === undefined) haptics = require("expo-haptics")
+    haptics?.impactAsync?.("light")?.catch?.(() => {})
+  } catch { haptics = null }
+}
+
+/** a long press on an empty part of the note opens its options: held for LONG without moving. A scroll, a move, letting
+ *  go or a second finger ends it; on the words the system selects text, as always. Web: the mouse too, held down the same
+ *  way. Returns what the row needs in the apps (there the touch says on its way up whether it began on words, ui/hold) */
+function useHold(ref: { current: ViewInstance | null }, enabled: boolean, open: () => void): object | null {
+  const act = useRef(open)
+  act.current = open
+  useEffect(() => {
+    const el = ref.current as unknown as HTMLElement | null
+    if (!web || !enabled || !el) return
+    let timer: ReturnType<typeof setTimeout> | null = null, from: { x: number; y: number } | null = null, fired = false, select = ""
+    const reset = () => {
+      if (timer) clearTimeout(timer)
+      timer = from = null
+      if (fired) { el.style.userSelect = select; (el.style as any).webkitUserSelect = select }
+      fired = false
+      window.removeEventListener("mousemove", mouseMove, true)
+      window.removeEventListener("mouseup", mouseUp, true)
+      window.removeEventListener("scroll", stray, true)
+      window.removeEventListener("blur", stray)
+    }
+    /** before it has taken: a scroll, or the window is left */
+    const stray = () => { if (!fired) reset() }
+    // what follows the long press belongs to it: the click must not close the strip again (or open a link, fold a note),
+    // and a phone's browser must not bring its own menu
+    const eat = (ms: number) => {
+      const stop = (c: Event) => { c.preventDefault(); c.stopImmediatePropagation(); done() }
+      const done = () => { window.removeEventListener("click", stop, true); window.removeEventListener("contextmenu", stop, true) }
+      window.addEventListener("click", stop, true)
+      window.addEventListener("contextmenu", stop, true)
+      setTimeout(done, ms)
+    }
+    const begin = (x: number, y: number, target: Element | null) => {
+      reset()
+      if (!emptyAt(el, target, x, y)) return false
+      from = { x, y }
+      timer = setTimeout(() => {
+        timer = null
+        fired = true
+        // nothing is selected by a press that opened the options (a phone's browser would pick the nearest word)
+        select = el.style.userSelect
+        el.style.userSelect = (el.style as any).webkitUserSelect = "none"
+        window.getSelection()?.removeAllRanges()
+        act.current()
+      }, LONG)
+      window.addEventListener("scroll", stray, true)
+      window.addEventListener("blur", stray)
+      return true
+    }
+    const end = (ms: number) => { const took = fired; reset(); if (took) eat(ms) }
+    const mouseMove = (e: MouseEvent) => { if (from && !fired && (!(e.buttons & 1) || strayed(e.clientX - from.x, e.clientY - from.y))) reset() }
+    const mouseUp = () => end(0)
+    const mouseDown = (e: MouseEvent) => {
+      if (e.button !== 0 || e.detail > 1 || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
+      if (!begin(e.clientX, e.clientY, e.target as Element)) return
+      window.addEventListener("mousemove", mouseMove, true)
+      window.addEventListener("mouseup", mouseUp, true)
+    }
+    const touchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return reset()
+      begin(e.touches[0].clientX, e.touches[0].clientY, e.target as Element)
+    }
+    const touchMove = (e: TouchEvent) => { const t = e.touches[0]; if (from && !fired && (!t || e.touches.length > 1 || strayed(t.clientX - from.x, t.clientY - from.y))) reset() }
+    const touchEnd = () => end(400)
+    el.addEventListener("mousedown", mouseDown)
+    el.addEventListener("touchstart", touchStart, { passive: true })
+    el.addEventListener("touchmove", touchMove, { passive: true })
+    el.addEventListener("touchend", touchEnd)
+    el.addEventListener("touchcancel", touchEnd)
+    return () => {
+      reset()
+      el.removeEventListener("mousedown", mouseDown)
+      el.removeEventListener("touchstart", touchStart)
+      el.removeEventListener("touchmove", touchMove)
+      el.removeEventListener("touchend", touchEnd)
+      el.removeEventListener("touchcancel", touchEnd)
+    }
+  }, [ref, enabled])
+
+  // apps
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null), from = useRef({ x: 0, y: 0 })
+  const quit = () => { if (timer.current) clearTimeout(timer.current); timer.current = null }
+  useEffect(() => quit, [])
+  if (web || !enabled) return null
+  return {
+    onTouchStart: (e: any) => {
+      quit()
+      const n = e.nativeEvent
+      if (n.touches?.length > 1 || wasSolid(e)) return
+      from.current = { x: n.pageX, y: n.pageY }
+      timer.current = setTimeout(() => { timer.current = null; buzz(); act.current() }, LONG)
+    },
+    onTouchMove: (e: any) => { const n = e.nativeEvent; if (timer.current && (n.touches?.length > 1 || strayed(n.pageX - from.current.x, n.pageY - from.current.y))) quit() },
+    onTouchEnd: quit,
+    onTouchCancel: quit,
+  }
 }
 
 type Drag = { start: (y: number) => void; move: (dx: number) => void; /** null = given up */ end: (dx: number | null) => void }
@@ -148,7 +310,7 @@ export function Words({ children, clip, style, acts }: { children: ReactNode; cl
     <View style={style} onLayout={(e) => { if (c) c.height.current = e.nativeEvent.layout.height }}>
       {clip ? <View style={[CLIP, { marginLeft: -4, paddingLeft: 4, marginRight: -over, paddingRight: over, marginVertical: -3, paddingVertical: 3 }]}>{words}</View> : words}
       {c?.hint && <Hints x={c.x} {...c.hint} />}
-      {c && acts != null && !c.h.selected && (web ? c.h.tray !== c.place.key && <Acts note={c.note} h={c.h} place={c.place} at={acts} /> : c.h.reader && <More c={c} />)}
+      {c && acts != null && !c.h.selected && (web ? c.h.tray !== c.place.key && <Acts note={c.note} h={c.h} open={c.open} at={acts} /> : c.h.reader && <More c={c} />)}
     </View>
   )
 }
@@ -173,7 +335,7 @@ const More = ({ c }: { c: Ctx }) => {
   const { t } = useT()
   const th = useTheme()
   return (
-    <Pressable onPress={() => c.h.setTray(c.h.tray === c.place.key ? null : c.place.key)} accessibilityRole="button" accessibilityLabel={t.more} accessibilityState={{ expanded: c.h.tray === c.place.key }}
+    <Pressable {...SOLID} onPress={() => (c.h.tray === c.place.key ? c.h.setTray(null) : c.open())} accessibilityRole="button" accessibilityLabel={t.more} accessibilityState={{ expanded: c.h.tray === c.place.key }}
       style={{ position: "absolute", right: -10, top: -12, width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
       <Icon name="more" size={18} color={th.sub} />
     </Pressable>
@@ -182,7 +344,7 @@ const More = ({ c }: { c: Ctx }) => {
 
 /** web: Done · Edit · …, shown by CSS (app/_layout) while the mouse is over the note (and a moment longer, to get here) or a key has put the focus here. Never over
  *  the words: when they reach that far the icons move out to the free space at the right, or into the gap under the note */
-const Acts = memo(function Acts({ note, h, place, at }: { note: Note; h: SwipeHandlers; place: Place; at: "left" | number }) {
+const Acts = memo(function Acts({ note, h, open, at }: { note: Note; h: SwipeHandlers; open: () => void; at: "left" | number }) {
   const { t } = useT()
   const th = useTheme()
   const { phone } = useDims()
@@ -220,7 +382,7 @@ const Acts = memo(function Acts({ note, h, place, at }: { note: Note; h: SwipeHa
       at === "left" ? { right: "100%", paddingRight: 6, top: 0, paddingVertical: 5 } : spot === "gap" ? { right: -4, top: "100%" } : { top: at, right: spot === "in" ? -4 : spot }]}>
       {btn(done ? "undo" : "done", done ? t.markUndone : t.markDone, () => h.onDone(note))}
       {btn("edit", t.edit, () => h.onEdit(note))}
-      {btn("more", t.more, () => h.setTray(place.key))}
+      {btn("more", t.more, open)}
     </View>
   )
 })
