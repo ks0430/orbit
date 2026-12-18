@@ -280,6 +280,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     }
   }, [rich]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** with a keyboard: a small "Tab" beside the tag that Tab will fill in */
+  const tabKey = KEYBOARD_ENTER_SENDS ? <Text style={font(500, 10, { color: th.sub, marginLeft: 6, letterSpacing: 0.2 })}>Tab</Text> : null
   const pick = (t: string) => {
     if (!typing) return
     if (rich) return box.current?.replaceAround(rc.before.length - typing.start, rc.after.match(/^[^\s]*[ \t]*/)![0].length, `#${t} `)
@@ -357,6 +359,10 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     // that Enter picks the candidate. Touch phones keep Enter = new line (no Shift key there).
     if (!isWeb || ne.isComposing || ne.keyCode === 229) return false
     const mod = (ne.metaKey || ne.ctrlKey) && !ne.altKey
+    // a #tag being typed: Tab fills in the first one offered (the only one, when one matches) instead of leaving the box
+    if (ne.key === "Tab" && !ne.shiftKey && !ne.altKey && !ne.metaKey && !ne.ctrlKey && typing && sugg.length > 0) {
+      e.preventDefault?.(); e.stopPropagation?.(); pick(sugg[0]); return true
+    }
     // the "/" commands: Esc closes them (and nothing else); ↑ ↓ move, Enter or Tab picks instead of sending
     if (slash && cmds.length > 0 && (menu.length > 0 || pills.length > 0)) {
       const k = ne.key
@@ -443,10 +449,10 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
                   <Glass dark={th.dark} radius={14} style={[mini.style, { width: 38 }]}>{icon ? <Icon name={icon} size={15} color={th.ink} /> : letter(f, 14)}</Glass>
                 </Pressable>
               ))}
-              {sugg.map((t) => (
+              {sugg.map((t, i) => (
                 <Enter key={t} scale={0.9} duration={160}>
                   <Pressable onPress={() => pick(t)} accessibilityRole="button" hitSlop={{ top: 8, bottom: 8 }} {...KEEP_FOCUS} style={({ pressed }) => [{ opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-                    <Glass dark={th.dark} radius={14} style={[mini.style, { paddingHorizontal: 11 }]}><Text style={cjk(500, 12, { color: th.ink })}>#{t}</Text></Glass>
+                    <Glass dark={th.dark} radius={14} style={[mini.style, { paddingHorizontal: 11, flexDirection: "row" }]}><Text style={cjk(500, 12, { color: th.ink })}>#{t}</Text>{i === 0 && tabKey}</Glass>
                   </Pressable>
                 </Enter>
               ))}
@@ -499,10 +505,10 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
                 {icon ? <Icon name={icon} size={17} /> : letter(f)}
               </Pressable>
             ))}
-            {sugg.map((t) => (
+            {sugg.map((t, i) => (
               <Enter key={t} dy={4} duration={160} layer={false}>
-                <Pressable onPress={() => pick(t)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} {...KEEP_FOCUS} style={({ pressed }) => [{ opacity: pressed ? 0.45 : 1 }, NO_RING]}>
-                  <TagChip tag={t} on={th} size={14} />
+                <Pressable onPress={() => pick(t)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} {...KEEP_FOCUS} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+                  <TagChip tag={t} on={th} size={14} />{i === 0 && tabKey}
                 </Pressable>
               </Enter>
             ))}
