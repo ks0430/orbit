@@ -26,8 +26,6 @@ const LINE = 36, TAGS = 28, BETWEEN = 10 // the two lines and the space between 
 export const TRAY_H = 2 * 11 + LINE + BETWEEN + TAGS
 /** between the strip and the writing box */
 export const TRAY_GAP = 10
-/** the room the strip takes over the end of the list: itself, and a little air above and below */
-export const TRAY_ROOM = TRAY_H + TRAY_GAP + 12
 const EASE = Easing.out(Easing.cubic)
 
 export type TrayHandlers = {
@@ -58,28 +56,20 @@ export const useTrayUp = () => useSyncExternalStore(watch, () => up, () => false
 /** web: a browser tooltip for an icon without a word */
 export const tip = (label: string) => (web ? { ref: (el: unknown) => (el as HTMLElement | null)?.setAttribute?.("title", label) } : null)
 
-/** the end of the list makes room for the strip, so the last note can be read above it. It is there at once (nothing
- *  moves: it is below everything) and glides away, taking a list that stands at its end down with it */
-export function TrayRoom({ on }: { on: boolean }) {
-  const h = useSharedValue(0)
-  useEffect(() => { h.value = on ? TRAY_ROOM : withTiming(0, { duration: TRAY_MS, easing: EASE }) }, [on, h])
-  const st = useAnimatedStyle(() => ({ height: h.value }))
-  return <Animated.View pointerEvents="none" style={st} />
-}
-
-/** the floating strip. `at` = the picked note and where it is drawn (null = closed: it fades out with what it showed last);
- *  `style` = where it stands in the notes' area */
-export function TrayStrip({ at, h, style }: { at: { note: Note; place: Place } | null; h: TrayHandlers; style?: StyleProp<ViewStyle> }) {
+/** the floating strip: a popup over the notes, nothing in the list moves for it. `at` = the picked note and where it is
+ *  drawn (null = closed: it fades out with what it showed last); `style` = where it stands across the notes' area;
+ *  `top` = how far down it stands when not in its usual place just above the writing box (lib/tray: stripTop) */
+export function TrayStrip({ at, h, style, top = null }: { at: { note: Note; place: Place } | null; h: TrayHandlers; style?: StyleProp<ViewStyle>; top?: number | null }) {
   const open = !!at
   const last = useRef(at)
   if (at) last.current = at
   const [mounted, setMounted] = useState(false)
   if (open && !mounted) setMounted(true)
   const x = last.current
-  return mounted && x ? <Strip open={open} gone={() => setMounted(false)} note={x.note} place={x.place} h={h} style={style} /> : null
+  return mounted && x ? <Strip open={open} gone={() => setMounted(false)} note={x.note} place={x.place} h={h} style={style} top={top} /> : null
 }
 
-function Strip({ open, gone, note, place, h, style }: { open: boolean; gone: () => void; note: Note; place: Place; h: TrayHandlers; style?: StyleProp<ViewStyle> }) {
+function Strip({ open, gone, note, place, h, style, top }: { open: boolean; gone: () => void; note: Note; place: Place; h: TrayHandlers; style?: StyleProp<ViewStyle>; top: number | null }) {
   const page = useTheme()
   const { t } = useT()
   const { phone } = useDims()
@@ -87,14 +77,15 @@ function Strip({ open, gone, note, place, h, style }: { open: boolean; gone: () 
   useEffect(() => {
     p.value = withTiming(open ? 1 : 0, { duration: TRAY_MS, easing: EASE }, (done) => { if (done && !open) runOnJS(gone)() })
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setUp(open); return () => setUp(false) }, [open])
+  const low = top == null // in its usual place, where the toast would stand on it
+  useEffect(() => { setUp(open && low); return () => setUp(false) }, [open, low])
   const st = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 10 }] }))
   const [w, setW] = useState(0)
   const pad = phone ? 10 : 14
   return (
     <Animated.View {...({ dataSet: { tray: "1" } } as object)} accessibilityRole="toolbar" accessibilityLabel={t.noteOptions} pointerEvents={open ? "auto" : "none"} aria-hidden={!open}
       onLayout={(e) => setW(e.nativeEvent.layout.width)} onTouchStart={web ? undefined : h.onTrayTouch}
-      style={[{ position: "absolute", bottom: TRAY_GAP, zIndex: 5 }, style, st]}>
+      style={[{ position: "absolute", zIndex: 5 }, low ? { bottom: TRAY_GAP } : { top: top! }, style, st]}>
       <Float>
         <OnTone tone={sheetTone(page)}>
           <View style={{ paddingHorizontal: pad, paddingVertical: phone ? 10 : 11, height: TRAY_H - (phone ? 2 : 0) }}>

@@ -30,3 +30,14 @@ export function staysPut(before: Note, after: Note, place: Place, filter: string
   if (place.group === null ? tags.length > 0 : !tags.includes(low(place.group))) return false
   return (before.status === "done") === (after.status === "done")
 }
+
+/** where the options pop up, in the notes' area: its usual place is just above the writing box (null). If it would
+ *  cover its own note there, it stands right above that note instead, when there is room; a note too long for that keeps
+ *  it at the bottom, over its lower part. Nothing in the list moves for it.
+ *  `rowTop` / `rowBottom` = the note in the area, `areaH` = the area's height, `h` = the strip's, `gap` = under it */
+export function stripTop(rowTop: number, rowBottom: number, areaH: number, h: number, gap: number): number | null {
+  const usual = areaH - gap - h
+  if (!(rowBottom > rowTop) || rowBottom <= usual - 6) return null
+  const above = rowTop - h - 8
+  return above >= 4 ? above : null
+}

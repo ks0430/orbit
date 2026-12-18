@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Note } from "./notes"
-import { keepOrder, staysPut, trayTags } from "./tray"
+import { keepOrder, staysPut, trayTags, stripTop } from "./tray"
 
 const n = (body: string, status?: Note["status"]): Note => ({ id: "a", body, created: 1, updated: 1, ...(status ? { status } : {}) })
 
@@ -31,5 +31,24 @@ describe("does a change move the note away from the open tray?", () => {
     expect(staysPut(n("x #work", "todo"), n("x #work", "doing"), work, [])).toBe(true)
     expect(staysPut(n("x #work", "todo"), n("x #work", "done"), work, [])).toBe(false)
     expect(staysPut(n("x #work", "done"), n("x #work"), work, [])).toBe(false)
+  })
+})
+
+describe("where the options pop up", () => {
+  const H = 96, GAP = 10
+  it("stays above the writing box while that does not cover the note", () => {
+    expect(stripTop(100, 180, 640, H, GAP)).toBe(null)
+    expect(stripTop(400, 520, 640, H, GAP)).toBe(null)
+  })
+  it("stands right above a note it would cover, when there is room", () => {
+    expect(stripTop(536, 605, 640, H, GAP)).toBe(536 - H - 8)
+    expect(stripTop(500, 560, 640, H, GAP)).toBe(500 - H - 8)
+  })
+  it("keeps its place over a note too long to stand above", () => {
+    expect(stripTop(20, 900, 640, H, GAP)).toBe(null)
+    expect(stripTop(-300, 620, 640, H, GAP)).toBe(null)
+  })
+  it("keeps its place when the note was not measured", () => {
+    expect(stripTop(0, 0, 640, H, GAP)).toBe(null)
   })
 })

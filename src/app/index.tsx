@@ -19,7 +19,7 @@ import {
   shownAt, sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleFilter, toggleGroup, tracesOnDay, withAutoTags, week, type Note,
 } from "../lib/notes"
 import { CARET, type Tone } from "../lib/themes"
-import { staysPut, type Place } from "../lib/tray"
+import { staysPut, stripTop, type Place } from "../lib/tray"
 import { useTrayOpen } from "../lib/trayPref"
 import { Backdrop } from "../ui/Backdrop"
 import { Calendar, type Scope } from "../ui/Calendar"
@@ -35,7 +35,7 @@ import { Menu, PickMenu } from "../ui/Menu"
 import { Panel } from "../ui/Glass"
 import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
 import { rememberCopy, unmark } from "../lib/rawHash"
-import { tip, TRAY_GAP, TRAY_H, TRAY_MS, TRAY_ROOM, TrayRoom, TrayStrip } from "../ui/NoteTray"
+import { tip, TRAY_GAP, TRAY_H, TRAY_MS, TrayStrip } from "../ui/NoteTray"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { Drop, Row } from "../ui/Sheet"
 import { useOnBox, useTheme } from "../ui/ThemeProvider"
@@ -64,8 +64,10 @@ export default function Timeline() {
   const [wantSession, setWantSession] = useState<string | null>(params.session ?? null)
   const [draft, setDraft] = useState("")
   const [editing, setEditing] = useState<Note | null>(null)
-  // the note whose options are open (the strip above the writing box), and the place (lib/tray) where it is drawn
+  // the note whose options are open (a popup: above the writing box, or right above the note it would cover there), and
+  // the place (lib/tray) where the note is drawn
   const [picked, setPicked] = useState<{ place: Place; id: string } | null>(null)
+  const [popTop, setPopTop] = useState<number | null>(null)
   const tray = picked?.place.key ?? null
   const press = useTrayOpen() === "press" // they open with a long press on an empty part of the note, not a swipe left
   const [search, setSearch] = useState<string | null>(null)
@@ -259,30 +261,21 @@ export default function Timeline() {
     if ((place?.key ?? null) === tray) return
     if (place && note) {
       Keyboard.dismiss()
-      // the list must not hold on to its end and push the note away
-      landUntil.current = pinUntil.current = 0
-      atBottom.current = false
       pickedRow.current = row ?? null
       pickedAt.current = Date.now()
-      setTimeout(() => showPicked.current(), 80) // once the list has made room for the strip
-      setPicked({ place, id: note.id })
+      // a popup: the list stays as it is. Where the popup would cover its own note, it stands right above the note
+      const show = (top: number | null) => { setPopTop(top); setPicked({ place, id: note.id }) }
+      const a = area.current
+      if (!row || !a) return show(null)
+      let shown = false
+      const once = (top: number | null) => { if (!shown) { shown = true; show(top) } }
+      row.measureInWindow((_x, y, _w, h) => a.measureInWindow((_ax, ay, _aw, ah) => once(stripTop(y - ay, y + h - ay, ah, TRAY_H, TRAY_GAP))))
+      setTimeout(() => once(null), 120) // never measured: its usual place
     } else {
       const r = room()
-      atBottom.current = r.y + r.h >= r.all - TRAY_ROOM - 64
+      atBottom.current = r.y + r.h >= r.all - 64
       setPicked(null)
     }
-  }
-  /** the strip must not hide its own note: the list moves up just enough to show the note's end above it. A note too long
-   *  to be seen whole stays where it is (that is what the strip is for) */
-  const showPicked = useRef(() => {})
-  showPicked.current = () => {
-    if (tray) pickedRow.current?.measureInWindow((_x, y, _w, h) => area.current?.measureInWindow((_ax, ay, _aw, ah) => {
-      const over = y + h - (ay + ah - TRAY_GAP - TRAY_H - 12)
-      if (!h || over < 1 || over > y - ay - 8) return
-      const to = room().y + over
-      if (!web) at.current.y = to
-      scroll.current?.scrollTo({ y: to, animated: true })
-    }))
   }
   useEffect(() => { if (web) document.documentElement.toggleAttribute("data-press", press) }, [press])
   const pickedNote = useMemo(() => (picked ? all.find((n) => n.id === picked.id) ?? null : null), [all, picked])
@@ -559,9 +552,8 @@ export default function Timeline() {
               {scope === "month" && <MonthView notes={filtered} month={date} today={today} onDay={(day) => { setDir(0); setScope("day"); setDate(day); setView("list") }} />}
               </LayoutAnimationConfig>
             </Animated.View>
-            <TrayRoom on={!!tray} />
           </ScrollView>
-          <TrayStrip at={picked && pickedNote ? { note: pickedNote, place: picked.place } : null} h={h} style={stripAt} />
+          <TrayStrip at={picked && pickedNote ? { note: pickedNote, place: picked.place } : null} h={h} style={stripAt} top={popTop} />
         </View>
       </GestureDetector>
 
