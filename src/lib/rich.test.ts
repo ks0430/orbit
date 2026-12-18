@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isSimple, isUrl, parseInline, parseRich, plain, safeUrl, toggleCheck, type Block } from "./rich"
+import { isSimple, isUrl, parseInline, parseRich, plain, safeUrl, toggleCheck, type Block, readable } from "./rich"
 
 /** spans as a short string: <b>, <i>, <s>, <c>, <a url>, <t tag> */
 const show = (t: string) => parseInline(t).map((s) => {
@@ -119,5 +119,16 @@ describe("checklist", () => {
     expect(toggleCheck(body, 9)).toBe(body)
     const li = parseRich(body).filter((b) => b.k === "li")
     expect(li.map((b) => b.k === "li" && b.line)).toEqual([1, 2, 3])
+  })
+})
+
+describe("the note as plain words to select from", () => {
+  it("drops the marks and keeps the shape", () => {
+    expect(readable("## Title\nTwo days, **no rush**.\n\n- one\n  - deep\n- [x] done\n- [ ] open\n1. first\n> said\n\nSee [the guide](https://example.com/g) and https://example.com/x #tag"))
+      .toBe("Title\nTwo days, no rush.\n\n• one\n  • deep\n☑ done\n☐ open\n1. first\nsaid\n\nSee the guide (https://example.com/g) and https://example.com/x #tag")
+  })
+  it("leaves plain words alone", () => {
+    expect(readable("just a thought")).toBe("just a thought")
+    expect(readable("line one\nline two")).toBe("line one\nline two")
   })
 })

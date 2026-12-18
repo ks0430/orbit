@@ -36,6 +36,7 @@ import { Panel } from "../ui/Glass"
 import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
 import { rememberCopy, unmark } from "../lib/rawHash"
 import { tip, TRAY_GAP, TRAY_H, TRAY_MS, TrayStrip } from "../ui/NoteTray"
+import { TextPage } from "../ui/TextPage"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { Drop, Row } from "../ui/Sheet"
 import { useOnBox, useTheme } from "../ui/ThemeProvider"
@@ -68,6 +69,7 @@ export default function Timeline() {
   // the place (lib/tray) where the note is drawn
   const [picked, setPicked] = useState<{ place: Place; id: string } | null>(null)
   const [popTop, setPopTop] = useState<number | null>(null)
+  const [textOf, setTextOf] = useState<Note | null>(null) // "Select text": this note's words on a page of their own
   const tray = picked?.place.key ?? null
   const press = useTrayOpen() === "press" // they open with a long press on an empty part of the note, not a swipe left
   const [search, setSearch] = useState<string | null>(null)
@@ -346,6 +348,7 @@ export default function Timeline() {
       setDate(to)
     },
     onEdit: startEdit, onDelete: del, onSelect: startSelect,
+    onText: (n) => { setTray(null); setTextOf(n) },
     onCopy: (n) => { setTray(null); rememberCopy(n.body); Clipboard.setStringAsync(unmark(n.body)); toast(t.copied) },
   }
   // the rows get one lasting set of handlers, so typing in the composer does not draw every note again
@@ -504,6 +507,7 @@ export default function Timeline() {
         (["week", "month"] as const).map((k) => ({ key: k, label: t.scopes[k], icon: "calendar" as const, on: scope === k })),
       ]} />
       {phone && !selTop && <FilterStrip filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} />}
+      <TextPage note={textOf} onClose={() => setTextOf(null)} />
       <TagFilterMenu open={filterMenu} onClose={() => setFilterMenu(false)} tags={tagList} total={all.length} filter={filter}
         onToggle={(tg) => setFilter(toggleFilter(filter, tg))} onAll={() => setFilter([])} />
 

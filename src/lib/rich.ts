@@ -366,3 +366,12 @@ export function toggleCheck(body: string, line: number): string {
 export const plain = memo((body: string): string =>
   parseRich(body).map((b) => (b.k === "hr" ? "" : b.k === "code" ? b.text : b.spans.map((s) => s.text).join(""))).join("\n")
     .split(RAW).join("").split("\n").map((l) => l.trimEnd()).filter((l) => l.trim()).join("\n"))
+
+/** the note as plain words to read and to select a part of (ui/TextPage): no Markdown marks. A list item keeps its bullet
+ *  or number and its depth, a box its tick, a link its address; blank lines stay where they were written */
+export const readable = memo((body: string): string =>
+  parseRich(body).map((b, i) => {
+    const words = b.k === "hr" ? "———" : b.k === "code" ? b.text : b.spans.map((s) => (s.url && s.url !== s.text ? `${s.text} (${s.url})` : s.text)).join("")
+    const lead = b.k !== "li" ? "" : "  ".repeat(b.depth) + (b.check !== undefined ? (b.check ? "☑ " : "☐ ") : b.marker ? `${b.marker} ` : "  ")
+    return (b.gap && i ? "\n" : "") + lead + words
+  }).join("\n").split(RAW).join(""))

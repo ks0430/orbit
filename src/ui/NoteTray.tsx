@@ -43,6 +43,8 @@ export type TrayHandlers = {
   onEdit: (n: Note) => void
   onCopy: (n: Note) => void
   onSelect: (n: Note) => void
+  /** the note's words on a page of their own, to select a part of them (ui/TextPage) */
+  onText: (n: Note) => void
   onDelete: (n: Note) => void
 }
 
@@ -177,6 +179,7 @@ function Lines({ note: saved, h, place, width }: { note: Note; h: TrayHandlers; 
   const acts: { icon: IconName; label: string; go: () => void; danger?: boolean }[] = [
     { icon: "edit", label: t.edit, go: () => h.onEdit(saved) },
     { icon: "copy", label: t.copy, go: () => h.onCopy(saved) },
+    { icon: "textSelect", label: t.selectText, go: () => h.onText(saved) },
     { icon: "checklist", label: t.select, go: () => h.onSelect(saved) },
     ...(past ? [{ icon: "toDay" as const, label: t.moveToToday, go: () => h.onMove(saved) }] : []),
     { icon: "trash", label: t.delete, go: () => h.onDelete(saved), danger: true },

@@ -7,7 +7,7 @@ chat bubbles, a week of dots, a month calendar, a board of tag bubbles, and a re
 Swipe a note left for its options (status, tags, edit, copy, select, move to today, delete), right to mark it done; with a mouse, drag it
 left, or use the actions that appear beside the note on hover. The options pop up as one strip just above the writing box, in sight however
 long the note is (right above the note itself when they would cover it there; the list never moves for them), and the note they belong to is tinted. They open with a long press anywhere
-on the note (a finger selects no text then: Copy in the options copies the note); the Appearance page can set a swipe left instead. A note on an earlier day can be moved to today: it
+on the note (a finger selects no text then: Copy in the options copies the note, and Select text opens its words on a page where a part can be selected); the Appearance page can set a swipe left instead. A note on an earlier day can be moved to today: it
 keeps a small "from Mon 14 Dec" that opens its history (written, each status, each move), and the day it left keeps a faded trace that leads to it. ‹ › step through the days, and the date opens a month calendar.
 Undo (top bar, or beside the writing box on a phone; Cmd/Ctrl+Z) goes back through every change since the app was opened.
 
