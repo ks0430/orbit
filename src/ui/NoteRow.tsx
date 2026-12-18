@@ -1,15 +1,16 @@
 /** what a finger or the mouse does with a note, in every view: swipe left = its options (the strip above the writing box,
  *  ui/NoteTray), swipe right = done. A mouse dragged left opens them too (to the right it selects text, as anywhere), and
  *  three icons show beside the note while it is over it. A long press is left to the system: it selects text.
- *  With "Long press" chosen (lib/trayPref) the options open with a long press on an empty part of the note instead (on the
- *  words it still selects text); a swipe or a drag to the left does nothing then. */
+ *  With "Long press" (lib/trayPref, the usual way) the options open with a long press anywhere on the note instead, its
+ *  words too (a finger selects no text then: the options' Copy copies the note; the mouse still selects by dragging); a
+ *  swipe or a drag to the left does nothing then. */
 import { createContext, memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, View, type StyleProp, type ViewInstance, type ViewStyle } from "react-native"
 import { Gesture, GestureDetector, PointerType } from "react-native-gesture-handler"
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated"
 import { useT } from "../lib/lang"
 import type { Note } from "../lib/notes"
-import { drag, HOLD, hintAt, LONG, onLetters, PULL, pull, release, SLOP, strayed, type Box } from "../lib/swipe"
+import { drag, HOLD, hintAt, LONG, PULL, pull, release, SLOP, strayed } from "../lib/swipe"
 import { alpha, statusOn } from "../lib/themes"
 import type { Place } from "../lib/tray"
 import { useDims } from "./compact"
@@ -108,19 +109,12 @@ export const PICK = 6
 
 /** web: what a long press takes for something of its own inside a note (never empty) */
 const SOLID_AT = "a,button,input,textarea,[role=link],[role=button],[role=checkbox],[role=radio],[role=switch],[data-solid],[data-acts]"
-/** web: is this point of the row empty? Not on a button, a link, a box or a chip, and not on letters: the blank space
- *  after a short line is empty, and so are the times */
-function emptyAt(row: HTMLElement, target: Element | null, x: number, y: number): boolean {
+/** web: may a long press here open the note's options? Anywhere on the note, its words too, but not on a button, a
+ *  link, a box to tick or a chip */
+function holdsAt(row: HTMLElement, target: Element | null): boolean {
   if (!target || !row.contains(target)) return false
   const solid = target.closest(SOLID_AT)
-  if (solid && solid !== row && row.contains(solid)) return false
-  if (target.closest("[data-quiet]")) return true
-  const walk = document.createTreeWalker(target, NodeFilter.SHOW_TEXT), range = document.createRange(), boxes: Box[] = []
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    range.selectNodeContents(n)
-    for (const b of range.getClientRects()) boxes.push(b)
-  }
-  return !onLetters(x, y, boxes)
+  return !(solid && solid !== row && row.contains(solid))
 }
 
 let haptics: { impactAsync?: (style?: any) => Promise<void> } | null | undefined
@@ -133,9 +127,9 @@ function buzz() {
   } catch { haptics = null }
 }
 
-/** a long press on an empty part of the note opens its options: held for LONG without moving. A scroll, a move, letting
- *  go or a second finger ends it; on the words the system selects text, as always. Web: the mouse too, held down the same
- *  way. Returns what the row needs in the apps (there the touch says on its way up whether it began on words, ui/hold) */
+/** a long press on the note opens its options: held for LONG without moving. A scroll, a move (the mouse selecting
+ *  text), letting go or a second finger ends it. Web: the mouse too, held down the same way. Returns what the row needs
+ *  in the apps (there the touch says on its way up whether it began on something to tap, ui/hold) */
 function useHold(ref: { current: ViewInstance | null }, enabled: boolean, open: () => void): object | null {
   const act = useRef(open)
   act.current = open
@@ -166,7 +160,7 @@ function useHold(ref: { current: ViewInstance | null }, enabled: boolean, open: 
     }
     const begin = (x: number, y: number, target: Element | null) => {
       reset()
-      if (!emptyAt(el, target, x, y)) return false
+      if (!holdsAt(el, target)) return false
       from = { x, y }
       timer = setTimeout(() => {
         timer = null

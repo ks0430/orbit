@@ -14,7 +14,7 @@ import { useDims } from "./compact"
 import { Glass, Surface } from "./Glass"
 import { Icon, Phase } from "./Icon"
 import { TraceLine, TracePress, TraceWords, useOrigin } from "./Moved"
-import { QUIET, SOLID } from "./hold"
+import { QUIET, SOLID, useWordsSelectable } from "./hold"
 import { PICK, SwipeRow, Words, type SwipeHandlers } from "./NoteRow"
 import { RichText } from "./RichText"
 import { tagTitle, useTagColor } from "./tagColor"
@@ -312,6 +312,7 @@ const GUTTER = 22
 
 /** one note of a tag: its moon (or a small dot) in a gutter, so all texts share one left edge, then the words and the time */
 function TagRow({ note, h, group, tag, line, open, onOpen }: { note: Note; h: RowHandlers; group: string; tag: string | null; line: boolean; open: boolean; onOpen: () => void }) {
+  const sel = useWordsSelectable()
   const { t, font } = useT()
   const gap = useDims().phone ? 13 : 10
   const place: Place = { key: `${group}|${note.id}`, group: tag }
@@ -335,8 +336,8 @@ function TagRow({ note, h, group, tag, line, open, onOpen }: { note: Note; h: Ro
         <Words clip={8} style={{ flex: 1 }} acts={-4.5}>
           {b && !open ? (
             <>
-              <Text selectable numberOfLines={b.rest ? 1 : 3} style={cjk(b.rest ? 600 : 400, 15.5, { color: note.status === "done" ? th.sub : th.ink, lineHeight: 23.25 })}>{b.title}</Text>
-              {b.rest !== "" && <Text selectable numberOfLines={2} style={cjk(400, 14, { color: th.sub, lineHeight: 21, marginTop: 2 })}>{b.rest}</Text>}
+              <Text selectable={sel} numberOfLines={b.rest ? 1 : 3} style={cjk(b.rest ? 600 : 400, 15.5, { color: note.status === "done" ? th.sub : th.ink, lineHeight: 23.25 })}>{b.title}</Text>
+              {b.rest !== "" && <Text selectable={sel} numberOfLines={2} style={cjk(400, 14, { color: th.sub, lineHeight: 21, marginTop: 2 })}>{b.rest}</Text>}
             </>
           ) : <Body note={note} h={h} hideTag={tag} />}
           {from.label && <View style={{ alignSelf: "flex-start", marginTop: 4 }}>{from.label}</View>}

@@ -1,4 +1,4 @@
-/** how a note's options open (pref "trayOpen", on this device): "press" = a long press on an empty part of the note, and
+/** how a note's options open (pref "trayOpen", on this device): "press" = a long press on the note (its words too), and
  *  a swipe left does nothing (the usual way since 18 Dec 2026); "swipe" = swipe the note left (drag it left with a
  *  mouse). The "…" beside a note under the mouse opens them either way. */
 import { useEffect, useSyncExternalStore } from "react"

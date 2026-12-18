@@ -19,7 +19,7 @@ export function release(dx: number, press = false): "tray" | "done" | null {
 }
 
 // ---- the long press ----
-export const LONG = 380 // held this long (ms) on an empty part of a note: its options open
+export const LONG = 380 // held this long (ms) on a note: its options open
 export const STILL = 8 // moving further than this meanwhile is a scroll, a swipe or a selection: no long press
 /** has the finger or the mouse left the spot it went down on? */
 export const strayed = (dx: number, dy: number): boolean => Math.hypot(dx, dy) > STILL

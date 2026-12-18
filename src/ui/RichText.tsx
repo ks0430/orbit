@@ -5,7 +5,7 @@ import { memo, useCallback, useRef, type ReactNode } from "react"
 import { Linking, Platform, Pressable, Text, View, type TextStyle } from "react-native"
 import { isSimple, parseRich, type Block, type Span } from "../lib/rich"
 import { alpha, chipOn, linkOn, mix, onFill, tagOn, type Tone } from "../lib/themes"
-import { SOLID, WORDS } from "./hold"
+import { SOLID, useWordsSelectable } from "./hold"
 import { Icon } from "./Icon"
 import { TagChip } from "./TagChip"
 import { useTagColor } from "./tagColor"
@@ -43,6 +43,7 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
   const on = tone ?? theme
   const blocks = parseRich(text)
   const classic = !!theme.classic
+  const sel = useWordsSelectable()
   const ink = !done ? on.ink : classic ? mix(on.ink, on.bg, 0.55) : on.sub
   const sub = on.sub
   const simple = isSimple(blocks)
@@ -53,7 +54,7 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
   if (simple) {
     const b = blocks[0]
     if (b?.k !== "p" && !tags.length) return null
-    const words = b?.k === "p" ? <Text selectable {...WORDS} style={base()}><Spans spans={b.spans} {...look} /></Text> : null
+    const words = b?.k === "p" ? <Text selectable={sel} style={base()}><Spans spans={b.spans} {...look} /></Text> : null
     // beside a short text, else they wrap to a line below it
     return tags.length ? <Chips tags={tags} on={on} size={size} done={done}>{words}</Chips> : words
   }
@@ -67,16 +68,16 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
         if (b.k === "hr") return <View key={i} style={{ height: 1, marginTop: marginTop + 3, marginBottom: 3, backgroundColor: on.hair }} />
         if (b.k === "code") return (
           <View key={i} style={{ marginTop, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 11, backgroundColor: on.code }}>
-            <Text selectable {...WORDS} style={{ fontFamily: MONO, fontSize: size - 2.5, lineHeight: (size - 2.5) * 1.55, color: ink }}>{b.text}</Text>
+            <Text selectable={sel} style={{ fontFamily: MONO, fontSize: size - 2.5, lineHeight: (size - 2.5) * 1.55, color: ink }}>{b.text}</Text>
           </View>
         )
         if (b.k === "quote") return (
           <View key={i} style={{ marginTop, borderLeftWidth: 2, borderLeftColor: classic ? on.hair : on.ring, paddingLeft: 11 }}>
-            <Text selectable {...WORDS} style={base({ color: sub })}><Spans spans={b.spans} {...look} /></Text>
+            <Text selectable={sel} style={base({ color: sub })}><Spans spans={b.spans} {...look} /></Text>
           </View>
         )
         if (b.k !== "li") return (
-          <Text key={i} selectable {...WORDS} accessibilityRole={b.k === "h" ? "header" : undefined}
+          <Text key={i} selectable={sel} accessibilityRole={b.k === "h" ? "header" : undefined}
             style={b.k === "h" ? cjk(600, title(b.level), { lineHeight: classic ? line : line + 2, color: ink, marginTop }) : labels[i] ? cjk(600, size, { lineHeight: line, color: ink, marginTop }) : base({ marginTop })}>
             <Spans spans={b.spans} {...look} {...(b.k === "h" ? { bold: true, size: title(b.level) } : labels[i] ? { bold: true } : {})} />
           </Text>
@@ -92,7 +93,7 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
                 : b.marker ? <Text selectable={false} style={cjk(weight, size, { lineHeight: line, color: sub, fontVariant: ["tabular-nums"] })}>{b.marker}</Text> : null}
             </View>
             <View style={{ flexShrink: 1 }}>
-              <Text selectable {...WORDS} style={base(ticked && !done ? { color: classic && !on.dark && !onFill(theme.classic, on) ? "#7B828E" : sub } : undefined)}><Spans spans={b.spans} {...look} /></Text>
+              <Text selectable={sel} style={base(ticked && !done ? { color: classic && !on.dark && !onFill(theme.classic, on) ? "#7B828E" : sub } : undefined)}><Spans spans={b.spans} {...look} /></Text>
             </View>
           </>
         )
@@ -116,10 +117,11 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
 /** the note's trailing tags, on the same line as `children` (its text) when there is room */
 function Chips({ tags, on, size, done, children }: { tags: string[]; on: Tone; size: number; done?: boolean; children?: ReactNode }) {
   const chip = size - 3, gap = (size * 1.5 - Math.round(chip * 1.6)) / 2
+  const sel = useWordsSelectable()
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", columnGap: 6, rowGap: 3, flexShrink: 1 }}>
       {children}
-      {tags.map((x) => <View key={x} style={{ maxWidth: "100%", marginVertical: gap }}><TagChip tag={x} on={on} size={chip} dim={done} selectable /></View>)}
+      {tags.map((x) => <View key={x} style={{ maxWidth: "100%", marginVertical: gap }}><TagChip tag={x} on={on} size={chip} dim={done} selectable={sel} /></View>)}
     </View>
   )
 }

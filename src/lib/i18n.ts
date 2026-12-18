@@ -130,7 +130,7 @@ const en = {
   richEditorNote: "Formats as you type. Web only for now.",
   trayOpen: "Open a note's options with",
   trayOpens: { swipe: "Swipe left", press: "Long press" },
-  trayOpenNote: "Long press an empty part of the note; pressing the words still selects text.",
+  trayOpenNote: "Long press a note to open its options. To copy its words, use Copy there.",
   // timeline
   views: { list: "List", sessions: "Sessions", tags: "Tags", chat: "Chat" },
   scopes: { day: "Day", week: "Week", month: "Month" },
@@ -337,7 +337,7 @@ const zh: Strings = {
   richEditorNote: "边写边显示格式。目前只在网页版。",
   trayOpen: "打开笔记选项的方式",
   trayOpens: { swipe: "左滑", press: "长按" },
-  trayOpenNote: "长按笔记的空白处；按在文字上仍然是选中文字。",
+  trayOpenNote: "长按笔记打开选项；要复制文字，用选项里的「复制」。",
   views: { list: "列表", sessions: "分段", tags: "标签", chat: "对话" },
   scopes: { day: "日", week: "周", month: "月" },
   today: "今天",
