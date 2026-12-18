@@ -21,7 +21,7 @@ Undo (top bar, or beside the writing box on a phone; Cmd/Ctrl+Z) goes back throu
 ```
 src/app/        screens (Expo Router): index (Timeline), board, review/[tag], recap, appearance, login, auth/callback
 src/lib/        notes.ts (tags, sessions, day/week/month; unit-tested), store.tsx (state + sync),
-                swipe.ts + tray.ts (how far a swipe goes, what a note's tray holds), rich.ts (Markdown subset in notes), compose.ts (list / bold / paste edits), htmlToMd.ts (pasted HTML),
+                swipe.ts + tray.ts (how far a swipe goes, what a note's tray holds), rich.ts (Markdown subset in notes), compose.ts (list / bold / paste edits, "/" commands), htmlToMd.ts (pasted HTML),
                 themes.ts (12 element themes, Clear Glass, Classic and Classic Grey, contrast), moon.ts (phases), photo.web.ts (background photo, kept in
                 this browser), db.ts / db.web.ts (local store), tokens.ts, google(.web).ts, email.ts (sign-in)
 src/ui/         ThemeProvider (tokens, cross-fade), Classic* (the first look: its header, day, week and month views), Element + Backdrop (the artwork), header, composer, sheets, calendar, day / week / month views,

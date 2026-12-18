@@ -1,19 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Platform, Pressable, ScrollView, Text, TextInput, View, type TextInputInstance } from "react-native"
+import { Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native"
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
-import { addLink, applyEdit, newLine, newLineTyped, pasteBlocks, pasteUrl, toggleList, toggleMark, type Edit } from "../lib/compose"
+import { addLink, applyEdit, newLine, newLineTyped, pasteBlocks, pasteUrl, SLASH, slashAtCursor, slashEdit, slashFilter, toggleList, toggleMark, type Edit, type SlashKind } from "../lib/compose"
 import { htmlToMd } from "../lib/htmlToMd"
+import { STRINGS } from "../lib/i18n"
 import { tagAtCursor } from "../lib/notes"
 import { prefs } from "../lib/prefs"
 import { pasteRaw, rememberCopy, typed, unmark } from "../lib/rawHash"
 import { inFence, RAW } from "../lib/rich"
-import { CARET } from "../lib/themes"
+import { alpha, CARET, chipOn } from "../lib/themes"
 import { useDims } from "./compact"
 import { Enter } from "./Enter"
 import { Glass } from "./Glass"
 import { Icon, type IconName } from "./Icon"
+import { SLASH_HINT, SLASH_MAX_H, SLASH_W, SlashIcon, SlashList } from "./SlashMenu"
 import { TagChip } from "./TagChip"
 import { useTheme } from "./ThemeProvider"
 import { cjk, EDGE, inter, NO_RING } from "./theme"
@@ -37,8 +39,13 @@ const MAC = isWeb && typeof navigator !== "undefined" && /Mac|iP(hone|ad|od)/.te
 // web: a mouse down / tap on a format button must not take the focus (and the selection) away from the text
 const KEEP_FOCUS = isWeb ? ({ onMouseDown: (e: any) => e.preventDefault(), tabIndex: -1 } as object) : null
 
+/** a "/" command is found by its name in either language */
+const SLASH_NAMES = Object.fromEntries(SLASH.map((s) => [s.kind, [STRINGS.en.slash[s.kind], STRINGS.zh.slash[s.kind]]])) as Record<SlashKind, string[]>
+const NONE: SlashKind[] = []
+
 /** the bottom of the page: a hairline, "Write a thought…" and the round send button; #tag suggestions or (behind "Aa",
- *  which shows while writing) the format row above the text. The text is the note's Markdown as it is stored. */
+ *  which shows while writing) the format row above the text. "/" opens the formats as a small list above the box (wide
+ *  screens) or as pills in that row (phones). The text is the note's Markdown as it is stored. */
 export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [], onUndo }: {
   value: string
   onChange: (s: string) => void
@@ -53,7 +60,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   onUndo?: () => void
 }) {
   const bottom = useSafeAreaInsets().bottom
-  const { phone: compact, short } = useDims()
+  const { phone: compact, short, w: winW, h: winH } = useDims()
   const page = useTheme(), { classic } = page
   const th = classic ? { ...page, ...classic.panel } : page // the words stand on the pill
   const glass = th.surface === "glass"
@@ -88,6 +95,29 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const typing = tagAtCursor(value, cursor)
   const q = typing?.query.toLowerCase() ?? ""
   const sugg = typing ? tags.filter((t) => t.toLowerCase().startsWith(q) && t.toLowerCase() !== q).slice(0, 6) : []
+
+  // ---- "/" commands ----
+  const [composing, setComposing] = useState(false) // an IME is at work (web)
+  const [shut, setShut] = useState<number | null>(null) // Esc: the / at this place stays closed
+  const [act, setAct] = useState({ key: "", i: 0 }) // the keyboard's row, for this /word
+  const ta = isWeb ? (input.current as unknown as HTMLTextAreaElement | null) : null
+  // web: the field's own cursor when it is in step with the text (the selection event comes a moment later)
+  const live = !!ta && ta.value === value && typeof ta.selectionStart === "number" && document.activeElement === (ta as unknown as Element)
+  const slashAt = (live ? ta!.selectionStart === ta!.selectionEnd : sel.start === sel.end) ? slashAtCursor(value, live ? ta!.selectionStart : cursor) : null
+  const slash = composing ? null : slashAt
+  // the / is gone: the next one starts afresh (open, on its first row)
+  useEffect(() => { if (!slashAt) { setShut(null); setAct({ key: "", i: 0 }) } }, [!slashAt]) // eslint-disable-line react-hooks/exhaustive-deps
+  const cmds = slash && shut !== slash.start ? slashFilter(slash.query, SLASH_NAMES) : NONE
+  const slashKey = slash ? `${slash.start}/${slash.query}` : ""
+  const list = isWeb && !compact // a list above the box; else pills in the row
+  const menu = list && focused ? cmds : NONE
+  const pills = list ? NONE : cmds
+  /** arrows + Enter / Tab pick from the list, and from the pills where Enter would send */
+  const keys = list ? menu.length > 0 : KEYBOARD_ENTER_SENDS && pills.length > 0
+  const on = act.key === slashKey ? Math.min(act.i, cmds.length - 1) : 0
+  // a new tag is made by typing its name: say so, quietly, after the existing ones
+  const fresh = typing ? typing.query.replace(/[.\-]+$/, "") : ""
+  const tagHint = !typing || pills.length ? null : !typing.query ? (sugg.length ? tr.newTagOr : tr.newTagType) : fresh && !tags.some((t) => t.toLowerCase() === fresh.toLowerCase()) ? tr.newTagNamed(fresh) : null
 
   // ---- edits made for the writer (list items, bold, links, paste) ----
   const pending = useRef<{ start: number; end: number } | null>(null) // select this once the new text is in
@@ -151,6 +181,20 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     if (!isWeb) input.current?.focus()
   }
   const toggleFormats = () => { setFormats(!formats); prefs.set("formatRow", formats ? null : "1") }
+  const choose = (kind: SlashKind) => {
+    const { text, start } = now()
+    const at = slashAtCursor(text, start)
+    if (!at) return
+    apply(text, slashEdit(text, at.start, start, kind))
+    if (!isWeb) input.current?.focus()
+  }
+  // phones with a keyboard: the pill the arrows are on stays in sight
+  const rowScroll = useRef<ScrollViewInstance>(null), pillX = useRef<Partial<Record<SlashKind, number>>>({})
+  const onPill = keys && !list ? pills[on] : undefined
+  useEffect(() => {
+    const x = onPill && pillX.current[onPill]
+    if (typeof x === "number") rowScroll.current?.scrollTo({ x: Math.max(0, x - 60), animated: true })
+  }, [onPill])
 
   // web paste: a URL over selected words = a link; rich text with real structure = this Markdown; else the plain text.
   // A pasted # stays text, it never makes a tag (rawHash.ts)
@@ -190,11 +234,16 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     if (!el?.addEventListener) return
     const f = (e: Event) => onPaste.current(e as ClipboardEvent)
     const g = (e: Event) => onCopy.current(e as ClipboardEvent)
+    const c0 = () => setComposing(true), c1 = () => setComposing(false)
     el.addEventListener("paste", f)
+    el.addEventListener("compositionstart", c0)
+    el.addEventListener("compositionend", c1)
     document.addEventListener("copy", g)
     document.addEventListener("cut", g)
     return () => {
       el.removeEventListener("paste", f)
+      el.removeEventListener("compositionstart", c0)
+      el.removeEventListener("compositionend", c1)
       document.removeEventListener("copy", g)
       document.removeEventListener("cut", g)
     }
@@ -209,7 +258,9 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   }
   const canSend = value.trim().length > 0
   const writing = focused || canSend || !!editing
-  const row = editing || sugg.length > 0 || (formats && writing)
+  /** the format buttons: not while tags or commands are offered there */
+  const fmt = formats && sugg.length === 0 && pills.length === 0 && !tagHint
+  const row = editing || sugg.length > 0 || pills.length > 0 || !!tagHint || (formats && writing)
   const aa = (
     <Pressable onPress={toggleFormats} accessibilityRole="button" accessibilityLabel={tr.format.toggle} accessibilityState={{ expanded: formats }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 8 }} {...KEEP_FOCUS}
       style={({ pressed }) => [{ justifyContent: "center", opacity: pressed ? 0.4 : 1 }, NO_RING]}>
@@ -231,6 +282,42 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       <TagChip tag={t} on={th} size={13}>{(c) => <View style={{ marginLeft: 4, marginRight: -2 }}><Icon name="close" size={10} color={c} sw={2} /></View>}</TagChip>
     </Pressable>
   ))
+  // "/" on phones: the commands as small pills in the row above the text (Classic: glass ones, like its other pills)
+  const pill = (k: SlashKind, i: number) => {
+    const lit = keys && i === on
+    const inner = (
+      <>
+        <SlashIcon kind={k} color={th.ink} size={13} />
+        <Text selectable={false} style={font(500, classic ? 12 : 13, { color: th.ink })}>{tr.slash[k]}</Text>
+        <Text selectable={false} style={inter(400, 11.5, { color: th.sub })}>{SLASH_HINT[k]}</Text>
+      </>
+    )
+    return (
+      <Pressable key={k} onPress={() => choose(k)} onLayout={(e) => { pillX.current[k] = e.nativeEvent.layout.x }} accessibilityRole="button" accessibilityLabel={tr.slash[k]} aria-selected={lit}
+        hitSlop={{ top: 8, bottom: 8, left: 3, right: 3 }} {...KEEP_FOCUS} style={({ pressed }) => [{ opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+        {classic
+          ? <Glass dark={th.dark} radius={14} style={[{ flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingHorizontal: 11 }, lit && { boxShadow: `0px 0px 0px 1px ${alpha(th.ink, 0.4)}` }]}>{inner}</Glass>
+          : <View style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 24, borderRadius: 12, paddingHorizontal: 10, backgroundColor: lit ? alpha(th.ink, th.dark ? 0.3 : 0.17) : chipOn(undefined, th).fill }}>{inner}</View>}
+      </Pressable>
+    )
+  }
+  // after the tag pills: how a new tag is made (words, not a button). Classic's row stands on the page, not on the pill.
+  // Phones: it keeps the row's end while the pills scroll, or it would be out of sight behind them
+  const quiet = classic ? page.sub : th.sub
+  const hintOut = compact && sugg.length > 0
+  const hint = !tagHint ? null : typing?.query ? (
+    <View key="new-tag" style={{ height: classic ? 28 : 22, maxWidth: Math.round(winW * 0.55), borderRadius: 14, paddingHorizontal: classic ? 11 : 9, justifyContent: "center", borderWidth: 1, borderStyle: "dashed", borderColor: alpha(quiet, 0.45) }}>
+      <Text numberOfLines={1} style={cjk(400, 12, { color: quiet })}>{tagHint}</Text>
+    </View>
+  ) : <Text key="new-tag" numberOfLines={1} style={font(400, 12.5, { color: quiet, marginLeft: sugg.length ? 2 : 0 })}>{tagHint}</Text>
+  /** wide screens: the commands float just above the box, their left edge on the text's */
+  const floating = (left: number, gap: number) => menu.length > 0 && (
+    <View style={{ position: "absolute", bottom: "100%", left, width: SLASH_W, marginBottom: gap, zIndex: 10 }}>
+      <Enter dy={4} duration={140}>
+        <SlashList items={menu} active={on} onActive={(i) => setAct({ key: slashKey, i })} onPick={choose} maxH={Math.min(SLASH_MAX_H, Math.max(120, winH - 240))} />
+      </Enter>
+    </View>
+  )
   const field = (
     <TextInput
       ref={input}
@@ -249,6 +336,16 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
         const ne = e.nativeEvent
         if (!isWeb || ne.isComposing || ne.keyCode === 229) return
         const mod = (ne.metaKey || ne.ctrlKey) && !ne.altKey
+        // the "/" commands: Esc closes them (and nothing else); ↑ ↓ move, Enter or Tab picks instead of sending
+        if (slash && cmds.length > 0 && (menu.length > 0 || pills.length > 0)) {
+          const k = ne.key
+          if (k === "Escape") { e.preventDefault?.(); e.stopPropagation?.(); return setShut(slash.start) }
+          if (keys) {
+            const step = ne.altKey || mod || ne.shiftKey ? 0 : k === "ArrowDown" ? 1 : k === "ArrowUp" ? -1 : 0
+            if (step) { e.preventDefault?.(); return setAct({ key: slashKey, i: (on + step + cmds.length) % cmds.length }) }
+            if ((k === "Enter" || k === "Tab") && !ne.shiftKey) { e.preventDefault?.(); return choose(cmds[on]) }
+          }
+        }
         const f = (MAC ? ne.metaKey : ne.ctrlKey) && !ne.altKey && !ne.shiftKey ? ({ b: "bold", i: "italic", k: "link" } as const)[String(ne.key).toLowerCase() as "b"] : undefined
         if (f) { e.preventDefault?.(); return format(f) }
         if (ne.key !== "Enter") return
@@ -272,7 +369,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     const r = compact ? 19 : 22, mini = { radius: 14, style: { height: 28, alignItems: "center", justifyContent: "center" } } as const
     return (
       <View style={{ paddingHorizontal: compact ? 14 : 18, paddingTop: compact ? 6 : 8, paddingBottom: compact ? bottom + 8 : Math.max(bottom, 10) + 16 }}>
-        {(editing || formats || sugg.length > 0) && (
+        {floating(18 + 22, 0)}
+        {(editing || formats || sugg.length > 0 || pills.length > 0 || !!tagHint) && (
           <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
             {editing && (
               <Glass dark radius={14} style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, height: 28 }}>
@@ -281,8 +379,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
               </Glass>
             )}
             {/* room for the pills' shadow: a scroll area cuts it off */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ marginVertical: -8 }} contentContainerStyle={{ gap: 6, paddingRight: 8, paddingVertical: 8 }}>
-              {formats && sugg.length === 0 && FORMATS.map(([f, icon]) => (
+            <ScrollView ref={rowScroll} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={[{ marginVertical: -8 }, hintOut && !!hint && { flex: 1 }]} contentContainerStyle={{ gap: 6, alignItems: "center", paddingRight: 8, paddingVertical: 8 }}>
+              {fmt && FORMATS.map(([f, icon]) => (
                 <Pressable key={f} onPress={() => format(f)} accessibilityRole="button" accessibilityLabel={tr.format[f]} hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }} {...KEEP_FOCUS} style={({ pressed }) => [{ opacity: pressed ? 0.5 : 1 }, NO_RING]}>
                   <Glass dark={th.dark} radius={14} style={[mini.style, { width: 38 }]}>{icon ? <Icon name={icon} size={15} color={th.ink} /> : letter(f, 14)}</Glass>
                 </Pressable>
@@ -294,7 +392,10 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
                   </Pressable>
                 </Enter>
               ))}
+              {pills.map(pill)}
+              {!hintOut && hint}
             </ScrollView>
+            {hintOut && !!hint && <View style={{ flexShrink: 0 }}>{hint}</View>}
           </Animated.View>
         )}
         <Glass dark={th.dark} radius={compact ? 24 : 29} style={{ minHeight: compact ? 48 : 58, paddingLeft: compact ? 18 : 22, paddingRight: compact ? 5 : 7, paddingVertical: compact ? 5 : 7 }}>
@@ -333,8 +434,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
               </Pressable>
             </View>
           )}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flex: 1 }} contentContainerStyle={{ gap: sugg.length ? 8 : compact ? 14 : 12, alignItems: "center", paddingRight: 8 }}>
-            {formats && sugg.length === 0 && FORMATS.map(([f, icon], i) => (
+          <ScrollView ref={rowScroll} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flex: 1 }} contentContainerStyle={{ gap: !fmt ? 8 : compact ? 14 : 12, alignItems: "center", paddingRight: 8 }}>
+            {fmt && FORMATS.map(([f, icon], i) => (
               <Pressable key={f} onPress={() => format(f)} accessibilityRole="button" accessibilityLabel={tr.format[f]} hitSlop={{ top: 8, bottom: 8, left: 5, right: 5 }} {...KEEP_FOCUS}
                 style={({ pressed }) => [{ minWidth: i ? 28 : 18, height: 24, alignItems: i ? "center" : "flex-start", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
                 {icon ? <Icon name={icon} size={17} /> : letter(f)}
@@ -347,8 +448,11 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
                 </Pressable>
               </Enter>
             ))}
+            {pills.map(pill)}
+            {!hintOut && hint}
           </ScrollView>
-          {formats && sugg.length === 0 && aa}
+          {hintOut && !!hint && <View style={{ flexShrink: 0 }}>{hint}</View>}
+          {fmt && aa}
         </Animated.View>
       )}
       {adds.length > 0 && (
@@ -361,7 +465,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
         {field}
         {undo}
         {/* quiet "Aa" beside the send button while writing; when the format row is open it sits at that row's end */}
-        {writing && !(row && formats && sugg.length === 0) && <View style={{ height: 36, justifyContent: "center", marginLeft: 12 }}>{aa}</View>}
+        {writing && !(row && fmt) && <View style={{ height: 36, justifyContent: "center", marginLeft: 12 }}>{aa}</View>}
         <Pressable onPress={() => canSend && send()} accessibilityRole="button" accessibilityLabel={editing ? tr.save : tr.send} hitSlop={6}
           style={({ pressed }) => [{ width: 36, height: 36, borderRadius: 18, backgroundColor: th.inverse.bg, alignItems: "center", justifyContent: "center", marginLeft: 14, transform: [{ scale: pressed ? 0.9 : 1 }] }, NO_RING]}>
           <Icon name={editing ? "check" : "up"} size={16} color={th.inverse.ink} sw={2.1} />
@@ -371,12 +475,16 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   )
   if (glass) return (
     <View style={{ paddingHorizontal: EDGE - 12, paddingTop: 6, paddingBottom: bottom + (compact ? 8 : 18) }}>
+      {floating(EDGE - 12 + 18, 2)}
       <Glass dark={th.dark} radius={26} style={{ paddingTop: 8, paddingBottom: 8, paddingLeft: 18, paddingRight: 8 }}>{body}</Glass>
     </View>
   )
   return (
     <View style={{ paddingHorizontal: EDGE }}>
-      <View style={{ borderTopWidth: 1, borderTopColor: th.hair, paddingTop: padTop, paddingBottom: Math.max(bottom, 0) + (compact ? (short ? 10 : bottom ? 6 : 16) : 20) }}>{body}</View>
+      <View style={{ borderTopWidth: 1, borderTopColor: th.hair, paddingTop: padTop, paddingBottom: Math.max(bottom, 0) + (compact ? (short ? 10 : bottom ? 6 : 16) : 20) }}>
+        {floating(0, 8)}
+        {body}
+      </View>
     </View>
   )
 }

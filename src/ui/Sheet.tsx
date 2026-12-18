@@ -13,7 +13,7 @@ import { cjk, EDGE, NO_RING } from "./theme"
 export const useSheetTone = () => sheetTone(useTheme())
 
 /** the two glass themes' panel under a sheet or menu */
-function Frosted({ children, ...box }: { children: ReactNode; radius: number; style?: StyleProp<ViewStyle> }) {
+export function Frosted({ children, ...box }: { children: ReactNode; radius: number; style?: StyleProp<ViewStyle> }) {
   const th = useTheme()
   return th.classic ? <Panel {...box}>{children}</Panel> : <Glass dark={th.dark} {...box}>{children}</Glass>
 }
@@ -82,7 +82,7 @@ export function Popover({ open, onClose, at, width, origin, children, pad = 20, 
 /** Classic: a menu only dims the page a little */
 const THIN = "rgba(20,22,26,0.10)"
 /** Clear Glass without a live blur: something solid behind a panel that stands on words, so they do not shine through */
-const backing = (dark: boolean) => (LIVE_BLUR ? null : { backgroundColor: dark ? "#16191D" : "#F3F5F8" })
+export const backing = (dark: boolean) => (LIVE_BLUR ? null : { backgroundColor: dark ? "#16191D" : "#F3F5F8" })
 
 /** phones: a panel that drops from under the top bar (the calendar) */
 export function Drop({ open, onClose, top, children }: { open: boolean; onClose: () => void; top: number; children: ReactNode }) {

@@ -1,9 +1,9 @@
 /**
- * Writing helpers for the composer: list continuation, bold / italic / link / list buttons, paste. Each returns an
+ * Writing helpers for the composer: list continuation, bold / italic / link / list buttons, "/" commands, paste. Each returns an
  * Edit (replace from…to with `insert`, then select start…end), so the web can apply it with the browser's undo intact.
  * Pure: unit-tested in compose.test.ts.
  */
-import { inFence, isUrl, ITEM_RE } from "./rich"
+import { inAtom, inFence, isUrl, ITEM_RE } from "./rich"
 
 export type Edit = { from: number; to: number; insert: string; start: number; end: number }
 export const applyEdit = (text: string, e: Edit) => text.slice(0, e.from) + e.insert + text.slice(e.to)
@@ -161,4 +161,105 @@ export function toggleList(text: string, start: number, end: number, kind: ListK
   if (start !== end) return { from, to, insert, start: from, end: from + insert.length }
   const c = Math.max(from, start + first)
   return { from, to, insert, start: c, end: c }
+}
+
+// ---- title, quote, code block, divider ----
+/** what a line starts with as a block: its indent and a list / title / quote marker */
+const BLOCK_PRE = /^[ \t　]*(?:(?:[-*•]|\d{1,3}[.)])(?:[ \t]+(?:\[[ xX]\](?:[ \t]+|$))?|$)|#{1,3}(?:[ \t]+|$)|>(?:[ \t]+|$))?/
+
+/** make the selected lines a title ("# ") or a quote ("> ") in place of the marker they had, or plain lines again when
+ *  they all are one already */
+export function toggleBlock(text: string, start: number, end: number, mark: "#" | ">"): Edit {
+  const from = lineStart(text, start)
+  const to = lineEnd(text, end > start && text[end - 1] === "\n" ? end - 1 : end)
+  const lines = text.slice(from, to).split("\n")
+  const is = (l: string) => l[0] === mark && /^[ \t]|^$/.test(l.slice(1))
+  const skip = (l: string) => lines.length > 1 && !l.trim()
+  const off = lines.every((l) => skip(l) || is(l))
+  let first = 0, pre = 0
+  const next = lines.map((l, i) => {
+    if (skip(l)) return l
+    const r = (off ? "" : `${mark} `) + l.slice(l.match(BLOCK_PRE)![0].length)
+    if (i === 0) { first = r.length - l.length; pre = off ? 0 : 2 }
+    return r
+  })
+  const insert = next.join("\n")
+  if (start !== end) return { from, to, insert, start: from, end: from + insert.length }
+  const c = Math.max(from + pre, start + first)
+  return { from, to, insert, start: c, end: c }
+}
+
+/** the selected lines inside a ``` block (an empty line: an empty block); the cursor stays in the text */
+export function codeBlock(text: string, start: number, end: number): Edit {
+  const from = lineStart(text, start)
+  const to = lineEnd(text, end > start && text[end - 1] === "\n" ? end - 1 : end)
+  const body = text.slice(from, to)
+  const insert = `\`\`\`\n${body}\n\`\`\``
+  return start === end ? { from, to, insert, start: start + 4, end: start + 4 } : { from, to, insert, start: from + 4, end: from + 4 + body.length }
+}
+
+/** a --- line under the current one (in its place when it is empty); the cursor on a new line after it */
+export function divider(text: string, start: number, end: number): Edit {
+  const from = lineStart(text, start), to = lineEnd(text, end)
+  const line = text.slice(from, to)
+  const insert = `${line.trim() ? `${line}\n` : ""}---\n`
+  const c = from + insert.length
+  return { from, to, insert, start: c, end: c }
+}
+
+// ---- "/" commands ----
+export type SlashKind = "title" | "bullet" | "number" | "check" | "quote" | "code" | "divider" | "bold" | "italic" | "link"
+/** in the menu's order: what each one types (shown in grey) and other words that find it */
+export const SLASH: readonly { kind: SlashKind; hint: string; keys: readonly string[] }[] = [
+  { kind: "title", hint: "#", keys: ["h1", "heading", "header", "#"] },
+  { kind: "bullet", hint: "-", keys: ["ul", "list", "-", "无序列表", "列表"] },
+  { kind: "number", hint: "1.", keys: ["ol", "list", "1", "1.", "有序列表"] },
+  { kind: "check", hint: "[ ]", keys: ["todo", "task", "checkbox", "list", "[]", "任务", "清单"] },
+  { kind: "quote", hint: ">", keys: ["blockquote", ">"] },
+  { kind: "code", hint: "```", keys: ["pre", "```", "`"] },
+  { kind: "divider", hint: "---", keys: ["hr", "line", "rule", "---", "-", "分隔线", "横线"] },
+  { kind: "bold", hint: "**", keys: ["b", "strong", "**", "粗体"] },
+  { kind: "italic", hint: "*", keys: ["i", "em", "*"] },
+  { kind: "link", hint: "[ ]( )", keys: ["url", "http", "网址"] },
+]
+
+/** the "/word" being typed at the cursor, if any: {start: the slash, query: the letters after it}. Only at the start of a
+ *  line or after a space ("and/or", "https://a/b" are not commands), never in code, a link or a URL */
+export function slashAtCursor(text: string, cursor: number): { start: number; query: string } | null {
+  const a = lineStart(text, cursor)
+  const m = text.slice(a, cursor).match(/(?:^|\s)\/([^\s\/]{0,24})$/)
+  if (!m) return null
+  const start = cursor - m[1].length - 1
+  if (inFence(text, cursor) || inAtom(text, start)) return null
+  if ((text.slice(a, start).split("`").length - 1) % 2) return null // inline code still being typed
+  return { start, query: m[1] }
+}
+
+/** the commands a query finds, the best first: an exact name or keyword, then names that start with it, then a word of
+ *  the name or a keyword that does (Chinese: anywhere in the name). `names` = each command's name in every language */
+export function slashFilter(query: string, names: Record<SlashKind, readonly string[]>): SlashKind[] {
+  const q = query.toLowerCase()
+  if (!q) return SLASH.map((s) => s.kind)
+  const ascii = /^[\x00-\x7f]*$/.test(q)
+  const rank = (s: (typeof SLASH)[number]) => {
+    const ns = names[s.kind].map((n) => n.toLowerCase())
+    if (ns.includes(q) || s.keys.includes(q)) return 0
+    if (ns.some((n) => n.startsWith(q) || n.replace(/\s+/g, "").startsWith(q))) return 1
+    if (s.keys.some((k) => k.startsWith(q)) || ns.some((n) => (ascii ? n.split(/\s+/).some((w) => w.startsWith(q)) : n.includes(q)))) return 2
+    return -1
+  }
+  return SLASH.map((s, i) => ({ kind: s.kind, r: rank(s), i })).filter((x) => x.r >= 0).sort((x, y) => x.r - y.r || x.i - y.i).map((x) => x.kind)
+}
+
+/** pick a command: the "/word" (start…cursor) goes and the format is put there, as one edit of the text as it is */
+export function slashEdit(text: string, start: number, cursor: number, kind: SlashKind): Edit {
+  const t = text.slice(0, start) + text.slice(cursor)
+  const e = kind === "bold" ? toggleMark(t, start, start, "**") : kind === "italic" ? toggleMark(t, start, start, "*") : kind === "link" ? addLink(t, start, start)
+    : kind === "title" ? toggleBlock(t, start, start, "#") : kind === "quote" ? toggleBlock(t, start, start, ">")
+    : kind === "code" ? codeBlock(t, start, start) : kind === "divider" ? divider(t, start, start) : toggleList(t, start, start, kind)
+  const next = applyEdit(t, e)
+  let a = 0, z = 0
+  while (a < text.length && a < next.length && text[a] === next[a]) a++
+  while (z < text.length - a && z < next.length - a && text[text.length - 1 - z] === next[next.length - 1 - z]) z++
+  return { from: a, to: text.length - z, insert: next.slice(a, next.length - z), start: e.start, end: e.end }
 }

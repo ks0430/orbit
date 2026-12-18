@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { addLink, applyEdit, newLine, newLineTyped, pasteBlocks, pasteUrl, tidyDraft, toggleList, toggleMark, type Edit } from "./compose"
+import { addLink, applyEdit, codeBlock, divider, newLine, newLineTyped, pasteBlocks, pasteUrl, SLASH, slashAtCursor, slashEdit, slashFilter, tidyDraft, toggleBlock, toggleList, toggleMark, type Edit, type SlashKind } from "./compose"
+import { STRINGS } from "./i18n"
+import { parseRich } from "./rich"
 
 /** "a |b| c": the selection is between the bars (one bar = the cursor) */
 function at(s: string) {
@@ -108,5 +110,167 @@ describe("pasted blocks", () => {
     expect(p("a|", "- x\n- y")).toBe("a\n- x\n- y|")
     expect(p("|z", "- x\n- y")).toBe("- x\n- y\n|z")
     expect(p("a |b", "**x**")).toBe("a **x**|b")
+  })
+})
+
+describe("title and quote", () => {
+  const title = (t: string, a: number, b: number) => toggleBlock(t, a, b, "#")
+  const quote = (t: string, a: number, b: number) => toggleBlock(t, a, b, ">")
+  it("sets the line's marker", () => {
+    expect(on("|", title)).toBe("# |")
+    expect(on("ab|c", title)).toBe("# ab|c")
+    expect(on("x\nab|\ny", title)).toBe("x\n# ab|\ny")
+    expect(on("ab|", quote)).toBe("> ab|")
+    expect(on("  ab|", quote)).toBe("> ab|") // a title or quote starts at the edge
+  })
+  it("replaces a list, title or quote marker", () => {
+    expect(on("- |", title)).toBe("# |")
+    expect(on("- [ ] a|", title)).toBe("# a|")
+    expect(on("2. a|", quote)).toBe("> a|")
+    expect(on("## a|", title)).toBe("# a|")
+    expect(on("# a|", quote)).toBe("> a|")
+    expect(on("> a|", title)).toBe("# a|")
+    expect(on("|- a", title)).toBe("# |a")
+  })
+  it("takes it off again", () => {
+    expect(on("# a|", title)).toBe("a|")
+    expect(on("> a|", quote)).toBe("a|")
+    expect(on("# |", title)).toBe("|")
+  })
+  it("several lines", () => {
+    expect(on("|a\n\nb|", quote)).toBe("|> a\n\n> b|")
+    expect(on("|> a\n> b|", quote)).toBe("|a\nb|")
+    expect(on("|> a\nb|", quote)).toBe("|> a\n> b|")
+  })
+  it("leaves what only looks like a marker", () => {
+    expect(on("-5|", title)).toBe("# -5|")
+    expect(on("*a* b|", quote)).toBe("> *a* b|")
+    expect(on("#tag x|", title)).toBe("# #tag x|")
+  })
+})
+
+describe("code block and divider", () => {
+  it("code: the line goes inside the fences", () => {
+    expect(on("|", codeBlock)).toBe("```\n|\n```")
+    expect(on("ab|", codeBlock)).toBe("```\nab|\n```")
+    expect(on("x\na|b\ny", codeBlock)).toBe("x\n```\na|b\n```\ny")
+    expect(on("x\n|a\nb|\ny", codeBlock)).toBe("x\n```\n|a\nb|\n```\ny")
+    expect(parseRich("x\n```\nab\n```\ny").map((b) => b.k)).toEqual(["p", "code", "p"])
+  })
+  it("divider: on its own line, the cursor on the next", () => {
+    expect(on("|", divider)).toBe("---\n|")
+    expect(on("ab|", divider)).toBe("ab\n---\n|")
+    expect(on("a|b\nc", divider)).toBe("ab\n---\n|\nc")
+    expect(on("a\n|\nc", divider)).toBe("a\n---\n|\nc")
+    expect(on("- a|", divider)).toBe("- a\n---\n|")
+    expect(parseRich("ab\n---\nc").map((b) => b.k)).toEqual(["p", "hr", "p"])
+  })
+})
+
+describe("/ commands", () => {
+  const sl = (s: string) => { const { t, a } = at(s); return slashAtCursor(t, a) }
+  it("opens at the start of a line or after a space", () => {
+    expect(sl("/|")).toEqual({ start: 0, query: "" })
+    expect(sl("/che|")).toEqual({ start: 0, query: "che" })
+    expect(sl("a /b|")).toEqual({ start: 2, query: "b" })
+    expect(sl("a\n/|")).toEqual({ start: 2, query: "" })
+    expect(sl("a\t/待办|")).toEqual({ start: 2, query: "待办" })
+    expect(sl("- /|")).toEqual({ start: 2, query: "" })
+    expect(sl("/ch|e")).toEqual({ start: 0, query: "ch" })
+    expect(sl("see https://a/b and /li|")).toEqual({ start: 20, query: "li" })
+  })
+  it("not in a word, a URL, after a space, or away from the /word", () => {
+    for (const s of ["and/|", "and/or|", "https:/|", "https://|", "https://a/|", "https://a/b|", "see https://a.com/b/c|", "a/b/|", "/usr/bin|", "/ |", "/che |", "/che x|", "|/che", "/che\n|", "中文/|", "1/2|", "", "|"]) expect(sl(s), s).toBeNull()
+    expect(sl(`/${"a".repeat(25)}|`)).toBeNull()
+  })
+  it("not in code or a link", () => {
+    for (const s of ["```\n/|", "```js\na /b|\n```", "`a /|", "`a /b|` c", "x `a` `b /|", "[a /b|](https://x.y)"]) expect(sl(s), s).toBeNull()
+    expect(sl("`a` /|")).toEqual({ start: 4, query: "" })
+    expect(sl("```\na\n```\n/|")).toEqual({ start: 10, query: "" })
+  })
+
+  const names = Object.fromEntries(SLASH.map((s) => [s.kind, [STRINGS.en.slash[s.kind], STRINGS.zh.slash[s.kind]]])) as Record<SlashKind, string[]>
+  const find = (q: string) => slashFilter(q, names)
+  it("lists every command in order", () => {
+    expect(find("")).toEqual(["title", "bullet", "number", "check", "quote", "code", "divider", "bold", "italic", "link"])
+    expect(SLASH.map((s) => s.kind)).toEqual(find(""))
+  })
+  it("filters by the English name", () => {
+    expect(find("che")).toEqual(["check"])
+    expect(find("CHE")).toEqual(["check"])
+    expect(find("ti")).toEqual(["title"])
+    expect(find("q")).toEqual(["quote"])
+    expect(find("c")).toEqual(["check", "code"])
+    expect(find("div")).toEqual(["divider"])
+    expect(find("num")).toEqual(["number"])
+    expect(find("bulletl")).toEqual(["bullet"])
+    expect(find("codeblock")).toEqual(["code"])
+    expect(find("list")).toEqual(["bullet", "number", "check"])
+    expect(find("link")).toEqual(["link"])
+  })
+  it("filters by the Chinese name", () => {
+    expect(find("标题")).toEqual(["title"])
+    expect(find("待办")).toEqual(["check"])
+    expect(find("列表")).toEqual(["bullet", "number"])
+    expect(find("引")).toEqual(["quote"])
+    expect(find("代码")).toEqual(["code"])
+    expect(find("分")).toEqual(["divider"])
+    expect(find("粗")).toEqual(["bold"])
+    expect(find("斜体")).toEqual(["italic"])
+    expect(find("链接")).toEqual(["link"])
+  })
+  it("knows the obvious short words, an exact one first", () => {
+    expect(find("h1")).toEqual(["title"])
+    expect(find("todo")).toEqual(["check"])
+    expect(find("ul")).toEqual(["bullet"])
+    expect(find("ol")).toEqual(["number"])
+    expect(find("hr")).toEqual(["divider"])
+    expect(find("b")[0]).toBe("bold")
+    expect(find("b")).toContain("bullet")
+    expect(find("i")).toEqual(["italic"])
+    expect(find("url")).toEqual(["link"])
+    expect(find("---")).toEqual(["divider"])
+  })
+  it("nothing for other words", () => {
+    for (const q of ["x", "zzz", "usr", "checklists", "。"]) expect(find(q), q).toEqual([])
+  })
+
+  /** "a /che|": the command is picked at the cursor */
+  const pick = (s: string, kind: SlashKind) => {
+    const { t, a } = at(s), sl = slashAtCursor(t, a)!
+    return out(t, slashEdit(t, sl.start, a, kind))
+  }
+  it("block commands set the line", () => {
+    expect(pick("/|", "title")).toBe("# |")
+    expect(pick("/ti|", "title")).toBe("# |")
+    expect(pick("hello /h1|", "title")).toBe("# hello |")
+    expect(pick("/|", "bullet")).toBe("- |")
+    expect(pick("a\n/ul|\nb", "bullet")).toBe("a\n- |\nb")
+    expect(pick("/|", "number")).toBe("1. |")
+    expect(pick("1. a\n/ol|", "number")).toBe("1. a\n2. |")
+    expect(pick("/che|", "check")).toBe("- [ ] |")
+    expect(pick("- /todo|", "check")).toBe("- [ ] |")
+    expect(pick("buy milk /todo|", "check")).toBe("- [ ] buy milk |")
+    expect(pick("/|", "quote")).toBe("> |")
+    expect(pick("- a /q|", "quote")).toBe("> a |")
+    expect(pick("/|", "code")).toBe("```\n|\n```")
+    expect(pick("x\n/code|\ny", "code")).toBe("x\n```\n|\n```\ny")
+    expect(pick("/|", "divider")).toBe("---\n|")
+    expect(pick("a\n/hr|", "divider")).toBe("a\n---\n|")
+    expect(pick("a /hr|", "divider")).toBe("a \n---\n|")
+  })
+  it("bold, italic and link go where the / was", () => {
+    expect(pick("/|", "bold")).toBe("**|**")
+    expect(pick("a /b| c", "bold")).toBe("a **|** c")
+    expect(pick("a /i|", "italic")).toBe("a *|*")
+    expect(pick("/link|", "link")).toBe("[|](https://)")
+    expect(pick("- a /|", "link")).toBe("- a [|](https://)")
+  })
+  it("is one edit of the text as it was: only what changes", () => {
+    expect(slashEdit("abc /b", 4, 6, "bold")).toEqual({ from: 4, to: 6, insert: "****", start: 6, end: 6 })
+    expect(slashEdit("abc /h1", 4, 7, "title")).toEqual({ from: 0, to: 7, insert: "# abc ", start: 6, end: 6 })
+    expect(slashEdit("/", 0, 1, "bullet")).toEqual({ from: 0, to: 1, insert: "- ", start: 2, end: 2 })
+    const e = slashEdit("x /che yy", 2, 6, "check")
+    expect(applyEdit("x /che yy", e)).toBe("- [ ] x  yy")
   })
 })
