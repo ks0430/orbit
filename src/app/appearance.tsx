@@ -214,11 +214,11 @@ export default function Appearance() {
           <Switch on={rich} label={t.richEditor} onPress={() => setRichEditor(!rich)} />
         </View>
       </>}
-      {/* how a note's options open: a swipe to the left (as always) or a long press on an empty part of it */}
+      {/* how a note's options open: a long press on an empty part of it (the usual way) or a swipe to the left */}
       <Divider gap={20} />
       <View accessibilityLabel={t.trayOpen} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 20, rowGap: 12, minHeight: 34 }}>
         <Text style={cjk(400, 15.5, { color: th.ink })}>{t.trayOpen}</Text>
-        <Tabs items={TRAY_OPENS.map((k) => ({ key: k, label: t.trayOpens[k] }))} value={trayOpen} onChange={setTrayOpen} />
+        <Tabs items={[...TRAY_OPENS].reverse().map((k) => ({ key: k, label: t.trayOpens[k] }))} value={trayOpen} onChange={setTrayOpen} />
       </View>
       <Text style={font(400, 12.5, { color: th.sub, marginTop: 8 })}>{t.trayOpenNote}</Text>
     </>
