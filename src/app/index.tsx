@@ -272,14 +272,14 @@ export default function Timeline() {
       setPicked(null)
     }
   }
-  /** the strip must not hide its own note: the list moves up just enough to show the note's end above it, but never so
-   *  far that its beginning leaves the page (a long note stays where it is: that is what the strip is for) */
+  /** the strip must not hide its own note: the list moves up just enough to show the note's end above it. A note too long
+   *  to be seen whole stays where it is (that is what the strip is for) */
   const showPicked = useRef(() => {})
   showPicked.current = () => {
     if (tray) pickedRow.current?.measureInWindow((_x, y, _w, h) => area.current?.measureInWindow((_ax, ay, _aw, ah) => {
-      const over = y + h - (ay + ah - TRAY_GAP - TRAY_H - 12), by = Math.min(over, y - ay - 12)
-      if (!h || by < 1) return
-      const to = room().y + by
+      const over = y + h - (ay + ah - TRAY_GAP - TRAY_H - 12)
+      if (!h || over < 1 || over > y - ay - 8) return
+      const to = room().y + over
       if (!web) at.current.y = to
       scroll.current?.scrollTo({ y: to, animated: true })
     }))
