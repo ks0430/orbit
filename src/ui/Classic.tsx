@@ -17,15 +17,22 @@ import { cjk, inter, NO_RING } from "./theme"
 /** height of the phone bar, without the safe area */
 export const CLASSIC_BAR = 46
 
+/** what the phone bar's words and icons stand on. Classic's bar is a frosted panel; Classic Grey's is the page itself, so
+ *  once the boxes have a colour of their own (they no longer follow the page) its words take the page's colours */
+function useBarTone() {
+  const t = useTheme(), c = t.classic!
+  return c.flat && c.own ? t : c.panel
+}
+
 /** wide: a round glass button; phones: a plain icon, it stands in the glass bar. `on` = dark (a filter is active) */
 export function RoundButton({ icon, onPress, label, on, badge, off }: { icon: IconName; onPress?: () => void; label: string; on?: boolean; badge?: number; off?: boolean }) {
   const t = useTheme()
-  const panel = t.classic!.panel
+  const panel = t.classic!.panel, bar = useBarTone()
   if (usePhone()) return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 4, bottom: 4 }}
       style={({ pressed }) => [{ width: 36, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-      {on ? <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: panel.ink, alignItems: "center", justifyContent: "center" }}><Icon name={icon} size={15} color={panel.bg} /></View>
-        : <Icon name={icon} size={17} color={panel.ink} />}
+      {on ? <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: bar.ink, alignItems: "center", justifyContent: "center" }}><Icon name={icon} size={15} color={bar.bg} /></View>
+        : <Icon name={icon} size={17} color={bar.ink} />}
     </Pressable>
   )
   return (
@@ -90,7 +97,7 @@ function Strip({ flat, top, children }: { flat: boolean; top: number; children: 
 export function ClassicBar({ label, back, title, onTitle, titleLabel, steps, right, menuExtra, plain }: BarProps) {
   const top = useSafeAreaInsets().top
   const { t, lang, font } = useT()
-  const { panel, flat } = useTheme().classic!
+  const { flat } = useTheme().classic!, panel = useBarTone()
   const s = useStore()
   const [menu, setMenu] = useState(false)
   const word = (

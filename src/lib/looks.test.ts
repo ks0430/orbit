@@ -3,7 +3,13 @@ import { rgb, toHex, contrast } from "./colour"
 import { excerpt, highlight } from "./highlight"
 import { dayPhase, phasePath } from "./moon"
 import { monthMood, type Note } from "./notes"
-import { chipOn, DEFAULT_LOOK, inkOn, parseLook, PRESETS, resolveTheme, sheetTone, statusOn, statusPill, subOn, linkOn, tagOn, THEME_IDS } from "./themes"
+import { BOX_DARK, BOX_LIGHT, BOX_PRESETS, chipOn, DEFAULT_LOOK, inkOn, onFill, onSurface, parseLook, PRESETS, resolveTheme, sheetTone, statusOn, statusPill, subOn, linkOn, tagOn, THEME_IDS, type Look } from "./themes"
+
+/** how a see-through fill looks on a surface */
+const over = (fill: string, bg: string) => {
+  const [r, g, b, a] = fill.startsWith("#") ? [...rgb(fill), 1] : fill.match(/[\d.]+/g)!.map(Number)
+  return toHex([r, g, b].map((v, i) => v * a + rgb(bg)[i] * (1 - a)))
+}
 
 describe("themes", () => {
   it("defaults to Eclipse, also for users with nothing or rubbish saved", () => {
@@ -55,6 +61,77 @@ describe("themes", () => {
       expect(t.classic!.panel.dark).toBe(t.dark)
       expect(t.classic!.smoke.dark).toBe(true)
     }
+  })
+  it("keeps the box colour of a look, and old or broken looks have none", () => {
+    expect(DEFAULT_LOOK.box).toBe("auto")
+    for (const old of ['{"theme":"classic"}', '{"theme":"classic","box":"red"}', '{"theme":"classic","box":"#FFF"}', '{"theme":"classic","box":7}', '{"theme":"classic","box":null}', '{"theme":"classic","box":"auto"}'])
+      expect(parseLook(old), old).toMatchObject({ theme: "classic", box: "auto" })
+    expect(parseLook('{"theme":"classic-grey","box":"#f3efe7"}').box).toBe("#F3EFE7")
+    const l: Look = { ...DEFAULT_LOOK, theme: "classic-grey", bg: "colour", colour: "#17181C", box: "#FFFFFF" }
+    expect(parseLook(JSON.stringify(l))).toEqual(l)
+  })
+  it("Classic: with no box colour chosen the boxes follow the page, exactly as before", () => {
+    for (const theme of ["classic", "classic-grey"] as const) for (const colour of [null, "#FFFFFF", "#17181C"]) {
+      const t = resolveTheme({ ...DEFAULT_LOOK, theme, ...(colour ? { bg: "colour" as const, colour } : {}) }), c = t.classic!
+      expect(c).toMatchObject({ own: false, fill: null })
+      expect(c.panel.bg).toBe(theme === "classic" ? (t.dark ? "#1C1F24" : "#F5F7F9") : t.dark ? "#24272E" : "#FFFFFF")
+      expect(c.smoke.bg).toBe("#1C1F24")
+      expect(onSurface(t, c.panel)).toEqual({ ...t, ...c.panel, danger: t.danger }) // the page stays the page there
+    }
+  })
+  it("Classic: a chosen box colour makes the boxes that colour on any page; white and the smoky dark stay Classic's own", () => {
+    const pages: Partial<Look>[] = [{}, { bg: "colour", colour: "#17181C" }, { bg: "colour", colour: "#F3EFE7" }, { bg: "photo", photo: { avg: "#203040", blur: 0, dim: 0.45 } }, { bg: "photo", photo: { avg: "#D8D0C0", blur: 0, dim: 0.45 } }]
+    for (const theme of ["classic", "classic-grey"] as const) for (const page of pages) {
+      const of = (box: string) => resolveTheme({ ...DEFAULT_LOOK, theme, ...page, box })
+      const auto = of("auto"), light = resolveTheme({ ...DEFAULT_LOOK, theme }).classic!.panel, dark = resolveTheme({ ...DEFAULT_LOOK, theme, bg: "colour", colour: "#17181C" }).classic!.panel
+      expect(of(BOX_LIGHT).classic).toMatchObject({ panel: light, own: true, fill: null }) // "Light" = today's light boxes
+      expect(of(BOX_DARK).classic).toMatchObject({ panel: dark, own: true, fill: null }) // "Dark" = today's dark ones
+      for (const box of [...BOX_PRESETS, "#DDE6F0", "#3A3F48", "#767676", "#FF0000", "#3355AA", "#FFE800"]) {
+        const t = of(box), c = t.classic!
+        expect({ ...t, classic: null }, `${theme} ${box}: the page`).toEqual({ ...auto, classic: null }) // nothing on the page changes
+        if (box !== BOX_LIGHT && box !== BOX_DARK) expect(c).toMatchObject({ fill: box, panel: { bg: box } })
+        expect(c.smoke.dark, `${theme} ${box}: smoke is the boxes' opposite`).toBe(!c.panel.dark)
+        expect(contrast(c.smoke.bg, c.panel.bg), `${theme} ${box}: smoke stands out`).toBeGreaterThanOrEqual(3)
+        // a round button that is on, a toast: Classic's own white or smoky glass, never the box colour
+        expect(["#FFFFFF", "#F5F7F9", "#1C1F24"]).toContain(c.smoke.bg)
+      }
+    }
+    expect(BOX_PRESETS.slice(0, 3).every((b) => !resolveTheme({ ...DEFAULT_LOOK, theme: "classic-grey", box: b }).classic!.panel.dark)).toBe(true)
+    expect(BOX_PRESETS.slice(3).every((b) => resolveTheme({ ...DEFAULT_LOOK, theme: "classic-grey", box: b }).classic!.panel.dark)).toBe(true)
+  })
+  it("Classic: ink, grey words, links, statuses and tag chips read well on every box colour, on light and dark pages", () => {
+    const pages: Partial<Look>[] = [{}, { bg: "colour", colour: "#17181C" }, { bg: "colour", colour: "#FFFFFF" }, { bg: "photo", photo: { avg: "#203040", blur: 0, dim: 0.45 } }, { bg: "photo", photo: { avg: "#D8D0C0", blur: 0, dim: 0.45 } }]
+    for (const theme of ["classic", "classic-grey"] as const) for (const page of pages) for (const box of ["auto", ...BOX_PRESETS, "#DDE6F0", "#3A3F48", "#767676", "#FF0000", "#3355AA", "#FFE800"]) {
+      const t = resolveTheme({ ...DEFAULT_LOOK, theme, ...page, box }), c = t.classic!
+      for (const s of [c.panel, c.smoke]) {
+        const on = onSurface(t, s), at = `${theme} ${JSON.stringify(page)} box ${box} on ${s.bg}`
+        expect(contrast(s.ink, s.bg), `ink, ${at}`).toBeGreaterThanOrEqual(4.3)
+        expect(contrast(s.sub, s.bg), `sub, ${at}`).toBeGreaterThanOrEqual(4.3)
+        expect(contrast(tagOn("#B8935A", s), s.bg), `tag, ${at}`).toBeGreaterThanOrEqual(4.3)
+        for (const done of [false, true]) expect(contrast(linkOn(s, done), s.bg), `link, ${at}`).toBeGreaterThanOrEqual(4.3)
+        for (const x of ["todo", "doing", "done"] as const) {
+          expect(contrast(statusOn(x, on).word, s.bg), `${x}, ${at}`).toBeGreaterThanOrEqual(4.3)
+          expect(contrast(statusPill(x, on).word, statusPill(x, on).seen), `${x} pill, ${at}`).toBeGreaterThanOrEqual(4.3)
+        }
+        for (const col of [undefined, "#B8935A", "#FFE066", "#1B2A6B"]) for (const solid of [false, true]) {
+          const { fill, text } = chipOn(col, s, solid)
+          expect(contrast(text, over(fill, s.bg)), `chip ${col} solid ${solid}, ${at}`).toBeGreaterThanOrEqual(4)
+        }
+        // Classic's own pills (a tag without a colour): white or soft grey with dark words, smoky with pale ones; on a
+        // box in the user's colour a tint of its ink instead (ui/TagChip, ui/RichText, ui/RichField)
+        if (!onFill(c, s)) expect(s.dark ? contrast("#D6DAE0", over("rgba(255,255,255,0.12)", s.bg)) : Math.min(contrast("#1C1F24", "#FFFFFF"), contrast("#1C1F24", "#F0F1F3")), `pill, ${at}`).toBeGreaterThanOrEqual(4.3)
+        // the writing box's placeholder and a ticked line keep Classic's fixed greys only on its own white
+        if (!s.dark && !c.fill) expect(contrast("#5D6575", s.bg), `placeholder, ${at}`).toBeGreaterThanOrEqual(4.3)
+        // what is ringed or filled with the ink shows on the surface: the send button, a chosen swatch, a switch
+        expect(contrast(on.inverse.ink, on.inverse.bg), `inverse, ${at}`).toBeGreaterThanOrEqual(4.3)
+        if (c.own) expect([on.page, on.sheet, on.inverse.bg]).toEqual([s.bg, s.bg, s.ink])
+        expect(contrast(on.danger, s.bg), `danger, ${at}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+  it("a box colour means nothing outside Classic", () => {
+    for (const theme of THEME_IDS.filter((x) => !x.startsWith("classic"))) for (const page of [{}, { bg: "colour" as const, colour: "#17181C" }])
+      expect(resolveTheme({ ...DEFAULT_LOOK, theme, ...page, box: "#FFFFFF" }), theme).toEqual(resolveTheme({ ...DEFAULT_LOOK, theme, ...page }))
   })
   it("only Classic has the two balls, Classic Grey is one flat light grey", () => {
     const of = (theme: "classic" | "classic-grey", element = true) => resolveTheme({ ...DEFAULT_LOOK, theme, element })

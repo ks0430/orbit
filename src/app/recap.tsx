@@ -19,7 +19,7 @@ import { Bar, Hero, IconButton, PageRow, Tabs } from "../ui/Header"
 import { Icon } from "../ui/Icon"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { tagTitle, useTagColor } from "../ui/tagColor"
-import { useTheme } from "../ui/ThemeProvider"
+import { useOnBox, useTheme } from "../ui/ThemeProvider"
 import { useToast } from "../ui/Toast"
 import { cjk, EDGE, inter, NO_RING, small } from "../ui/theme"
 
@@ -27,7 +27,7 @@ export default function Recap() {
   const s = useStore()
   const toast = useToast()
   const { t: tr, lang, font } = useT()
-  const th = useTheme()
+  const th = useTheme(), box = useOnBox() // `box`: for what stands on a Surface (Classic: a box)
   const { w, phone, short, aside } = useDims()
   const bottom = useSafeAreaInsets().bottom
   const WD = dates.letters(lang)
@@ -66,11 +66,11 @@ export default function Recap() {
         return (
           <Pressable key={p.day} onPress={() => (pick === i && p.count ? read(p.day) : setPick(i))} accessibilityRole="button" accessibilityState={{ selected: i === sel }} accessibilityLabel={tr.readDay(dates.dayMonth(lang, p.day), p.count)}
             style={[{ flex: 1, height: H + 42, alignItems: "center", justifyContent: "flex-end" }, NO_RING]}>
-            {on && <Text style={[inter(600, 12, { color: th.ink, lineHeight: 15, marginBottom: 7, width: 40, textAlign: "center" })]}>{p.count}</Text>}
+            {on && <Text style={[inter(600, 12, { color: box.ink, lineHeight: 15, marginBottom: 7, width: 40, textAlign: "center" })]}>{p.count}</Text>}
             {on && !th.classic ? <LinearGradient colors={[ACCENT[2], ACCENT[1], ACCENT[0]]} style={{ width: bar, height: h, borderRadius: bar / 2 }} />
-              : <View style={{ width: bar, height: h, borderRadius: bar / 2, backgroundColor: !p.count ? th.ring : th.classic && !on ? mix(th.ink, th.page, 0.5) : th.ink }} />}
+              : <View style={{ width: bar, height: h, borderRadius: bar / 2, backgroundColor: !p.count ? box.ring : th.classic && !on ? mix(box.ink, box.page, 0.5) : box.ink }} />}
             <View style={{ height: 24, width: 30, alignItems: "center", justifyContent: "flex-end" }}>
-              <Text style={(lang === "zh" ? cjk : inter)(i === sel ? 500 : 400, 12, { color: i === sel ? th.ink : th.sub, lineHeight: 15 })}>{name}</Text>
+              <Text style={(lang === "zh" ? cjk : inter)(i === sel ? 500 : 400, 12, { color: i === sel ? box.ink : box.sub, lineHeight: 15 })}>{name}</Text>
             </View>
           </Pressable>
         )
@@ -80,20 +80,20 @@ export default function Recap() {
   const dayLine = picked && (
     <Enter key={picked.day} duration={200} dy={4} layer={false}>
       <Pressable onPress={() => read(picked.day)} disabled={!picked.count} accessibilityRole="button" hitSlop={8} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", marginTop: 12, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-        <Text style={cjk(500, 14, { color: th.ink })}>{dates.weekday(lang, picked.day)}</Text>
-        <Text style={cjk(400, 14, { color: th.sub, marginLeft: 8, flex: 1 })}>{dates.dayMonth(lang, picked.day)} · {tr.nNotes(picked.count)}</Text>
-        {picked.count > 0 && <Icon name="chev" size={15} color={th.sub} />}
+        <Text style={cjk(500, 14, { color: box.ink })}>{dates.weekday(lang, picked.day)}</Text>
+        <Text style={cjk(400, 14, { color: box.sub, marginLeft: 8, flex: 1 })}>{dates.dayMonth(lang, picked.day)} · {tr.nNotes(picked.count)}</Text>
+        {picked.count > 0 && <Icon name="chev" size={15} color={box.sub} />}
       </Pressable>
     </Enter>
   )
   const tags = (
     <View>
-      <Text style={[small(th.sub, { marginBottom: 10 }), lang === "zh" && cjk(400, 12)]}>{tr.topTags}</Text>
-      {top.length === 0 && <Text style={cjk(400, 15.5, { color: th.sub })}>{tr.noTagsIn(scope)}</Text>}
+      <Text style={[small(box.sub, { marginBottom: 10 }), lang === "zh" && cjk(400, 12)]}>{tr.topTags}</Text>
+      {top.length === 0 && <Text style={cjk(400, 15.5, { color: box.sub })}>{tr.noTagsIn(scope)}</Text>}
       {top.map((t) => (
         <Pressable key={t.tag} onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: t.tag } })} accessibilityRole="button" style={({ pressed }) => [{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: short ? 3 : 4.5, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-          <Text numberOfLines={1} style={cjk(400, 15.5, { color: tagTitle(colorOf(t.tag), th), lineHeight: 23, flexShrink: 1 })}>{t.tag}</Text>
-          <Text style={inter(400, 15.5, { color: th.sub, lineHeight: 23 })}>{t.count}</Text>
+          <Text numberOfLines={1} style={cjk(400, 15.5, { color: tagTitle(colorOf(t.tag), box), lineHeight: 23, flexShrink: 1 })}>{t.tag}</Text>
+          <Text style={inter(400, 15.5, { color: box.sub, lineHeight: 23 })}>{t.count}</Text>
         </Pressable>
       ))}
     </View>

@@ -56,9 +56,16 @@ export type Look = {
   /** the photo itself stays in this browser (lib/photo); here only how to draw it and its average colour */
   photo: { avg: string; blur: number; dim: number } | null
   element: boolean
+  /** Classic and Classic Grey: the colour of the boxes (panels, bubbles, the writing box, round buttons, menus). "auto" =
+   *  they follow the page (white, smoky on a dark page), or a #RRGGBB of the user's choice: light boxes on a dark photo */
+  box: string
 }
-export const DEFAULT_LOOK: Look = { theme: "eclipse", bg: "theme", colour: "#EDEFF4", photo: null, element: true }
+export const DEFAULT_LOOK: Look = { theme: "eclipse", bg: "theme", colour: "#EDEFF4", photo: null, element: true, box: "auto" }
 export const PRESETS = ["#FFFFFF", "#F3EFE7", "#E9EEF1", "#EBE9F3", "#E7EDE6", "#F4E9E7", "#23262D", "#17181C"]
+/** the box colours offered: Classic's own white, a soft grey and a warm white (calmer over a dark photo), Classic's own
+ *  smoky dark and a deeper one */
+export const BOX_LIGHT = "#FFFFFF", BOX_DARK = "#24272E"
+export const BOX_PRESETS = [BOX_LIGHT, "#E9EBEF", "#F3EFE7", BOX_DARK, "#131417"]
 
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d)
 /** a saved look → a valid one (unknown themes, bad colours and missing parts fall back to the default) */
@@ -73,6 +80,7 @@ export function parseLook(saved: string | null | undefined): Look {
     colour: isHex(String(o.colour)) ? String(o.colour) : DEFAULT_LOOK.colour,
     photo: p,
     element: o.element !== false,
+    box: isHex(String(o.box)) ? String(o.box).toUpperCase() : "auto",
   }
 }
 
@@ -112,7 +120,17 @@ export type Tone = {
   dark: boolean
 }
 /** the classic layout (ui/Classic, ui/ClassicViews): white frosted panels with their own colours, and smoky ones for what stands out */
-export type Classic = { panel: Tone; smoke: Tone; /** the two balls */ orbs: boolean; /** Classic Grey: a flat page, solid panels with a small shadow */ flat: boolean }
+export type Classic = {
+  panel: Tone; smoke: Tone; /** the two balls */ orbs: boolean; /** Classic Grey: a flat page, solid panels with a small shadow */ flat: boolean
+  /** the user chose the boxes' colour (look.box): the page no longer says whether they are light or dark, and `smoke`
+   *  is their opposite (smoky on light boxes, white on dark ones), so what stands out still does */
+  own: boolean
+  /** that colour, when it is not one Classic draws anyway (its white, its smoky dark): the panels are filled with it (ui/Glass) */
+  fill: string | null
+  /** light glass over a dark page (only with a box colour chosen): where there is no live blur it is nearly solid, like
+   *  the smoky glass, or the photo and the balls behind would show through it with hard edges */
+  dense: boolean
+}
 export type Theme = Tone & {
   id: ThemeId
   surface: "flat" | "glass"
@@ -143,6 +161,22 @@ const CLASSIC_DARK: Tone = { ...tone("#1C1F24", "#FFFFFF", "#9AA2B0"), hair: "rg
 const FLAT_LIGHT: Tone = { ...CLASSIC_LIGHT, bg: "#FFFFFF", hair: "rgba(28,31,36,0.10)" }
 const FLAT_DARK: Tone = { ...CLASSIC_DARK, bg: "#24272E" }
 
+/** a chosen box colour as a surface: Classic's own ink, grey and lines where they read well on it, else derived ones */
+function boxTone(c: string, flat: boolean): Tone {
+  const like = tone(c).dark ? CLASSIC_DARK : flat ? FLAT_LIGHT : CLASSIC_LIGHT
+  if (contrast(like.ink, c) < 7) return tone(c) // a mid-tone: all the contrast it can get
+  const t = tone(c, like.ink, contrast(like.sub, c) >= 4.55 ? like.sub : subOn(c, like.ink))
+  return { ...t, hair: like.hair, code: like.code, ring: like.ring }
+}
+/** Classic's boxes: they follow the page (`pick` null), or have the colour the user chose */
+function boxes(pick: string | null, dark: boolean, flat: boolean): Pick<Classic, "panel" | "smoke" | "own" | "fill" | "dense"> {
+  const light = flat ? FLAT_LIGHT : CLASSIC_LIGHT, smoky = flat ? FLAT_DARK : CLASSIC_DARK
+  if (!pick) return { panel: dark ? smoky : light, smoke: CLASSIC_DARK, own: false, fill: null, dense: false }
+  const usual = pick === BOX_LIGHT ? light : pick === BOX_DARK ? smoky : null
+  const panel = usual ?? boxTone(pick, flat)
+  return { panel, smoke: panel.dark ? light : CLASSIC_DARK, own: true, fill: usual ? null : pick, dense: dark }
+}
+
 export function resolveTheme(look: Look): Theme {
   const id = look.theme
   const flat = id === "classic-grey", classic = id === "classic" || flat
@@ -167,9 +201,21 @@ export function resolveTheme(look: Look): Theme {
     sheet, dim: classic ? "rgba(20,22,26,0.22)" : alpha(page, dark ? 0.7 : 0.78),
     danger: dark ? "#F0827B" : "#B83A33",
     photo,
-    classic: classic ? { panel: flat ? (dark ? FLAT_DARK : FLAT_LIGHT) : dark ? CLASSIC_DARK : CLASSIC_LIGHT, smoke: CLASSIC_DARK, orbs: look.element && !flat, flat } : null,
+    classic: classic ? { ...boxes(isHex(String(look.box)) ? look.box.toUpperCase() : null, dark, flat), orbs: look.element && !flat, flat } : null,
   }
 }
+
+/** the theme as it is on one surface (a Classic panel): that surface's colours in place of the page's. With a box colour
+ *  chosen the page says nothing about the boxes, so there the surface is also what lies "behind" (`page`, `sheet`: the gap
+ *  inside a ringed swatch, a switch's knob) and has an opposite of its own */
+export function onSurface(t: Theme, s: Tone): Theme {
+  const danger = s.dark ? "#F0827B" : "#B83A33"
+  const own = t.classic?.own ? { page: s.bg, sheet: s.bg, inverse: tone(s.ink, s.dark ? "#0B0B0D" : "#FFFFFF"), danger: tagOn(danger, s) } : null
+  return { ...t, ...s, danger, ...own }
+}
+/** is this surface a box in the user's own colour? What is hand-tuned for Classic's white and smoky glass (white and
+ *  smoky tag pills, some fixed greys) gives way to colours derived from the surface there */
+export const onFill = (c: Classic | null | undefined, on: Pick<Tone, "bg">) => !!c?.fill && on.bg === c.panel.bg
 
 /** what a photo is dimmed with: near-white for light photos, near-black for dark ones */
 export const veil = (avg: string) => (luminance(avg) > 0.36 ? "#F8F8F9" : "#08080A")
@@ -219,7 +265,9 @@ export function statusOn(s: keyof typeof STATUS_COLOR, t: Pick<Tone, "bg" | "sub
 
 /** Classic's status pill: a soft tint (`seen` = how it looks on the surface) and a word that reads well on it */
 export function statusPill(s: keyof typeof STATUS_COLOR, t: Tone & { classic?: Classic | null }): { fill: string; seen: string; word: string } {
-  const todo = s === "todo", c = todo ? t.ink : statusOn(s, t).moon, k = todo ? (t.dark ? 0.12 : 0.07) : t.dark ? 0.28 : 0.2
+  const todo = s === "todo", c = todo ? t.ink : statusOn(s, t).moon
+  let k = todo ? (t.dark ? 0.12 : 0.07) : t.dark ? 0.28 : 0.2
+  if (todo && contrast(t.ink, mix(t.bg, c, k)) < 4.3) k /= 2 // a mid-tone box has no contrast to spare
   const seen = mix(t.bg, c, k)
   return { fill: alpha(c, k), seen, word: todo ? (contrast(t.sub, seen) >= 4.5 ? t.sub : t.ink) : statusOn(s, { ...t, bg: seen }).word }
 }

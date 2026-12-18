@@ -38,7 +38,7 @@ import { rememberCopy, unmark } from "../lib/rawHash"
 import { tip, TRAY_GAP, TRAY_H, TRAY_MS, TRAY_ROOM, TrayRoom, TrayStrip } from "../ui/NoteTray"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { Drop, Row } from "../ui/Sheet"
-import { useTheme } from "../ui/ThemeProvider"
+import { useOnBox, useTheme } from "../ui/ThemeProvider"
 import { useToast } from "../ui/Toast"
 import { cjk, EDGE, inter, NO_RING, small } from "../ui/theme"
 import { MonthView, WeekView } from "../ui/ZoomViews"
@@ -595,7 +595,7 @@ function SearchPanel({ q, setQ, results, onPick, onClose, textW }: { q: string; 
   const [area, setArea] = useState(0)
   const [used, setUsed] = useState(0)
   const on = q.trim() !== ""
-  const cl = th.classic
+  const cl = th.classic, field = useOnBox() // Classic: the words are typed on a box
   const hit = (n: Note, on: Tone, line?: boolean) => (
     <Pressable key={n.id} onPress={() => onPick(n)} accessibilityRole="button" style={({ pressed }) => [{ paddingVertical: 12, opacity: pressed ? 0.5 : 1 }, line && { borderTopWidth: 1, borderTopColor: on.hair }, NO_RING]}>
       <Text style={[small(on.sub), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, shownAt(n))}</Text>
@@ -615,10 +615,10 @@ function SearchPanel({ q, setQ, results, onPick, onClose, textW }: { q: string; 
       <View style={{ paddingTop: top + (cl ? (phone ? 8 : 17) : phone ? 4 : 16), paddingHorizontal: cl ? (phone ? 12 : 18) : EDGE }}>
         <Field>
           <Icon name="search" />
-          <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t.searchPlaceholder} placeholderTextColor={th.sub} selectionColor={Platform.OS === "web" ? undefined : CARET} returnKeyType="search" autoCorrect={false}
-            style={[cjk(400, 18, { color: th.ink }), { flex: 1, minWidth: 0, height: 44, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
+          <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t.searchPlaceholder} placeholderTextColor={field.sub} selectionColor={Platform.OS === "web" ? undefined : CARET} returnKeyType="search" autoCorrect={false}
+            style={[cjk(400, 18, { color: field.ink }), { flex: 1, minWidth: 0, height: 44, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t.closeSearch} hitSlop={8} style={({ pressed }) => [{ width: 36, height: 44, marginRight: -9, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-            <Icon name="close" size={17} color={th.sub} />
+            <Icon name="close" size={17} color={field.sub} />
           </Pressable>
         </Field>
       </View>

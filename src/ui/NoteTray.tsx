@@ -114,7 +114,7 @@ function Float({ children }: { children: ReactNode }) {
   const th = useTheme()
   const dark = th.classic?.panel.dark ?? th.dark
   const shadow = { boxShadow: dark ? DARK_SHADOW : LIGHT_SHADOW }
-  if (th.surface === "glass") return <Frosted radius={20} style={[backing(dark), shadow]}>{children}</Frosted>
+  if (th.surface === "glass") return <Frosted radius={20} style={[backing(th), shadow]}>{children}</Frosted>
   return <View style={[{ borderRadius: 20, backgroundColor: th.sheet }, shadow]}>{children}</View>
 }
 

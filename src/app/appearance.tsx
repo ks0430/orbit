@@ -11,7 +11,7 @@ import { useT } from "../lib/lang"
 import { PHOTO_OK, removePhoto, savePhoto } from "../lib/photo"
 import { RICH_OK, setRichEditor, useRichEditor } from "../lib/richPref"
 import { setTrayOpen, TRAY_OPENS, useTrayOpen } from "../lib/trayPref"
-import { CHEMISTRY, ELEMENTS, PRESETS, SPACE, TILE, type BgMode, type ThemeId } from "../lib/themes"
+import { BOX_PRESETS, CHEMISTRY, ELEMENTS, PRESETS, SPACE, TILE, type BgMode, type ThemeId } from "../lib/themes"
 import { Backdrop } from "../ui/Backdrop"
 import { ASIDE, useDims } from "../ui/compact"
 import { ElementPicture, warmElement } from "../ui/Element"
@@ -22,7 +22,7 @@ import { Orb } from "../ui/Orb"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { Divider } from "../ui/Sheet"
 import { CustomColour } from "../ui/TagColorPicker"
-import { useLook } from "../ui/ThemeProvider"
+import { useLook, useOnBox } from "../ui/ThemeProvider"
 import { useToast } from "../ui/Toast"
 import { cjk, EDGE, NO_RING, small } from "../ui/theme"
 
@@ -91,7 +91,7 @@ function Slider({ label, value, max, onChange }: { label: string; value: number;
 
 export default function Appearance() {
   const { t, font, lang } = useT()
-  const { theme: th, look, setLook, reloadPhoto, photoUrl } = useLook()
+  const { look, setLook, reloadPhoto, photoUrl } = useLook(), th = useOnBox() // Classic: the settings stand on a box
   const toast = useToast()
   const { w, phone, short, aside } = useDims()
   const bottom = useSafeAreaInsets().bottom
@@ -182,6 +182,20 @@ export default function Appearance() {
           <Text style={font(400, 12.5, { color: th.sub, marginTop: 10 })}>{t.photoNote}</Text>
         </Enter>
       )}
+      {/* Classic: the boxes follow the page (white, smoky on a dark one), or take a colour: light boxes over a dark photo */}
+      {th.classic && <>
+        <View style={{ height: 24 }} />
+        {label(t.boxes.title)}
+        <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+          {["auto", ...BOX_PRESETS].map((c) => {
+            const on = look.box === c, auto = c === "auto"
+            return <Pressable key={c} onPress={() => setLook({ box: c }, true)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={auto ? t.boxes.autoLabel : t.boxes.colour(c)}
+              style={[{ minWidth: 30, height: 30, borderRadius: 15, justifyContent: "center", paddingHorizontal: auto ? 13 : 0, backgroundColor: auto ? undefined : c, boxShadow: on ? `0px 0px 0px 2px ${th.page}, 0px 0px 0px 3.5px ${th.ink}` : `0px 0px 0px 1px ${th.ring}` }, NO_RING]}>
+              {auto && <Text style={font(on ? 600 : 400, 13, { color: on ? th.ink : th.sub })}>{t.boxes.auto}</Text>}
+            </Pressable>
+          })}
+        </View>
+      </>}
       {look.theme !== "classic-grey" && <>
         <Divider gap={20} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 34 }}>

@@ -16,7 +16,7 @@ import { Bar, Hero, IconButton, PageRow } from "../ui/Header"
 import { Orb } from "../ui/Orb"
 import { Screen } from "../ui/Screen"
 import { useTagColor } from "../ui/tagColor"
-import { useTheme } from "../ui/ThemeProvider"
+import { useOnBox, useTheme } from "../ui/ThemeProvider"
 import { cjk, EDGE, inter, NO_RING } from "../ui/theme"
 
 type B = { tag: string; count: number; d: number; x: number; y: number }
@@ -60,7 +60,7 @@ export function pack(items: { tag: string; count: number }[], w: number, h: numb
 /** frosted over the element. A live blur on the web and iOS (only these few bubbles have one); Android's is weak, so its
  *  bubbles are nearly opaque */
 function Frost({ d, children }: { d: number; children: ReactNode }) {
-  const t = useTheme()
+  const t = useOnBox()
   const size = { width: d, height: d, borderRadius: d / 2, alignItems: "center", justifyContent: "center" } as const
   if (t.surface === "glass") return <Glass dark={t.dark} radius={d / 2} style={size}>{children}</Glass>
   const blur = Platform.OS === "web" || LIVE_BLUR
@@ -84,7 +84,7 @@ function Frost({ d, children }: { d: number; children: ReactNode }) {
 
 function Bubble({ b, i }: { b: B; i: number }) {
   const { t } = useT()
-  const th = useTheme()
+  const th = useOnBox() // Classic: the bubbles are boxes
   const c = useTagColor()(b.tag)
   const x = useSharedValue(b.x), y = useSharedValue(b.y), f = useSharedValue(0)
   useEffect(() => {
@@ -98,7 +98,7 @@ function Bubble({ b, i }: { b: B; i: number }) {
   const st = useAnimatedStyle(() => ({ transform: [{ translateX: x.value - b.d / 2 }, { translateY: y.value - b.d / 2 + f.value * 5 }] }))
   const n = Math.max(22, b.d / (th.classic ? 3.6 : 3.1))
   // the words sit on the frosted bubble: measure their contrast against that, not the page
-  const tone = { bg: th.dark ? "#2A2B33" : "#F4F4F6", sub: th.dark ? "#B4B6C0" : th.ink }
+  const tone = th.classic?.own ? { bg: th.bg, sub: th.ink } : { bg: th.dark ? "#2A2B33" : "#F4F4F6", sub: th.dark ? "#B4B6C0" : th.ink }
   return (
     <Animated.View style={[{ position: "absolute", left: 0, top: 0 }, st]}>
       {/* no GPU layer hint here: it would cut the blur off from the element behind */}

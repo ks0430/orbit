@@ -395,7 +395,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       onChangeText={onText}
       onSelectionChange={(e) => setSel(e.nativeEvent.selection)}
       placeholder={tr.writePlaceholder}
-      placeholderTextColor={classic && !th.dark ? "#5D6575" : th.sub}
+      placeholderTextColor={classic && !th.dark && !classic.fill ? "#5D6575" : th.sub}
       selectionColor={isWeb ? undefined : CARET}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
@@ -411,7 +411,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       value={value}
       onChange={onChange}
       placeholder={tr.writePlaceholder}
-      placeholderColor={classic && !th.dark ? "#5D6575" : th.sub}
+      placeholderColor={classic && !th.dark && !classic.fill ? "#5D6575" : th.sub}
       label={tr.write}
       maxHeight={maxH}
       marginBottom={!classic ? 7 : compact ? 8 : 11}
@@ -437,9 +437,9 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
         {(editing || formats || sugg.length > 0 || pills.length > 0 || !!tagHint) && (
           <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
             {editing && (
-              <Glass dark radius={14} style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, height: 28 }}>
-                <Text style={font(500, 11.5, { color: "#fff" })}>{tr.editing}</Text>
-                <Pressable onPress={onCancelEdit} accessibilityRole="button" accessibilityLabel={tr.cancelEdit} hitSlop={8} style={[{ width: 30, height: 28, alignItems: "center", justifyContent: "center" }, NO_RING]}><Icon name="close" size={12} color="#fff" /></Pressable>
+              <Glass dark={classic.smoke.dark} radius={14} style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, height: 28 }}>
+                <Text style={font(500, 11.5, { color: classic.smoke.ink })}>{tr.editing}</Text>
+                <Pressable onPress={onCancelEdit} accessibilityRole="button" accessibilityLabel={tr.cancelEdit} hitSlop={8} style={[{ width: 30, height: 28, alignItems: "center", justifyContent: "center" }, NO_RING]}><Icon name="close" size={12} color={classic.smoke.ink} /></Pressable>
               </Glass>
             )}
             {/* room for the pills' shadow: a scroll area cuts it off */}
