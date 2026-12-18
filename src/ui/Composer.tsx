@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native"
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -9,12 +9,16 @@ import { STRINGS } from "../lib/i18n"
 import { tagAtCursor } from "../lib/notes"
 import { prefs } from "../lib/prefs"
 import { pasteRaw, rememberCopy, typed, unmark } from "../lib/rawHash"
-import { inFence, RAW } from "../lib/rich"
+import { inFence, isBareMarker, RAW } from "../lib/rich"
+import { useRichEditor } from "../lib/richPref"
+import { useStore } from "../lib/store"
 import { alpha, CARET, chipOn } from "../lib/themes"
 import { useDims } from "./compact"
 import { Enter } from "./Enter"
 import { Glass } from "./Glass"
 import { Icon, type IconName } from "./Icon"
+import type { RichField } from "./RichField"
+import type { RichCaret, RichFieldHandle } from "./RichField.types"
 import { SLASH_HINT, SLASH_MAX_H, SLASH_W, SlashIcon, SlashList } from "./SlashMenu"
 import { TagChip } from "./TagChip"
 import { useTheme } from "./ThemeProvider"
@@ -42,10 +46,14 @@ const KEEP_FOCUS = isWeb ? ({ onMouseDown: (e: any) => e.preventDefault(), tabIn
 /** a "/" command is found by its name in either language */
 const SLASH_NAMES = Object.fromEntries(SLASH.map((s) => [s.kind, [STRINGS.en.slash[s.kind], STRINGS.zh.slash[s.kind]]])) as Record<SlashKind, string[]>
 const NONE: SlashKind[] = []
+/** the rich box before it has said where the cursor is */
+const NO_CARET: RichCaret = { before: "", after: "", collapsed: true, atom: true }
 
 /** the bottom of the page: a hairline, "Write a thought…" and the round send button; #tag suggestions or (behind "Aa",
  *  which shows while writing) the format row above the text. "/" opens the formats as a small list above the box (wide
- *  screens) or as pills in that row (phones). The text is the note's Markdown as it is stored. */
+ *  screens) or as pills in that row (phones). The text is the note's Markdown as it is stored.
+ *  Web, with the "Rich writing box" switch on: the field is ui/RichField (an editor that shows the Markdown as it is
+ *  typed); it is loaded only then, and until it is there the plain field shows. `value` stays the same Markdown. */
 export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [], onUndo }: {
   value: string
   onChange: (s: string) => void
@@ -72,6 +80,25 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const [formats, setFormats] = useState(false)
   useEffect(() => { prefs.get("formatRow").then((v) => setFormats(v === "1")) }, [])
   const input = useRef<TextInputInstance>(null)
+  // ---- the rich box (web, behind its switch): loaded when the switch is on, the plain field until then ----
+  const richOn = useRichEditor()
+  const [Rich, setRich] = useState<typeof RichField | null>(null)
+  useEffect(() => {
+    if (!richOn || !isWeb) return
+    let gone = false
+    import("./RichField").then((m) => { if (!gone) setRich(() => m.RichField) }).catch(() => {})
+    return () => { gone = true }
+  }, [richOn])
+  const rich = richOn && !!Rich
+  const box = useRef<RichFieldHandle>(null)
+  const [rc, setRc] = useState(NO_CARET) // the rich box's cursor: the words of its line before and after it
+  const store = useStore()
+  /** the tags with a colour of their own, for the chips in the rich box */
+  const chipCss = useMemo(() => {
+    const out: Record<string, { fill: string; text: string }> = {}
+    if (rich) for (const [t, st] of Object.entries(store.tags)) if (st.color && /^#[0-9a-f]{6}$/i.test(st.color)) out[t] = chipOn(st.color, th)
+    return out
+  }, [rich, store.tags, th.bg, th.ink, th.dark]) // eslint-disable-line react-hooks/exhaustive-deps
   // auto tags left off the current message; they come back after sending or when the filter changes
   const [skip, setSkip] = useState<string[]>([])
   const autoKey = autoTags.join("\n")
@@ -92,7 +119,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   }, [value, maxH])
   // the selection event can lag one keystroke behind the text: typing at the end counts as the end
   const cursor = sel.start >= value.length - 1 ? value.length : sel.start
-  const typing = tagAtCursor(value, cursor)
+  const typing = !rich ? tagAtCursor(value, cursor) : rc.collapsed && !rc.atom ? tagAtCursor(rc.before, rc.before.length) : null
   const q = typing?.query.toLowerCase() ?? ""
   const sugg = typing ? tags.filter((t) => t.toLowerCase().startsWith(q) && t.toLowerCase() !== q).slice(0, 6) : []
 
@@ -103,7 +130,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const ta = isWeb ? (input.current as unknown as HTMLTextAreaElement | null) : null
   // web: the field's own cursor when it is in step with the text (the selection event comes a moment later)
   const live = !!ta && ta.value === value && typeof ta.selectionStart === "number" && document.activeElement === (ta as unknown as Element)
-  const slashAt = (live ? ta!.selectionStart === ta!.selectionEnd : sel.start === sel.end) ? slashAtCursor(value, live ? ta!.selectionStart : cursor) : null
+  const slashAt = rich ? (rc.collapsed && !rc.atom ? slashAtCursor(rc.before, rc.before.length) : null)
+    : (live ? ta!.selectionStart === ta!.selectionEnd : sel.start === sel.end) ? slashAtCursor(value, live ? ta!.selectionStart : cursor) : null
   const slash = composing ? null : slashAt
   // the / is gone: the next one starts afresh (open, on its first row)
   useEffect(() => { if (!slashAt) { setShut(null); setAct({ key: "", i: 0 }) } }, [!slashAt]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -176,12 +204,14 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     onChange(fix ? fix.text : next)
   }
   const format = (f: Format) => {
+    if (rich) return box.current?.format(f)
     const { text, start, end } = now()
     apply(text, formatEdit(f, text, start, end))
     if (!isWeb) input.current?.focus()
   }
   const toggleFormats = () => { setFormats(!formats); prefs.set("formatRow", formats ? null : "1") }
   const choose = (kind: SlashKind) => {
+    if (rich) { if (slashAt) box.current?.slash(kind, rc.before.length - slashAt.start); return }
     const { text, start } = now()
     const at = slashAtCursor(text, start)
     if (!at) return
@@ -220,6 +250,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   // web copy (here or from the notes): without the invisible marks; pasted back here, tags stay tags
   const onCopy = useRef<(e: ClipboardEvent) => void>(() => {})
   onCopy.current = (ev) => {
+    if (ev.defaultPrevented) return // the rich box put its own Markdown there
     const { text, start, end } = now()
     const mine = document.activeElement === (area() as unknown as Element) && start !== end
     const words = mine ? text.slice(start, end) : String(window.getSelection?.() ?? "")
@@ -230,33 +261,35 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     if (mine && ev.type === "cut") apply(text, { from: start, to: end, insert: "", start, end: start })
   }
   useEffect(() => {
-    const el = area()
-    if (!el?.addEventListener) return
+    const el = area() // the plain field (the rich box listens for itself)
+    if (!isWeb || (!rich && !el?.addEventListener)) return
     const f = (e: Event) => onPaste.current(e as ClipboardEvent)
     const g = (e: Event) => onCopy.current(e as ClipboardEvent)
     const c0 = () => setComposing(true), c1 = () => setComposing(false)
-    el.addEventListener("paste", f)
-    el.addEventListener("compositionstart", c0)
-    el.addEventListener("compositionend", c1)
+    el?.addEventListener("paste", f)
+    el?.addEventListener("compositionstart", c0)
+    el?.addEventListener("compositionend", c1)
     document.addEventListener("copy", g)
     document.addEventListener("cut", g)
     return () => {
-      el.removeEventListener("paste", f)
-      el.removeEventListener("compositionstart", c0)
-      el.removeEventListener("compositionend", c1)
+      el?.removeEventListener("paste", f)
+      el?.removeEventListener("compositionstart", c0)
+      el?.removeEventListener("compositionend", c1)
       document.removeEventListener("copy", g)
       document.removeEventListener("cut", g)
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rich]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (t: string) => {
     if (!typing) return
+    if (rich) return box.current?.replaceAround(rc.before.length - typing.start, rc.after.match(/^[^\s]*[ \t]*/)![0].length, `#${t} `)
     const rest = value.slice(cursor).match(/^[^\s]*[ \t]*/)![0].length // the rest of the word being typed
     const c = typing.start + t.length + 2
     apply(value, { from: typing.start, to: cursor + rest, insert: `#${t} `, start: c, end: c })
     input.current?.focus()
   }
-  const canSend = value.trim().length > 0
+  // the rich box shows a marker just typed ("- ") as an empty item: that alone is nothing to send
+  const canSend = rich ? value.split("\n").some((l) => l.trim() && !isBareMarker(l)) : value.trim().length > 0
   const writing = focused || canSend || !!editing
   /** the format buttons: not while tags or commands are offered there */
   const fmt = formats && sugg.length === 0 && pills.length === 0 && !tagHint
@@ -318,7 +351,38 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       </Enter>
     </View>
   )
-  const field = (
+  /** a key in the field, before the field acts on it; true = dealt with here. `e` = what to stop (the web's own event) */
+  const onKey = (ne: any, e: { preventDefault?: () => void; stopPropagation?: () => void } = ne): boolean => {
+    // web with a real keyboard: Enter sends, Shift+Enter = new line. Never while an IME (pinyin…) is composing:
+    // that Enter picks the candidate. Touch phones keep Enter = new line (no Shift key there).
+    if (!isWeb || ne.isComposing || ne.keyCode === 229) return false
+    const mod = (ne.metaKey || ne.ctrlKey) && !ne.altKey
+    // the "/" commands: Esc closes them (and nothing else); ↑ ↓ move, Enter or Tab picks instead of sending
+    if (slash && cmds.length > 0 && (menu.length > 0 || pills.length > 0)) {
+      const k = ne.key
+      if (k === "Escape") { e.preventDefault?.(); e.stopPropagation?.(); setShut(slash.start); return true }
+      if (keys) {
+        const step = ne.altKey || mod || ne.shiftKey ? 0 : k === "ArrowDown" ? 1 : k === "ArrowUp" ? -1 : 0
+        if (step) { e.preventDefault?.(); setAct({ key: slashKey, i: (on + step + cmds.length) % cmds.length }); return true }
+        if ((k === "Enter" || k === "Tab") && !ne.shiftKey) { e.preventDefault?.(); choose(cmds[on]); return true }
+      }
+    }
+    const f = (MAC ? ne.metaKey : ne.ctrlKey) && !ne.altKey && !ne.shiftKey ? ({ b: "bold", i: "italic", k: "link" } as const)[String(ne.key).toLowerCase() as "b"] : undefined
+    if (f) { e.preventDefault?.(); format(f); return true }
+    if (ne.key !== "Enter") return false
+    if (ne.shiftKey || (!KEYBOARD_ENTER_SENDS && !mod)) {
+      if (rich) return false // the rich box makes its own new line (the next list item…)
+      // a new line: in a list, the next item (done here rather than in onText so undo works)
+      const { text, start, end } = now()
+      const edit = newLine(text, start, end)
+      if (edit) { e.preventDefault?.(); apply(text, edit) }
+      return !!edit
+    }
+    e.preventDefault?.()
+    if (canSend) send()
+    return true
+  }
+  const plainField = (
     <TextInput
       ref={input}
       value={value}
@@ -330,39 +394,33 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       multiline
-      onKeyPress={(e: any) => {
-        // web with a real keyboard: Enter sends, Shift+Enter = new line. Never while an IME (pinyin…) is composing:
-        // that Enter picks the candidate. Touch phones keep Enter = new line (no Shift key there).
-        const ne = e.nativeEvent
-        if (!isWeb || ne.isComposing || ne.keyCode === 229) return
-        const mod = (ne.metaKey || ne.ctrlKey) && !ne.altKey
-        // the "/" commands: Esc closes them (and nothing else); ↑ ↓ move, Enter or Tab picks instead of sending
-        if (slash && cmds.length > 0 && (menu.length > 0 || pills.length > 0)) {
-          const k = ne.key
-          if (k === "Escape") { e.preventDefault?.(); e.stopPropagation?.(); return setShut(slash.start) }
-          if (keys) {
-            const step = ne.altKey || mod || ne.shiftKey ? 0 : k === "ArrowDown" ? 1 : k === "ArrowUp" ? -1 : 0
-            if (step) { e.preventDefault?.(); return setAct({ key: slashKey, i: (on + step + cmds.length) % cmds.length }) }
-            if ((k === "Enter" || k === "Tab") && !ne.shiftKey) { e.preventDefault?.(); return choose(cmds[on]) }
-          }
-        }
-        const f = (MAC ? ne.metaKey : ne.ctrlKey) && !ne.altKey && !ne.shiftKey ? ({ b: "bold", i: "italic", k: "link" } as const)[String(ne.key).toLowerCase() as "b"] : undefined
-        if (f) { e.preventDefault?.(); return format(f) }
-        if (ne.key !== "Enter") return
-        if (ne.shiftKey || (!KEYBOARD_ENTER_SENDS && !mod)) {
-          // a new line: in a list, the next item (done here rather than in onText so undo works)
-          const { text, start, end } = now()
-          const edit = newLine(text, start, end)
-          if (edit) { e.preventDefault?.(); apply(text, edit) }
-          return
-        }
-        e.preventDefault?.()
-        if (canSend) send()
-      }}
+      onKeyPress={(e: any) => { onKey(e.nativeEvent, e) }}
       style={[cjk(classic ? 300 : 400, 15, { color: th.ink, lineHeight: 22 }), { flex: 1, ...(Platform.OS === "web" ? { height: h } : NATIVE_H), marginBottom: !classic ? 7 : compact ? 8 : 11, paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]}
       accessibilityLabel={tr.write}
     />
   )
+  const field = rich && Rich ? (
+    <Rich
+      ref={box}
+      value={value}
+      onChange={onChange}
+      placeholder={tr.writePlaceholder}
+      placeholderColor={classic && !th.dark ? "#5D6575" : th.sub}
+      label={tr.write}
+      maxHeight={maxH}
+      marginBottom={!classic ? 7 : compact ? 8 : 11}
+      tone={th}
+      classic={classic}
+      weight={classic ? 300 : 400}
+      chips={chipCss}
+      focusNow={focused}
+      onKey={onKey}
+      onCaret={setRc}
+      onComposing={setComposing}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    />
+  ) : plainField
   // Classic: the big white pill with a round dark button, "Aa" always beside it; suggestions, the format buttons and
   // "Editing" are small glass pills above it
   if (classic) {

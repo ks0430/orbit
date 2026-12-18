@@ -110,7 +110,7 @@ const FENCE_OPEN = /^\s*```[^`]*$/
 const FENCE_CLOSE = /^\s*```\s*$/
 
 /** closed ``` blocks as [first line, last line]; an unclosed one is plain text */
-function fences(lines: string[]): [number, number][] {
+export function fences(lines: string[]): [number, number][] {
   const out: [number, number][] = []
   for (let i = 0; i < lines.length; i++) {
     if (!FENCE_OPEN.test(lines[i])) continue
@@ -164,6 +164,10 @@ function findTags(masked: string): TagAt[] {
 }
 /** every #tag in the text, not those in code, links or URLs (shared result: don't change it) */
 export const tagsIn = memo((body: string): readonly TagAt[] => (body.includes("#") ? findTags(mask(body)) : []))
+
+/** the bare web addresses in one line (not those in code or inside a [link](…)), for the rich writing box */
+export const urlsIn = (line: string): { start: number; end: number }[] =>
+  atoms(line).filter((a) => a.span.url !== undefined && a.label === undefined).map((a) => ({ start: a.start, end: a.end }))
 
 /** is the position inside code, a link or a URL? */
 export const inAtom = (text: string, pos: number) => text[pos] !== HOLE && mask(text)[pos] === HOLE
@@ -257,12 +261,12 @@ export function parseInline(text: string): Span[] {
 export const ITEM_RE = /^([ \t　]*)([-*•]|\d{1,3}[.)])([ \t ]+|$)(.*)$/
 const DOT_RE = /^([ \t　]*)(•)()(\S.*)$/
 export const CHECK_RE = /^\[([ xX])\](?:\s+(.*))?$/
-const HEAD_RE = /^(#{1,3})[ \t]+(\S.*)$/
-const QUOTE_RE = /^>(?:[ \t]+(.*))?$/
-const HR_RE = /^-{3,}\s*$/
-const width = (ws: string) => [...ws].reduce((n, c) => n + (c === "\t" ? 4 : c === "　" ? 2 : 1), 0)
+export const HEAD_RE = /^(#{1,3})[ \t]+(\S.*)$/
+export const QUOTE_RE = /^>(?:[ \t]+(.*))?$/
+export const HR_RE = /^-{3,}\s*$/
+export const width = (ws: string) => [...ws].reduce((n, c) => n + (c === "\t" ? 4 : c === "　" ? 2 : 1), 0)
 
-const listItem = (l: string) => {
+export const listItem = (l: string) => {
   const m = l.match(ITEM_RE) ?? l.match(DOT_RE)
   return m && m[4].trim() ? m : null
 }

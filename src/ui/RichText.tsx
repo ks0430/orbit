@@ -143,7 +143,7 @@ const long = (b: Block) => "spans" in b && b.spans.reduce((n, x) => n + x.text.l
 
 /** the gap above a block: clearly more than the gap between two lines, so every item and section reads as its own;
  *  most above a title, so it belongs to what follows. `label` / `after` = this block / the one above is a label */
-function space(prev: Block | undefined, b: Block, size: number, label: boolean, after: boolean): number {
+export function space(prev: Block | undefined, b: Block, size: number, label: boolean, after: boolean): number {
   if (!prev) return 0
   if (prev.k === "h") return size * 0.3
   if (b.k === "h" || label) return size * 1.15
@@ -154,7 +154,7 @@ function space(prev: Block | undefined, b: Block, size: number, label: boolean, 
 }
 
 /** the same in Classic: everything a little closer */
-function spaceClassic(prev: Block | undefined, b: Block, size: number): number {
+export function spaceClassic(prev: Block | undefined, b: Block, size: number): number {
   if (!prev) return 0
   if (prev.k === "h") return b.gap ? 5 : 3
   if (b.k === "h") return b.gap ? size * 0.95 : size * 0.6
@@ -164,7 +164,7 @@ function spaceClassic(prev: Block | undefined, b: Block, size: number): number {
 }
 
 /** a short line right above a list ("Before we go") is that list's title: drawn semibold, like a small heading */
-function isLabel(blocks: readonly Block[], i: number): boolean {
+export function isLabel(blocks: readonly Block[], i: number): boolean {
   const b = blocks[i], next = blocks[i + 1], prev = blocks[i - 1]
   if (b.k !== "p" || next?.k !== "li" || next.marker === "" || (prev && prev.k !== "h" && !b.gap && prev.k !== "li")) return false
   const text = b.spans.map((x) => (x.tag ? `#${x.tag}` : x.text)).join("").trim()

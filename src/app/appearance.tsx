@@ -8,6 +8,7 @@ import Animated, { Easing, useAnimatedStyle, useDerivedValue, withTiming } from 
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
 import { PHOTO_OK, removePhoto, savePhoto } from "../lib/photo"
+import { RICH_OK, setRichEditor, useRichEditor } from "../lib/richPref"
 import { CHEMISTRY, ELEMENTS, PRESETS, SPACE, TILE, type BgMode, type ThemeId } from "../lib/themes"
 import { Backdrop } from "../ui/Backdrop"
 import { ASIDE, useDims } from "../ui/compact"
@@ -93,6 +94,7 @@ export default function Appearance() {
   const { w, phone, short, aside } = useDims()
   const bottom = useSafeAreaInsets().bottom
   const [tab, setTab] = useState<BgMode>(look.bg)
+  const rich = useRichEditor()
   const width = phone ? w - 2 * EDGE : aside ? Math.min(w, COLUMN_MAX) - 2 * EDGE - ASIDE : Math.min(w - 2 * EDGE, 560)
   const cols = phone ? 3 : 5, gap = 14, inset = th.classic ? (phone ? 8 : 28) : 0 // the panel around it all
   const tile = Math.floor((width - inset - gap * (cols - 1)) / cols)
@@ -182,6 +184,17 @@ export default function Appearance() {
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 34 }}>
           <Text style={cjk(400, 15.5, { color: th.ink })}>{t.showElement}</Text>
           <Switch on={look.element} label={t.showElement} onPress={() => setLook({ element: !look.element })} />
+        </View>
+      </>}
+      {/* web only: the writing box shows Markdown as it is typed (ui/RichField); off until turned on */}
+      {RICH_OK && <>
+        <Divider gap={20} />
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 34, gap: 16 }}>
+          <View style={{ flexShrink: 1 }}>
+            <Text style={cjk(400, 15.5, { color: th.ink })}>{t.richEditor}</Text>
+            <Text style={font(400, 12.5, { color: th.sub, marginTop: 3 })}>{t.richEditorNote}</Text>
+          </View>
+          <Switch on={rich} label={t.richEditor} onPress={() => setRichEditor(!rich)} />
         </View>
       </>}
     </>

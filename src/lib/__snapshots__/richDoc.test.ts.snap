@@ -1,0 +1,148 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`round trip > only the spelling of markers changes, and only in these 1`] = `
+[
+  [
+    "a **b** c *d* e _f_ g ~~h~~ i \`j\`",
+    "a **b** c *d* e *f* g ~~h~~ i \`j\`",
+  ],
+  [
+    "**[b](https://example.com)**",
+    "[**b**](https://example.com)",
+  ],
+  [
+    "Plan for the week
+- first item
+- second item
+
+
+Next
+* a
+• b
+•c",
+    "Plan for the week
+- first item
+- second item
+
+
+Next
+* a
+• b
+• c",
+  ],
+  [
+    "- a
+  - b
+    - c
+      - d
+- e",
+    "- a
+  - b
+    - c
+    - d
+- e",
+  ],
+  [
+    "1. a
+   - b
+2. c
+
+3) d",
+    "1. a
+  - b
+2. c
+
+3) d",
+  ],
+  [
+    "- [ ] a
+- [x] b
+- [X] c
+- [x](https://example.com)",
+    "- [ ] a
+- [x] b
+- [x] c
+- [x](https://example.com)",
+  ],
+  [
+    "	- a
+		- b",
+    "- a
+  - b",
+  ],
+  [
+    "> a
+> b
+>
+> c
+d",
+    "> a
+> b
+> 
+> c
+d",
+  ],
+  [
+    "1. first
+   - under it
+     - and deeper
+2. second
+3. third",
+    "1. first
+  - under it
+    - and deeper
+2. second
+3. third",
+  ],
+  [
+    "- [ ] open
+- [x] done
+- [X] done too
+  - [x] nested done
+- [ ] last",
+    "- [ ] open
+- [x] done
+- [x] done too
+  - [x] nested done
+- [ ] last",
+  ],
+  [
+    "* star
+* bullets
+• dot
+•nospace",
+    "* star
+* bullets
+• dot
+• nospace",
+  ],
+  [
+    "- a
+    - four spaces
+        - eight",
+    "- a
+  - four spaces
+    - eight",
+  ],
+  [
+    "> a quote
+> on two lines
+>
+> and a third
+after",
+    "> a quote
+> on two lines
+> 
+> and a third
+after",
+  ],
+  [
+    "**bold** *italic* _italic_ ~~strike~~ \`code\` [text](https://example.com)",
+    "**bold** *italic* *italic* ~~strike~~ \`code\` [text](https://example.com)",
+  ],
+  [
+    "a \`\` code with \` tick \`\` b",
+    "a \`\`code with \` tick\`\` b",
+  ],
+]
+`;

@@ -125,6 +125,8 @@ const en = {
   blur: "Blur",
   dim: "Dim",
   showElement: "Show the element",
+  richEditor: "Rich writing box (beta)",
+  richEditorNote: "Formats as you type. Web only for now.",
   // timeline
   views: { list: "List", sessions: "Sessions", tags: "Tags", chat: "Chat" },
   scopes: { day: "Day", week: "Week", month: "Month" },
@@ -318,6 +320,8 @@ const zh: Strings = {
   blur: "模糊",
   dim: "变淡",
   showElement: "显示主题元素",
+  richEditor: "所见即所得输入（测试版）",
+  richEditorNote: "边写边显示格式。目前只在网页版。",
   views: { list: "列表", sessions: "分段", tags: "标签", chat: "对话" },
   scopes: { day: "日", week: "周", month: "月" },
   today: "今天",
