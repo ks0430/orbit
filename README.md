@@ -55,6 +55,8 @@ Needs the personal AWS account's credentials in the environment (`AWS=` can poin
 ```bash
 infra/setup.sh        # re-runnable: table, bucket, CloudFront, Cognito, Lambda + URL; writes infra.json
 infra/deploy-web.sh   # builds the web app and uploads it (also re-run setup.sh after Lambda changes)
+infra/preview.sh      # once: a second web address for reviewing a branch before it goes live (writes infra.preview.json)
+infra/deploy-web.sh preview   # uploads the checked-out branch there; it uses the live sign-in and the live notes
 ```
 
 ## Sign-in
