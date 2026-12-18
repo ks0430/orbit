@@ -88,3 +88,29 @@ describe("undo and redo", () => {
     expect(same(note("a"), note("a", { status: "todo" }))).toBe(false)
   })
 })
+
+describe("moving a note is a step too", () => {
+  const moved = (n: Note, at: number): Note => ({ ...n, at, log: [...(n.log ?? []), { t: at, k: "move", from: n.at ?? n.created }], updated: at })
+  it("a move changes neither words nor status, and is still a change", () => {
+    const a = note("call the bank", { status: "todo" }), b = moved(a, 500)
+    expect(same(a, b)).toBe(false)
+    expect(same(b, { ...b, updated: 900 })).toBe(true)
+    expect(same(b, moved(b, 500))).toBe(false) // the same place, one more line in the log
+    expect(same(a, { ...a, log: [] })).toBe(true) // an empty log is no log
+  })
+  it("undo puts the note back on its day, redo moves it again: one step each", () => {
+    const s = store()
+    const a = note("call the bank", { status: "todo" })
+    s.put(a)
+    s.put(moved(a, 500))
+    expect(s.h.past).toHaveLength(2)
+    expect(s.go("undo")).toBe("move")
+    expect((s.rows.a as Note).at).toBeUndefined()
+    expect((s.rows.a as Note).log).toBeUndefined()
+    expect(s.rows.a).toMatchObject({ body: "call the bank", status: "todo", updated: 99 })
+    expect(s.go("redo")).toBe("move")
+    expect(s.rows.a).toMatchObject({ at: 500, log: [{ t: 500, k: "move", from: 1 }] })
+    expect(s.go("undo")).toBe("move")
+    expect(s.go("undo")).toBe("add")
+  })
+})

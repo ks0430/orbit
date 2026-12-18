@@ -6,7 +6,7 @@ import Svg, { Circle, Defs, Line } from "react-native-svg"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { dayPhase } from "../lib/moon"
-import { arcLine, countsByDay, dayKey, hourOf, monthGrid, monthMood, notesInRange, type Note, type Session } from "../lib/notes"
+import { arcLine, countsByDay, dayKey, hourOf, monthGrid, monthMood, notesInRange, shownAt, type Note, type Session } from "../lib/notes"
 import { ClassicMonth, ClassicWeek } from "./ClassicZoom"
 import { useDims } from "./compact"
 import { Surface } from "./Glass"
@@ -94,7 +94,7 @@ function PlainMonth({ notes, month, today, onDay }: MonthProps) {
   const L = dates.letters(lang)
   const d0 = new Date(month)
   const inMonth = notesInRange(notes, new Date(d0.getFullYear(), d0.getMonth(), 1).getTime(), new Date(d0.getFullYear(), d0.getMonth() + 1, 1).getTime())
-  const max = Math.max(0, ...inMonth.map((n) => counts.get(dayKey(n.created)) ?? 0))
+  const max = Math.max(0, ...inMonth.map((n) => counts.get(dayKey(shownAt(n))) ?? 0))
   const mood = monthMood(inMonth)
   const [a, and, end] = t.mood(mood.weekend)
   const rowH = short ? 52 : 59
