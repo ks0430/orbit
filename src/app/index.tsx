@@ -63,6 +63,13 @@ const web = Platform.OS === "web"
 /** web: the scrolling element itself (its position is exact, events come late) */
 const node = (s: ScrollViewInstance | null) => (web ? (((s as any)?.getScrollableNode?.() ?? null) as HTMLElement | null) : null)
 
+/** where the notes page was when another page opened (Recap, Board, ...): it comes back there */
+let left: { scope: Span; date: number } | null = null
+/** the saved tag filter ("[...]"), [] when there is none or it is not readable */
+function readFilter(v: string | null): string[] {
+  try { const f = v ? JSON.parse(v) : []; return Array.isArray(f) ? f.filter((x) => typeof x === "string") : [] } catch { return [] }
+}
+
 export default function Timeline() {
   const s = useStore()
   const toast = useToast()
@@ -71,9 +78,10 @@ export default function Timeline() {
   // opened from a Recap bar: the day is taken once, so reloading later starts at today again
   useEffect(() => { if (params.from) router.setParams({ date: undefined, view: undefined, from: undefined }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const today = startOfDay(Date.now())
-  const [date, setDate] = useState(() => (params.date && parseDayKey(params.date)) || today)
-  const [scope, setScope] = useState<Span>(isSpan(params.scope) ? params.scope : "day")
-  const [view, setView] = useState<DayView>(() => initialDayView(params.view, null))
+  // back from Recap, Board or Appearance: the page opens on the span and day it was left on (kept while the app is open)
+  const [date, setDate] = useState(() => (params.date && parseDayKey(params.date)) || (left && !params.scope ? left.date : today))
+  const [scope, setScope] = useState<Span>(isSpan(params.scope) ? params.scope : params.date ? "day" : left?.scope ?? "day")
+  const [view, setView] = useState<DayView>(() => initialDayView(params.view, prefs.peek("dayView"), prefs.peek("sessionsMode")))
   const [dir, setDir] = useState(0)
   const [wantSession, setWantSession] = useState<string | null>(params.session ?? null)
   // a note picked in Week or Month: its day opens with that note in sight (`landAt` while the day is landing)
@@ -93,7 +101,7 @@ export default function Timeline() {
   const [search, setSearch] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
   // the tag filter: global (every day / week / month view), notes with ANY of these tags; [] = off
-  const [filter, setFilterRaw] = useState<string[]>([])
+  const [filter, setFilterRaw] = useState<string[]>(() => readFilter(prefs.peek("tagFilter")))
   const [filterMenu, setFilterMenu] = useState(false)
   const scroll = useRef<ScrollViewInstance>(null)
   const th = useTheme()
@@ -169,12 +177,11 @@ export default function Timeline() {
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    prefs.get("tagFilter").then((v) => {
-      try { const f = v ? JSON.parse(v) : []; if (Array.isArray(f)) setFilterRaw(f.filter((x) => typeof x === "string")) } catch {}
-    })
+    prefs.get("tagFilter").then((v) => { const f = readFilter(v); setFilterRaw((x) => (x.join("\n") === f.join("\n") ? x : f)) })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const setFilter = (f: string[]) => { setFilterRaw(f); prefs.set("tagFilter", f.length ? JSON.stringify(f) : null) }
 
+  useEffect(() => { left = { scope, date } }, [scope, date])
   // leaving the day / view / scope (or opening search) ends select mode; Esc cancels it on web
   useEffect(() => setSelected(null), [date, view, scope, search != null])
   useEffect(() => {
