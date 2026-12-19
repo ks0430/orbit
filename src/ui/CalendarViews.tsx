@@ -100,7 +100,8 @@ function Num({ day, size, today, picked, faint, c, label }: { day: number; size:
 }
 
 const letters = (lang: "en" | "zh") => { const L = dates.letters(lang); return [...L.slice(1), L[0]] }
-const words = (n: Note, none: string) => firstLine(n.body) || none
+// a note of files only shows its first file's name
+const words = (n: Note, none: string) => firstLine(n.body) || n.files?.[0]?.name || none
 
 // ---------------------------------------------------------------- Month
 

@@ -2,7 +2,7 @@
  * Sample notes for the demo (web ?demo=1) and screenshots: trading-learning thoughts like the mockups,
  * 6 – 15 Dec 2026. Never synced (the "demo" namespace has no account).
  */
-import type { Note, Status } from "./notes"
+import type { Note, NoteFile, Status } from "./notes"
 
 type K = [day: number, time: string, body: string, status?: Status]
 /** one structured note: shows headings, lists, a checklist, a quote and a link */
@@ -82,6 +82,10 @@ const POOL: [string, string?][] = [
   ["财报前不要重仓"],
 ]
 
+const fid = (n: number) => `d0000000-0000-4000-8000-${String(n).padStart(12, "0")}`
+export const DEMO_PICTURES: NoteFile[] = [1, 2, 3, 4, 5].map((n) => ({ id: fid(n), name: `coast-0${n}.jpg`, type: "image/jpeg", size: [412, 356, 388, 371, 405][n - 1] * 1024, w: 1600, h: 1200, thumb: true }))
+export const DEMO_PDF: NoteFile = { id: fid(9), name: "Water bill Q4.pdf", type: "application/pdf", size: 212 * 1024 }
+
 /** day -> sessions as [start hour, notes in the session] */
 const FILL: Record<number, [number, number][]> = {
   6: [[20.5, 5], [22.8, 4]],
@@ -127,6 +131,9 @@ export function demoNotes(): Note[] {
     id: "kmoved", body: "Renew the car insurance", created: written, updated: moved, status: "doing", at: moved,
     log: [{ t: at(14, 10, 43), k: "status", s: "todo" }, { t: at(14, 16, 40), k: "status", s: "doing" }, { t: moved, k: "move", from: written }],
   })
+  // two notes with files: a few pictures, and a PDF. Their bytes are drawn when the demo starts (lib/fileIO: seedDemoFiles)
+  out.push({ id: "kfiles1", body: "Photos from the coast walk #travel", created: at(15, 11, 46), updated: at(15, 11, 46), files: DEMO_PICTURES })
+  out.push({ id: "kfiles2", body: "Water bill arrived, due 22 Dec #bills", created: at(15, 11, 52), updated: at(15, 11, 52), files: [DEMO_PDF] })
   // the 13th's two key notes sit inside its sessions
   return out
 }

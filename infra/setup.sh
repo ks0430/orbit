@@ -7,7 +7,8 @@
 #     + Google as an identity provider if it was added with infra/google.sh
 #   Lambda orbit-api + function URL, and its role
 # Writes infra.json (ids and URLs only, no secrets). If the preview site exists (infra/preview.sh), run that again
-# afterwards: this script resets the sign-in callback list and the API origins to the live site only.
+# afterwards: this script resets the sign-in callback list and the API origins to the live site only. Then run
+# infra/files.sh again too: this script writes the API's settings and infra.json without the files bucket.
 # Needs: AWS credentials for the personal account in the environment.
 set -euo pipefail
 AWS=${AWS:-aws}

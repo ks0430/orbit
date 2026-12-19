@@ -9,8 +9,11 @@ import { config } from "./config"
 import { db } from "./db"
 import type { Row } from "./db.types"
 import { demoNotes } from "./demo"
+import { seedDemoFiles } from "./fileIO"
+import { filesSession } from "./fileLinks"
+import { cleanFiles, sameFiles } from "./files"
 import { EMPTY, move, record, what, type Change, type What } from "./history"
-import { markDeleted, moveToDay, newId, renameTag, withStatus, type Note, type Status, type TagState } from "./notes"
+import { markDeleted, moveToDay, newId, renameTag, withStatus, type Note, type NoteFile, type Status, type TagState } from "./notes"
 import { prefs } from "./prefs"
 import { secure } from "./secure"
 import { refresh as refreshTokens, type Tokens } from "./tokens"
@@ -27,8 +30,10 @@ type Ctx = {
   tags: Record<string, TagState>
   sync: SyncState
   lastAdded: string | null
-  add(body: string): Note
-  edit(id: string, body: string): () => void
+  /** `files` = what is attached to it (lib/files.ts) */
+  add(body: string, files?: NoteFile[]): Note
+  /** new words, and (when given) the files it has from now on: [] takes them all off, undefined leaves them */
+  edit(id: string, body: string, files?: NoteFile[]): () => void
   remove(id: string): () => void
   /** one batched soft delete; the undo restores them all */
   removeMany(ids: string[]): () => void
@@ -92,8 +97,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     ;(async () => {
       if (isDemo()) {
+        const sample = demoNotes()
+        seedDemoFiles(sample.flatMap((n) => n.files ?? [])) // their bytes are drawn here, in this page's memory
         await db.clear("demo")
-        await db.put("demo", demoNotes().map((n) => ({ kind: "note", id: n.id, data: n, dirty: false })))
+        await db.put("demo", sample.map((n) => ({ kind: "note", id: n.id, data: n, dirty: false })))
         await loadNs("demo")
         return setMode("demo")
       }
@@ -198,6 +205,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const local = cur[k]
           if (local && local.data.updated >= s.updated) continue
           const { kind, id, ...data } = s
+          if (kind === "note" && data.files) data.files = cleanFiles(data.files)
           if (kind === "note") changed.push({ kind, id, data: { id, ...data }, dirty: false })
           else if (kind === "tag") changed.push({ kind, id, data: { name: id, ...data }, dirty: false })
         }
@@ -254,18 +262,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const noteRow = (n: Note): Row => ({ kind: "note", id: n.id, data: n, dirty: true })
   const get = (id: string) => rowsRef.current[`note:${id}`]?.data as Note | undefined
 
-  const add = useCallback((body: string) => {
+  const add = useCallback((body: string, files?: NoteFile[]) => {
     const t = Date.now()
-    const n: Note = { id: newId(), body, created: t, updated: t }
+    const n: Note = { id: newId(), body, created: t, updated: t, ...(files?.length ? { files } : {}) }
     setLastAdded(n.id)
     setTimeout(() => setLastAdded((x) => (x === n.id ? null : x)), 1800) // only the slide-in + glow
     write([noteRow(n)])
     return n
   }, [write])
 
-  const edit = useCallback((id: string, body: string) => {
+  const edit = useCallback((id: string, body: string, files?: NoteFile[]) => {
     const n = get(id)
-    return n && n.body !== body ? write([noteRow({ ...n, body, updated: Date.now() })]) : () => {}
+    if (!n) return () => {}
+    const { files: had, ...rest } = n
+    const keep = files === undefined ? had : files
+    if (n.body === body && sameFiles(had, keep)) return () => {}
+    return write([noteRow({ ...rest, body, ...(keep?.length ? { files: keep } : {}), updated: Date.now() })])
   }, [write])
 
   const remove = useCallback((id: string) => {
@@ -317,6 +329,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [write])
 
   // ---- account ----
+  // the files' addresses and uploads ask as whoever is signed in (lib/fileLinks)
+  filesSession.mode = mode
+  filesSession.token = access
+
   const signedIn = useCallback(async (t: Tokens) => {
     await secure.set(TOKENS, JSON.stringify(t))
     const was = ns.current

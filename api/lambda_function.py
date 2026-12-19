@@ -8,16 +8,32 @@ Storage: DynamoDB table `orbit` (on demand), partition key `pk`, sort key `sk`.
   pk="user#<sub>"  sk="note#<id>"   body, created (ms), updated (ms), deleted (bool), status ("todo" | "doing" | "done", optional),
                                     at (ms, optional: where a note moved to another day stands; absent = created),
                                     log (optional: up to 40 events, oldest first, each {t (ms), k: "status", s?: status}
-                                    or {t (ms), k: "move", from (ms)}; anything else in it is dropped)
+                                    or {t (ms), k: "move", from (ms)}; anything else in it is dropped),
+                                    files (optional: up to 10 attachments, each {id, name, type, size, w?, h?, thumb?};
+                                    anything else in it is dropped. The bytes are in S3, see below)
   pk="user#<sub>"  sk="tag#<name>"  state ("keep" | "archived"), merged_into, color ("#RRGGBB", optional), updated, deleted
   pk="user#<sub>"  sk="profile"     email, first_seen
 
 Sync is last-write-wins on `updated` (ms); deletes are soft (deleted=true, kept so other devices learn of them).
+A change replaces the whole row: a field the client leaves out (status, at, log, files) is gone afterwards. The app sends
+a note with every field it got from here, so an app version that does not know a field still carries it along.
+
+Files: the private bucket FILES_BUCKET (infra/files.sh). An attachment is `u/<sub>/<file id>/<name>`, its small picture
+`u/<sub>/<file id>/thumb.jpg`. Nothing in it is public and the bytes never pass through here: the app asks for a
+short-lived signed address to send a file to (its exact size and type are part of the signature, so nothing bigger or
+of another kind can be sent to it) or to read one from. A key is always built here from the caller's own `sub`, the
+file's id and its name: a key is never taken from the client, so nobody can reach another user's files.
 
 Routes:
   GET  /me                      who this token is
   POST /sync {since, changes}   upsert my changes (newer wins), return everything changed on the server since `since`
   GET  /notes                   all my notes (incl. soft-deleted), for scripts
+  POST /files/upload {files: [{id, name, type, size, thumb?, thumbSize?}]}   (at most 10)
+                                -> {files: [{id, name, type, size, url, thumbUrl?}], expires}: where to PUT each one
+                                (with exactly this content-type and size; the thumb is image/jpeg of thumbSize bytes)
+  POST /files/links {files: [{id, name, thumb?, download?}]}                 (at most 60)
+                                -> {links: [{id, thumb, download, url}], expires}: where to GET each one for the next
+                                hour. Pictures open in the browser, anything else (and `download`) comes as a download
   POST /ai/titles {sessions}    hook: session titles; M1 returns null titles (the app uses its local fallback)
   POST /ai/summary {tag, notes} hook: one-line tag summary; M1 returns null
 """
@@ -25,12 +41,16 @@ import base64
 import hashlib
 import json
 import os
+import re
 import time
+import unicodedata
+import urllib.parse
 import urllib.request
 from decimal import Decimal
 
 import boto3
 from boto3.dynamodb.conditions import Key
+from botocore.config import Config
 
 REGION = os.environ.get("AWS_REGION", "ap-southeast-2")
 TABLE = boto3.resource("dynamodb").Table(os.environ.get("TABLE", "orbit"))
@@ -38,12 +58,22 @@ POOL_ID = os.environ.get("POOL_ID", "")
 CLIENT_ID = os.environ.get("CLIENT_ID", "")
 ISSUER = f"https://cognito-idp.{REGION}.amazonaws.com/{POOL_ID}"
 
-NOTE_FIELDS = {"body", "created", "updated", "deleted", "status", "at", "log"}
+FILES_BUCKET = os.environ.get("FILES_BUCKET", "")
+
+NOTE_FIELDS = {"body", "created", "updated", "deleted", "status", "at", "log", "files"}
 TAG_FIELDS = {"state", "merged_into", "color", "updated", "deleted"}
 STATUSES = {"todo", "doing", "done"}
 MAX_BODY = 20000
 MAX_LOG = 40
 MAX_CHANGES = 500
+MAX_FILES = 10  # on one note, and in one /files/upload call
+MAX_LINKS = 60  # in one /files/links call
+MAX_FILE = 25 * 1024 * 1024
+MAX_THUMB = 300 * 1024
+MAX_NAME = 120
+MAX_SIDE = 100000  # a picture's width or height in px
+UPLOAD_TTL = 600  # seconds an address to send a file to is good for
+LINK_TTL = 3600  # and one to read it from
 
 
 def _json(obj, status=200):
@@ -143,11 +173,13 @@ def _clean(kind, c):
         out["created"] = int(out.get("created") or 0)
         if out.get("status") not in STATUSES:
             out.pop("status", None)
-        at, log = _ms(out.pop("at", None)), _log(out.pop("log", None))
+        at, log, files = _ms(out.pop("at", None)), _log(out.pop("log", None)), _files(out.pop("files", None))
         if at is not None:
             out["at"] = at
         if log:
             out["log"] = log
+        if files:
+            out["files"] = files
     else:
         color = out.get("color")
         if not (isinstance(color, str) and len(color) == 7 and color[0] == "#" and all(ch in "0123456789abcdefABCDEF" for ch in color[1:])):
@@ -155,6 +187,158 @@ def _clean(kind, c):
     out["updated"] = int(out.get("updated") or 0)
     out["deleted"] = bool(out.get("deleted", False))
     return out
+
+
+# ---- files ----
+_FILE_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")  # all three: fullmatch, a "$" would let a line end through
+_SUB = re.compile(r"[A-Za-z0-9-]{1,64}")
+_MIME = re.compile(r"[a-z0-9][a-z0-9!#$&^_.+-]{0,62}/[a-z0-9][a-z0-9!#$&^_.+-]{0,62}")
+# kinds a browser shows by itself; SVG is not one of them here (it can carry scripts): it comes as a download
+INLINE = {"jpg", "jpeg", "png", "gif", "webp", "avif", "bmp"}
+THUMB = "thumb.jpg"
+
+
+def _file_id(v):
+    """a file's id as the app makes it (a uuid, lower case), or None"""
+    return v if isinstance(v, str) and _FILE_ID.fullmatch(v) else None
+
+
+def _safe_name(v):
+    """a file's name as it is kept and as it stands in its key: no folders, no control or invisible characters, at most
+    MAX_NAME characters (the ending stays), never empty and never the thumb's own name. Cleaning a clean name changes nothing"""
+    s = v.replace("\\", "/").rsplit("/", 1)[-1] if isinstance(v, str) else ""
+    s = "".join(ch for ch in s if unicodedata.category(ch)[0] != "C" and unicodedata.category(ch) not in ("Zl", "Zp"))
+    s = unicodedata.normalize("NFC", s).strip(" .")
+    if len(s) > MAX_NAME:
+        stem, dot, ext = s.rpartition(".")
+        s = (stem[: MAX_NAME - len(ext) - 1] + "." + ext) if dot and 0 < len(ext) <= 16 else s[:MAX_NAME]
+        s = s.strip(" .")
+    if not s:
+        return "file"
+    return "_" + s[: MAX_NAME - 1] if s.lower() == THUMB else s
+
+
+def _mime(v):
+    """a content type we are willing to sign (no parameters, lower case), else the neutral one"""
+    s = v.strip().lower() if isinstance(v, str) else ""
+    return s if _MIME.fullmatch(s) else "application/octet-stream"
+
+
+def _size(v, most):
+    """a size in bytes as an int from 1 to `most`, or None"""
+    if isinstance(v, bool) or not isinstance(v, (int, float, Decimal)) or v != v or not 0 < v <= most or v != int(v):
+        return None
+    return int(v)
+
+
+def _key(sub, file_id, name, thumb=False):
+    """where a file is kept. Always under the caller's own `u/<sub>/`; None if any part is not what it should be"""
+    if not (isinstance(sub, str) and _SUB.fullmatch(sub)) or not _file_id(file_id):
+        return None
+    return f"u/{sub}/{file_id}/{THUMB if thumb else _safe_name(name)}"
+
+
+def _files(v):
+    """a note's attachments with only the keys and kinds we know, the first MAX_FILES of them (an id once)"""
+    out, seen = [], set()
+    for f in v if isinstance(v, list) else []:
+        if not isinstance(f, dict):
+            continue
+        fid, size = _file_id(f.get("id")), _size(f.get("size"), MAX_FILE)
+        if not fid or fid in seen or size is None or not isinstance(f.get("name"), str):
+            continue
+        seen.add(fid)
+        item = {"id": fid, "name": _safe_name(f["name"]), "type": _mime(f.get("type")), "size": size}
+        w, h = _size(f.get("w"), MAX_SIDE), _size(f.get("h"), MAX_SIDE)
+        if w and h:
+            item["w"], item["h"] = w, h
+        if f.get("thumb") is True:
+            item["thumb"] = True
+        out.append(item)
+        if len(out) == MAX_FILES:
+            break
+    return out
+
+
+def _disposition(name, download):
+    """the Content-Disposition a file is read with: a picture shows in the browser, anything else is a download"""
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if not download and ext in INLINE:
+        return "inline"
+    plain = "".join(ch if 32 <= ord(ch) < 127 and ch not in '"\\%' else "_" for ch in name)
+    return f"attachment; filename=\"{plain}\"; filename*=UTF-8''{urllib.parse.quote(name, safe='')}"
+
+
+_S3 = None
+
+
+def _s3():
+    """S3 for signing only (signature v4, this region's own endpoint, the bucket in the host name)"""
+    global _S3
+    if _S3 is None:
+        kw = {"signature_version": "s3v4", "s3": {"addressing_style": "virtual"}}
+        try:  # newer SDKs add a checksum to a signed address unless told not to; a browser could not send it
+            cfg = Config(request_checksum_calculation="when_required", response_checksum_validation="when_required", **kw)
+        except TypeError:
+            cfg = Config(**kw)
+        _S3 = boto3.client("s3", region_name=REGION, endpoint_url=f"https://s3.{REGION}.amazonaws.com", config=cfg)
+    return _S3
+
+
+def _put_url(key, ctype, size):
+    """an address to PUT exactly `size` bytes of `ctype` to: both are signed, so nothing else is accepted there"""
+    return _s3().generate_presigned_url("put_object", HttpMethod="PUT", ExpiresIn=UPLOAD_TTL,
+                                        Params={"Bucket": FILES_BUCKET, "Key": key, "ContentType": ctype, "ContentLength": size})
+
+
+def _get_url(key, disposition):
+    return _s3().generate_presigned_url("get_object", HttpMethod="GET", ExpiresIn=LINK_TTL,
+                                        Params={"Bucket": FILES_BUCKET, "Key": key, "ResponseContentDisposition": disposition})
+
+
+def files_upload(sub, body):
+    files = body.get("files") if isinstance(body, dict) else None
+    if not FILES_BUCKET:
+        return _json({"error": "files are not set up"}, 503)
+    if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
+        return _json({"error": f"files must be a list of 1 to {MAX_FILES}"}, 400)
+    out = []
+    for f in files:
+        if not isinstance(f, dict) or not isinstance(f.get("name"), str):
+            return _json({"error": "bad file"}, 400)
+        name, ctype = _safe_name(f["name"]), _mime(f.get("type"))
+        key = _key(sub, f.get("id"), name)
+        if not key:
+            return _json({"error": "bad file id"}, 400)
+        size = _size(f.get("size"), MAX_FILE)
+        if size is None:
+            return _json({"error": "too large", "max": MAX_FILE}, 413)
+        item = {"id": f["id"], "name": name, "type": ctype, "size": size, "url": _put_url(key, ctype, size)}
+        if f.get("thumb") is True:
+            tsize = _size(f.get("thumbSize"), MAX_THUMB)
+            if tsize is None:
+                return _json({"error": "thumb too large", "max": MAX_THUMB}, 413)
+            item["thumbUrl"] = _put_url(_key(sub, f["id"], name, True), "image/jpeg", tsize)
+        out.append(item)
+    return _json({"files": out, "expires": UPLOAD_TTL})
+
+
+def files_links(sub, body):
+    files = body.get("files") if isinstance(body, dict) else None
+    if not FILES_BUCKET:
+        return _json({"error": "files are not set up"}, 503)
+    if not isinstance(files, list) or not 1 <= len(files) <= MAX_LINKS:
+        return _json({"error": f"files must be a list of 1 to {MAX_LINKS}"}, 400)
+    out = []
+    for f in files:
+        f = f if isinstance(f, dict) else {}
+        thumb, download = f.get("thumb") is True, f.get("download") is True
+        name = _safe_name(f.get("name"))
+        key = _key(sub, f.get("id"), name, thumb) if isinstance(f.get("name"), str) else None
+        # one that is not ours to sign gets no address; the others still get theirs
+        url = _get_url(key, _disposition(THUMB if thumb else name, download)) if key else None
+        out.append({"id": f.get("id") if key else None, "thumb": thumb, "download": download, "url": url})
+    return _json({"links": out, "expires": LINK_TTL})
 
 
 def _put_newer(pk, sk, item):
@@ -236,6 +420,10 @@ def handler(event, context):
         return sync(pk, body)
     if path == "/notes" and method == "GET":
         return _json({"notes": [r for r in (_row(i) for i in _all(pk)) if r and r["kind"] == "note"]})
+    if path == "/files/upload" and method == "POST":
+        return files_upload(claims["sub"], body)
+    if path == "/files/links" and method == "POST":
+        return files_links(claims["sub"], body)
     # AI hooks: the app calls these and falls back to local titles when they return null.
     # To turn on: call Claude Haiku here with a personal Anthropic key from SSM (none exists yet).
     if path == "/ai/titles" and method == "POST":

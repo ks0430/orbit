@@ -19,7 +19,13 @@ export type Note = {
   at?: number
   /** what happened to it since it was written, oldest first: status changes and moves (at most LOG_MAX) */
   log?: LogEvent[]
+  /** files and pictures attached to it (at most FILES_MAX, lib/files.ts); the bytes are kept apart, in the account's file store */
+  files?: NoteFile[]
 }
+
+/** one attachment: `id` (a uuid) and `name` say where its bytes are kept; `w` / `h` = a picture's size in px;
+ *  `thumb` = a small square of it was kept too, for the list */
+export type NoteFile = { id: string; name: string; type: string; size: number; w?: number; h?: number; thumb?: boolean }
 
 /** a status change (`s` absent = the status was taken off), or a move (`from` = where it stood before) */
 export type LogEvent = { t: number; k: "status"; s?: Status } | { t: number; k: "move"; from: number }
@@ -363,7 +369,8 @@ export function firstLine(body: string): string {
 export function fallbackTitle(notes: Note[]): string {
   const first = notes.find((n) => stripTrailingTags(n.body).trim()) ?? notes[0]
   const text = firstLine(stripTrailingTags(first?.body ?? ""))
-  if (!text) return "Untitled"
+  // notes of files only: the first file's name
+  if (!text) return notes.find((n) => n.files?.length)?.files![0].name || "Untitled"
   const start = text.split(/[。！？!?]/)[0].trim() || text
   const cjk = /[㐀-鿿]/.test(start)
   if (cjk) return start.length > 12 ? `${start.slice(0, 12)}…` : start

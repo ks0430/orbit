@@ -24,6 +24,8 @@ import {
 } from "../lib/notes"
 import { CARET, type Tone } from "../lib/themes"
 import { asSheet, staysPut, stripTop, type Place } from "../lib/tray"
+import { useAddToNote, useAttachments } from "../ui/Attach"
+import { FileViewer } from "../ui/FileViewer"
 import { useTrayOpen } from "../lib/trayPref"
 import { Backdrop } from "../ui/Backdrop"
 import { Calendar } from "../ui/Calendar"
@@ -72,6 +74,8 @@ export default function Timeline() {
   const wantNote = useRef<string | null>(null), landAt = useRef<string | null>(null)
   const [draft, setDraft] = useState("")
   const [editing, setEditing] = useState<Note | null>(null)
+  const att = useAttachments() // the files chosen for the note being written (or edited)
+  const addTo = useAddToNote() // "Add file" on a note that is there already
   // the note whose options are open (wide screens: a popup above the writing box, or right above the note it would cover
   // there; phones and the apps: a sheet from the bottom), and the place (lib/tray) where the note is drawn
   const [picked, setPicked] = useState<{ place: Place; id: string } | null>(null)
@@ -208,17 +212,20 @@ export default function Timeline() {
 
   // ---- writing ----
   const send = (extra: string[] = []) => {
-    const body = withAutoTags(tidyDraft(draft), editing ? [] : extra)
-    if (!draft.trim()) return
+    const files = att.files()
+    const body = withAutoTags(tidyDraft(draft), editing ? [] : extra).trimStart()
+    if (!draft.trim() && !files.length) return // a note may be files alone
     if (editing) {
-      const undo = s.edit(editing.id, body)
+      const undo = s.edit(editing.id, body, files)
+      att.restore()
       setEditing(null)
       setDraft("")
       prefs.get("draftBeforeEdit").then((d) => { setDraft(d ?? ""); prefs.set("draftBeforeEdit", null) })
       toast(t.noteEdited, undo)
       return
     }
-    s.add(body)
+    s.add(body, files)
+    att.clear()
     setDraft("")
     if (scope !== "day" || dayKey(date) !== dayKey(today)) {
       setScope("day")
@@ -233,9 +240,11 @@ export default function Timeline() {
     prefs.set("draftBeforeEdit", draft || null)
     setEditing(n)
     setDraft(n.body)
+    att.load(n.files ?? []) // its files wait above the words, each with its x
   }
   const cancelEdit = () => {
     setEditing(null)
+    att.restore()
     prefs.get("draftBeforeEdit").then((d) => { setDraft(d ?? ""); prefs.set("draftBeforeEdit", null) })
   }
   const del = (n: Note) => {
@@ -364,6 +373,7 @@ export default function Timeline() {
       setDate(to)
     },
     onEdit: startEdit, onDelete: del, onSelect: startSelect,
+    onAttach: (n) => { setTray(null); addTo(n) },
     onText: (n) => { setTray(null); setTextOf(n) },
     onCopy: (n) => { setTray(null); rememberCopy(n.body); Clipboard.setStringAsync(unmark(n.body)); toast(t.copied) },
   }
@@ -446,7 +456,7 @@ export default function Timeline() {
   const filterBtn = <IconButton icon="filter" on={filter.length > 0} badge={!phone && !chipsFit ? filter.length : undefined} label={t.filterTags} onPress={() => (Keyboard.dismiss(), setFilterMenu(true))} />
   const searchBtn = <IconButton icon="search" label={t.search} onPress={() => setSearch("")} />
   const q = search?.trim().toLowerCase() ?? ""
-  const results = q ? all.filter((n) => n.body.toLowerCase().includes(q) || plain(n.body).toLowerCase().includes(q)).reverse().slice(0, 60) : []
+  const results = q ? all.filter((n) => n.body.toLowerCase().includes(q) || plain(n.body).toLowerCase().includes(q) || !!n.files?.some((f) => f.name.toLowerCase().includes(q))).reverse().slice(0, 60) : []
 
   // Classic keeps the date while selecting: its bar at the bottom has everything
   const selTop = !!selected && !classic
@@ -537,6 +547,7 @@ export default function Timeline() {
         items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: view === k }))} />
       {phone && !selTop && <FilterStrip filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} />}
       <TextPage note={textOf} onClose={() => setTextOf(null)} />
+      <FileViewer />
       {sheet && <NoteSheet at={pickedAt} h={h} onClose={() => setTray(null)} />}
       <TagFilterMenu open={filterMenu} onClose={() => setFilterMenu(false)} tags={tagList} total={all.length} filter={filter}
         onToggle={(tg) => setFilter(toggleFilter(filter, tg))} onAll={() => setFilter([])} />
@@ -599,7 +610,7 @@ export default function Timeline() {
         </Animated.View>
       ) : day ? (
         <Animated.View key="compose" entering={FadeIn.duration(160)}>
-          <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={filter} editing={!!editing} onCancelEdit={cancelEdit} onUndo={undoBelow && s.undo ? () => back() : undefined} />
+          <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={filter} editing={!!editing} onCancelEdit={cancelEdit} onUndo={undoBelow && s.undo ? () => back() : undefined} attach={att} />
         </Animated.View>
       ) : null}
       </View>
@@ -630,6 +641,14 @@ function SearchPanel({ q, setQ, results, onPick, onClose, textW }: { q: string; 
       <Text numberOfLines={2} style={cjk(400, 15.5, { color: on.sub, marginTop: 5, lineHeight: 23.25 })}>
         {highlight(excerpt(plain(n.body), q), q).map((x, i) => (x.hit ? <Text key={i} style={cjk(600, 15.5, { color: on.ink })}>{x.text}</Text> : x.text))}
       </Text>
+      {!!n.files?.length && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 5 }}>
+          <Icon name="clip" size={13} sw={1.6} color={on.sub} />
+          <Text numberOfLines={1} style={cjk(400, 13, { color: on.sub, flexShrink: 1 })}>
+            {highlight(n.files.map((f) => f.name).join(" · "), q).map((x, i) => (x.hit ? <Text key={i} style={cjk(600, 13, { color: on.ink })}>{x.text}</Text> : x.text))}
+          </Text>
+        </View>
+      )}
     </Pressable>
   )
   useEffect(() => {

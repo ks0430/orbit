@@ -1,6 +1,7 @@
 /** the long press on a note (NoteRow: useHold), when that is how its options open: anywhere on the note, its words too,
- *  but not on something of its own (a button, a link, a box to tick, a tag chip), which says so here. Web: those are
- *  known by their role, a tag chip by `data-solid`; times are `data-quiet` (nothing to select there).
+ *  but not on something of its own (a button, a link, a box to tick, a tag chip, a picture or a file), which says so
+ *  here. Web: those are known by their role, a tag chip by `data-solid`, a picture or file by `data-file`; times are
+ *  `data-quiet` (nothing to select there).
  *  Apps: a touch on something to tap is marked on its way up to the row.
  *  The system's own "select text" on a long press is off then (it would come up with the options and could not be put
  *  away): the options' Copy copies the note. */
