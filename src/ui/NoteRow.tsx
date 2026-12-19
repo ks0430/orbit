@@ -344,13 +344,14 @@ const Acts = memo(function Acts({ note, h, open, at }: { note: Note; h: SwipeHan
   const { phone } = useDims()
   const me = useRef<ViewInstance>(null)
   const W = phone ? 28 : 36
+  const N = 4 // buttons: done, edit, delete, more
   const [spot, setSpot] = useState<"in" | "gap" | number>("in")
   useEffect(() => {
     const el = me.current as unknown as HTMLElement | null, row = el?.closest<HTMLElement>("[data-note]"), col = el?.parentElement
     if (!el || !row || !col || at === "left") return
     const look = () => {
       const c = col.getBoundingClientRect(), r = row.getBoundingClientRect()
-      const left = c.right - 3 * W - 4, top = c.top + at + 5, bottom = top + 22
+      const left = c.right - N * W - 4, top = c.top + at + 5, bottom = top + 22
       const walk = document.createTreeWalker(col.firstElementChild!, NodeFilter.SHOW_TEXT), range = document.createRange()
       let hit = false
       for (let n = walk.nextNode(); n && !hit; n = walk.nextNode()) {
@@ -358,17 +359,18 @@ const Acts = memo(function Acts({ note, h, open, at }: { note: Note; h: SwipeHan
         for (const b of range.getClientRects()) if (b.width && b.right + 8 > left && b.top < bottom && b.bottom > top) hit = true
       }
       const page = row.closest("[data-scroller]")?.getBoundingClientRect().right ?? 0
-      setSpot(!hit ? "in" : page - r.right >= 3 * W + 8 ? -(r.right - c.right) - 3 * W - 4 : "gap")
+      setSpot(!hit ? "in" : page - r.right >= N * W + 8 ? -(r.right - c.right) - N * W - 4 : "gap")
     }
     row.addEventListener("mouseenter", look)
     el.addEventListener("focusin", look)
     return () => { row.removeEventListener("mouseenter", look); el.removeEventListener("focusin", look) }
   }, [at, W])
   const done = note.status === "done"
-  const btn = (icon: "done" | "undo" | "edit" | "more", label: string, onPress: () => void) => (
+  /** the bin turns the danger colour only under the mouse; a delete can be undone from its toast */
+  const btn = (icon: "done" | "undo" | "edit" | "trash" | "more", label: string, onPress: () => void) => (
     <Pressable {...tip(label)} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
       style={({ pressed, hovered }: any) => [{ width: W, height: spot === "gap" ? 26 : 32, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.4 : hovered ? 1 : 0.9 }, NO_RING]}>
-      <Icon name={icon} size={17} sw={icon === "more" ? 1.76 : 1.5} color={th.sub} />
+      {({ hovered }: any) => <Icon name={icon} size={17} sw={icon === "more" ? 1.76 : 1.5} color={icon === "trash" && hovered ? th.danger : th.sub} />}
     </Pressable>
   )
   return (
@@ -376,6 +378,7 @@ const Acts = memo(function Acts({ note, h, open, at }: { note: Note; h: SwipeHan
       at === "left" ? { right: "100%", paddingRight: 6, top: 0, paddingVertical: 5 } : spot === "gap" ? { right: -4, top: "100%" } : { top: at, right: spot === "in" ? -4 : spot }]}>
       {btn(done ? "undo" : "done", done ? t.markUndone : t.markDone, () => h.onDone(note))}
       {btn("edit", t.edit, () => h.onEdit(note))}
+      {btn("trash", t.delete, () => h.onDelete(note))}
       {btn("more", t.more, open)}
     </View>
   )
