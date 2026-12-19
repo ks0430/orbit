@@ -14,6 +14,7 @@ import { filesSession } from "./fileLinks"
 import { cleanFiles, sameFiles } from "./files"
 import { EMPTY, move, record, what, type Change, type What } from "./history"
 import { markDeleted, moveToDay, newId, renameTag, withStatus, type Note, type NoteFile, type Status, type TagState } from "./notes"
+import { toTomorrow as tomorrowOf } from "./alerts"
 import { onDay, statusRows, withoutPlan, withPlan, withStar, type Plan } from "./plan"
 import { prefs } from "./prefs"
 import { secure } from "./secure"
@@ -52,6 +53,8 @@ type Ctx = {
   setStar(id: string, on: boolean): void
   /** the note leaves its (earlier) day and stands at the end of today; its log keeps where it was */
   moveToToday(id: string): () => void
+  /** "Tomorrow" on a reminder: the note stands on the day after today, at the same clock time (lib/alerts) */
+  toTomorrow(id: string): () => void
   /** a tag's colour (undefined = back to the automatic one) */
   setTagColor(tag: string, color: string | undefined): void
   setTagState(tag: string, state: TagState["state"]): () => void
@@ -323,6 +326,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return n && moved && moved !== n ? write([noteRow(moved)]) : () => {}
   }, [write])
 
+  const toTomorrow = useCallback((id: string) => {
+    const n = get(id), moved = n && !n.deleted ? tomorrowOf(n, Date.now()) : n
+    return n && moved && moved !== n ? write([noteRow(moved)]) : () => {}
+  }, [write])
+
   // tag rows keep every field (state, colour, merged_into); each setter changes only its own
   const tagRow = (k: string, patch: Partial<TagState>): Row => {
     const cur = rowsRef.current[`tag:${k}`]?.data as TagState | undefined
@@ -399,7 +407,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const undo = useCallback(() => back("undo"), [back]), redo = useCallback(() => back("redo"), [back])
   const value: Ctx = {
     mode, email: tokens?.email ?? "", via: tokens?.via, notes, tags, sync, lastAdded,
-    add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, setPlan, setStar, moveToToday, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
+    add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, setPlan, setStar, moveToToday, toTomorrow, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }

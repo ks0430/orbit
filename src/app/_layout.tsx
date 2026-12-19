@@ -14,6 +14,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 import { LangProvider } from "../lib/lang"
 import { StoreProvider, useStore } from "../lib/store"
+import { Alerts } from "../ui/Alerts"
 import { Background } from "../ui/Background"
 import { usePhone } from "../ui/compact"
 import { DOCUMENT_CSS, ThemeProvider, useTheme } from "../ui/ThemeProvider"
@@ -85,6 +86,7 @@ function Gate() {
   return (
     <>
       <StatusBar style={top ? "light" : "dark"} />
+      <Alerts />
       <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: theme.page } }} />
     </>
   )

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Orbit",
     "slug": "orbit",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -33,7 +33,24 @@
       "expo-sqlite",
       "expo-font",
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#1B1D21",
+          "defaultChannel": "reminders"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Orbit adds the photos you pick to your notes.",
+          "cameraPermission": "Orbit adds the photos you take to your notes.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-document-picker"
     ],
     "scheme": "orbit",
     "experiments": {

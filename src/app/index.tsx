@@ -31,6 +31,7 @@ import { asSheet, staysPut, stripTop, type Place } from "../lib/tray"
 import { useAddToNote, useAttachments } from "../ui/Attach"
 import { FileViewer } from "../ui/FileViewer"
 import { useTrayOpen } from "../lib/trayPref"
+import { useAlertOpen } from "../ui/Alerts"
 import { AllView } from "../ui/AllView"
 import { Backdrop } from "../ui/Backdrop"
 import { Calendar } from "../ui/Calendar"
@@ -471,6 +472,8 @@ export default function Timeline() {
     setScope("day")
     setDate(day)
   }
+  // a reminder's Open (or a tap on it): that note's day (ui/Alerts)
+  useAlertOpen((id, day) => { setSearch(null); setSelected(null); setTray(null); setPlanning(null); openDay(startOfDay(day), all.find((n) => n.id === id)) })
   const stepOf = scope === "all" ? "day" : scope
   const steps: Steps = { back: () => move(-1), next: () => move(1), last: false, labels: [t.back1[stepOf], t.next1[stepOf]] }
   const pickDate = () => { Keyboard.dismiss(); setTray(null); setDateMenu(true) }

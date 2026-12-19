@@ -212,6 +212,7 @@ const en = {
     repeats: (line: string) => `repeats ${line.charAt(0).toLowerCase()}${line.slice(1)}`,
     done: "Done", later: "Tomorrow", open: "Open", channel: "Reminders", untitled: "Reminder",
     movedTomorrow: "Moved to tomorrow",
+    short: (k: "day" | "1h" | "1d" | "1w") => `alert ${({ day: "on the day", "1h": "1 hour before", "1d": "1 day before", "1w": "1 week before" })[k]}`,
   },
   /** "Every 3 months", "Weekly", "Every 2 weeks" */
   repeatLine: (r: Repeat) => {
@@ -510,6 +511,7 @@ const zh: Strings = {
     repeats: (line) => `${line}重复`,
     done: "完成", later: "明天", open: "打开", channel: "提醒", untitled: "提醒",
     movedTomorrow: "已移到明天",
+    short: (k) => `${({ day: "当天", "1h": "提前 1 小时", "1d": "提前 1 天", "1w": "提前 1 周" })[k]}提醒`,
   },
   repeatLine: (r) => {
     const n = r.n && r.n > 1 ? r.n : 1
