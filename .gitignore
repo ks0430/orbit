@@ -19,3 +19,4 @@ npm-debug.*
 .DS_Store
 /ios
 /android
+__pycache__/
