@@ -13,6 +13,7 @@ import { Divider, Popover, Row, Sheet, SheetTitle } from "./Sheet"
 import { OnTone, useTheme } from "./ThemeProvider"
 import { useToast } from "./Toast"
 import { cjk, NO_RING } from "./theme"
+import { ViewsBlock } from "./ViewSheets"
 
 export const PAGES = [
   { path: "/", key: "timeline", icon: "notes" },
@@ -81,6 +82,8 @@ function Lines({ onClose }: { onClose: () => void }) {
   )
   return (
     <View {...({ dataSet: { menu: "main" } } as object)}>
+      <ViewsBlock onClose={onClose} />
+      <Divider gap={c ? 8 : 10} />
       {PAGES.map((it) => {
         const on = it.path === path || (it.path === "/" && path === "/index")
         return (

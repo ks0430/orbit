@@ -8,7 +8,7 @@ import { AppState, Platform } from "react-native"
 import { config } from "./config"
 import { db } from "./db"
 import type { Row } from "./db.types"
-import { demoNotes } from "./demo"
+import { demoNotes, demoViews } from "./demo"
 import { seedDemoFiles } from "./fileIO"
 import { filesSession } from "./fileLinks"
 import { cleanFiles, sameFiles } from "./files"
@@ -17,6 +17,7 @@ import { markDeleted, moveToDay, newId, renameTag, withStatus, type Note, type N
 import { onDay, statusRows, withoutPlan, withPlan, withStar, type Plan } from "./plan"
 import { prefs } from "./prefs"
 import { secure } from "./secure"
+import { liveViews, mergeView, type View } from "./views"
 import { refresh as refreshTokens, type Tokens } from "./tokens"
 
 export type Mode = "loading" | "signed-out" | "local" | "account" | "demo"
@@ -29,6 +30,10 @@ type Ctx = {
   via?: Tokens["via"]
   notes: Note[]
   tags: Record<string, TagState>
+  /** the saved views, in their order (lib/views) */
+  views: View[]
+  /** a view saved, changed or (deleted: true) taken away: not a step of the undo history; it syncs like a note */
+  putViews(views: View[]): void
   sync: SyncState
   lastAdded: string | null
   /** `files` = what is attached to it (lib/files.ts); `day` = a day to come: the note is written for that day (it stands
@@ -108,6 +113,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         seedDemoFiles(sample.flatMap((n) => n.files ?? [])) // their bytes are drawn here, in this page's memory
         await db.clear("demo")
         await db.put("demo", sample.map((n) => ({ kind: "note", id: n.id, data: n, dirty: false })))
+        await db.put("demo", demoViews().map((v) => ({ kind: "view", id: v.id, data: v, dirty: false })))
         await loadNs("demo")
         return setMode("demo")
       }
@@ -199,12 +205,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         if (r.status === 401) throw new Error("auth")
         if (!r.ok) throw new Error(`sync ${r.status}`)
-        const res: { now: number; changes: any[] } = await r.json()
+        const res: { now: number; changes: any[]; kinds?: string[] } = await r.json()
         const cur = rowsRef.current
         const changed: Row[] = []
-        // what we sent is clean now, unless it changed again meanwhile
+        // what we sent is clean now, unless it changed again meanwhile (or the server does not keep its kind yet)
         for (const d of dirty) {
           const c = cur[`${d.kind}:${d.id}`]
+          if (!(res.kinds ?? ["note", "tag"]).includes(d.kind)) continue
           if (c && c.data.updated === d.data.updated) changed.push({ ...c, dirty: false } as Row)
         }
         for (const s of res.changes) {
@@ -215,6 +222,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (kind === "note" && data.files) data.files = cleanFiles(data.files)
           if (kind === "note") changed.push({ kind, id, data: { id, ...data }, dirty: false })
           else if (kind === "tag") changed.push({ kind, id, data: { name: id, ...data }, dirty: false })
+          else if (kind === "view") { const v = mergeView(local?.data as View | undefined, id, data); if (v) changed.push({ kind, id, data: v, dirty: false }) }
         }
         if (changed.length) {
           setRows((prev) => {
@@ -265,6 +273,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     for (const r of Object.values(rows)) if (r.kind === "tag" && !r.data.deleted) out[r.id] = r.data as TagState
     return out
   }, [rows])
+
+  const views = useMemo(() => liveViews(Object.values(rows).filter((r) => r.kind === "view").map((r) => r.data as View)), [rows])
+  const putViews = useCallback((vs: View[]) => { if (vs.length) put(vs.map((v) => ({ kind: "view", id: v.id, data: v, dirty: true }))) }, [put])
 
   const noteRow = (n: Note): Row => ({ kind: "note", id: n.id, data: n, dirty: true })
   const get = (id: string) => rowsRef.current[`note:${id}`]?.data as Note | undefined
@@ -398,7 +409,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const undo = useCallback(() => back("undo"), [back]), redo = useCallback(() => back("redo"), [back])
   const value: Ctx = {
-    mode, email: tokens?.email ?? "", via: tokens?.via, notes, tags, sync, lastAdded,
+    mode, email: tokens?.email ?? "", via: tokens?.via, notes, tags, views, putViews, sync, lastAdded,
     add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, setPlan, setStar, moveToToday, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
   }
   return <C.Provider value={value}>{children}</C.Provider>
