@@ -21,6 +21,7 @@ const PATHS = {
   check: "M5 12.5l4.5 4.5L19 7.5",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
   edit: "M4 20l1-4L16.5 4.5l3 3L8 19zM14 7l3 3",
   trash: "M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7",
   undo: "M8.5 5.5L4.5 9.5l4 4M4.5 9.5H14a5 5 0 0 1 0 10h-3",
