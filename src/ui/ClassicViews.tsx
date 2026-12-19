@@ -10,6 +10,7 @@ import { alpha, mix, statusPill } from "../lib/themes"
 import type { Place } from "../lib/tray"
 import { usePhone } from "./compact"
 import { bubbleMax, NewRow, OUT, range, Reveal, SlideIn, type RowHandlers } from "./DayViews"
+import { NoteFiles } from "./Files"
 import { DarkVeil, Glass, Panel } from "./Glass"
 import { Icon } from "./Icon"
 import { TraceLine, TracePress, TraceWords, useOrigin } from "./Moved"
@@ -70,7 +71,7 @@ function StatusPill({ status, onPress }: { status: Status; onPress?: () => void 
 
 /** the words, then the tags as chips: beside a short note; on a row of their own with the status, or under lists. Never
  *  flex:1 (see Body in DayViews). `strong` = the newest note. A moved note says where it came from on that row, after the
- *  status and the tags, and opens its history under it */
+ *  status and the tags, and opens its history under it. A note's files (ui/Files) stand under its words, above that row */
 function Body({ note, h, strong, size = 15 }: { note: Note; h: RowHandlers; strong?: boolean; size?: number }) {
   const t = useTheme()
   const text = stripTrailingTags(note.body)
@@ -82,14 +83,16 @@ function Body({ note, h, strong, size = 15 }: { note: Note; h: RowHandlers; stro
   )
   const chips = tags.map((x) => <TagChip key={x} tag={x} on={t} solid={strong} />)
   const from = useOrigin(note, undefined, off)
-  if (!note.status && simple && !from.label) return (
+  const files = note.files?.length ? <NoteFiles note={note} inert={off} top={words ? 8 : 2} /> : null
+  if (!files && !note.status && simple && !from.label) return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 4, flexShrink: 1 }}>{words}{chips}</View>
   )
   return (
     <View style={{ flexShrink: 1 }}>
       {words}
+      {files}
       {(note.status || chips.length > 0 || from.label) && (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: !words ? 0 : simple ? 5 : 9 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: files ? 8 : !words ? 0 : simple ? 5 : 9 }}>
           {note.status && <StatusPill status={note.status} onPress={off ? undefined : () => h.onStatus(note)} />}
           {chips}
           {from.label && <View style={note.status || chips.length ? { marginLeft: 5 } : null}>{from.label}</View>}

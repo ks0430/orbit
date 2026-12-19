@@ -9,6 +9,7 @@ import { Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollView
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import { useT } from "../lib/lang"
 import { STATUS_PHASE } from "../lib/moon"
+import { CAN_ATTACH } from "../lib/fileIO"
 import { addTag, parseTags, removeTag, shownAt, startOfDay, STATUSES, withStatus, type Note } from "../lib/notes"
 import { contrast } from "../lib/colour"
 import { alpha, CARET, chipOn, inkOn, mix, sheetTone, statusOn } from "../lib/themes"
@@ -39,6 +40,8 @@ export type TrayHandlers = {
   /** a note on an earlier day goes to the end of today (the strip closes first: the note leaves this day) */
   onMove: (n: Note) => void
   onEdit: (n: Note) => void
+  /** web: choose files to add to the note (ui/Attach: useAddToNote) */
+  onAttach?: (n: Note) => void
   onCopy: (n: Note) => void
   onSelect: (n: Note) => void
   /** the note's words on a page of their own, to select a part of them (ui/TextPage) */
@@ -178,6 +181,7 @@ export function useOptions(saved: Note, h: TrayHandlers, place: Place) {
   const past = shownAt(saved) < startOfDay(Date.now())
   const acts: { icon: IconName; label: string; go: () => void; danger?: boolean }[] = [
     { icon: "edit", label: t.edit, go: () => h.onEdit(saved) },
+    ...(CAN_ATTACH && h.onAttach ? [{ icon: "clip" as const, label: t.files.addFile, go: () => h.onAttach!(saved) }] : []),
     { icon: "copy", label: t.copy, go: () => h.onCopy(saved) },
     { icon: "textSelect", label: t.selectText, go: () => h.onText(saved) },
     { icon: "checklist", label: t.select, go: () => h.onSelect(saved) },

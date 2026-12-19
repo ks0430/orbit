@@ -13,10 +13,10 @@ export type What = "add" | "delete" | "restore" | "edit" | "status" | "move" | "
 export const EMPTY: History = { past: [], future: [] }
 export const MAX_STEPS = 100
 
-/** the same content, whenever it was written. Where a note stands (`at`) and how long its log is are content too:
- *  moving a note to today changes neither its words nor its status */
+/** the same content, whenever it was written. Where a note stands (`at`), how long its log is and which files it has
+ *  are content too: moving a note to today or taking a file off changes neither its words nor its status */
 export function same(a: Data | undefined, b: Data | undefined): boolean {
-  const key = (d: any) => JSON.stringify(!d || d.deleted ? null : [d.body, d.status, d.state, d.color, d.merged_into, d.at, d.log?.length || null].map((x) => x ?? null))
+  const key = (d: any) => JSON.stringify(!d || d.deleted ? null : [d.body, d.status, d.state, d.color, d.merged_into, d.at, d.log?.length || null, d.files?.map((f: { id: string }) => f.id).join() || null].map((x) => x ?? null))
   return key(a) === key(b)
 }
 
@@ -61,5 +61,6 @@ export function what(step: Step): What {
   if (b.deleted) return "delete"
   if (!a) return "add"
   if (a.deleted) return "restore"
-  return a.body !== b.body ? "edit" : shownAt(a) !== shownAt(b) ? "move" : "status"
+  const files = (n: Note) => n.files?.map((f) => f.id).join() ?? ""
+  return a.body !== b.body || files(a) !== files(b) ? "edit" : shownAt(a) !== shownAt(b) ? "move" : "status"
 }

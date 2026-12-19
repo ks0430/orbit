@@ -4,6 +4,8 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
 import { addLink, applyEdit, newLine, newLineTyped, pasteBlocks, pasteUrl, SLASH, slashAtCursor, slashEdit, slashFilter, toggleList, toggleMark, type Edit, type SlashKind } from "../lib/compose"
+import { CAN_ATTACH, pick as pickFiles, readyPickers } from "../lib/fileIO"
+import { hasFileStore } from "../lib/fileLinks"
 import { htmlToMd } from "../lib/htmlToMd"
 import { STRINGS } from "../lib/i18n"
 import { tagAtCursor } from "../lib/notes"
@@ -13,8 +15,10 @@ import { inFence, isBareMarker, RAW } from "../lib/rich"
 import { useRichEditor } from "../lib/richPref"
 import { useStore } from "../lib/store"
 import { alpha, CARET, chipOn } from "../lib/themes"
+import { AttachSheet, DropVeil, useFileDrop, usePasteFiles, type Attachments } from "./Attach"
 import { useDims } from "./compact"
 import { Enter } from "./Enter"
+import { Ring, WaitingFiles } from "./Files"
 import { Glass } from "./Glass"
 import { Icon, type IconName } from "./Icon"
 import type { RichField } from "./RichField"
@@ -22,6 +26,7 @@ import type { RichCaret, RichFieldHandle } from "./RichField.types"
 import { SLASH_HINT, SLASH_MAX_H, SLASH_W, SlashIcon, SlashList } from "./SlashMenu"
 import { TagChip } from "./TagChip"
 import { useTheme } from "./ThemeProvider"
+import { useToast } from "./Toast"
 import { cjk, EDGE, inter, NO_RING } from "./theme"
 
 // a fine pointer (mouse/trackpad) = desktop browser with a keyboard
@@ -46,6 +51,7 @@ const KEEP_FOCUS = isWeb ? ({ onMouseDown: (e: any) => e.preventDefault(), tabIn
 /** a "/" command is found by its name in either language */
 const SLASH_NAMES = Object.fromEntries(SLASH.map((s) => [s.kind, [STRINGS.en.slash[s.kind], STRINGS.zh.slash[s.kind]]])) as Record<SlashKind, string[]>
 const NONE: SlashKind[] = []
+const COMPOSER = { dataSet: { composer: "1" } } as object
 /** the rich box before it has said where the cursor is */
 const NO_CARET: RichCaret = { before: "", after: "", collapsed: true, atom: true }
 
@@ -53,8 +59,11 @@ const NO_CARET: RichCaret = { before: "", after: "", collapsed: true, atom: true
  *  which shows while writing) the format row above the text. "/" opens the formats as a small list above the box (wide
  *  screens) or as pills in that row (phones). The text is the note's Markdown as it is stored.
  *  Web, with the "Rich writing box" switch on: the field is ui/RichField (an editor that shows the Markdown as it is
- *  typed); it is loaded only then, and until it is there the plain field shows. `value` stays the same Markdown. */
-export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [], onUndo }: {
+ *  typed); it is loaded only then, and until it is there the plain field shows. `value` stays the same Markdown.
+ *  Web: a paperclip at the left attaches files (phones: a sheet with Photos · Take a photo · File; wide screens: the
+ *  file chooser), and so do a picture pasted into the box and files dropped on the page. They wait above the words
+ *  (ui/Files: WaitingFiles) and the note is sent once they have all gone up; a note may be files alone. */
+export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [], onUndo, attach }: {
   value: string
   onChange: (s: string) => void
   /** extra: the filter's tags to append to this new note (minus the ones × removed for this message) */
@@ -66,6 +75,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   onCancelEdit?: () => void
   /** phones: a button that undoes the last change to the notes; away while there are words here, so it is not taken for theirs */
   onUndo?: () => void
+  /** the files chosen for this note (ui/Attach: useAttachments) */
+  attach?: Attachments
 }) {
   const bottom = useSafeAreaInsets().bottom
   const { phone: compact, short, w: winW, h: winH } = useDims()
@@ -104,7 +115,20 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const autoKey = autoTags.join("\n")
   useEffect(() => setSkip([]), [autoKey])
   const adds = editing ? [] : autoTags.filter((t) => !skip.includes(t))
-  const send = () => { onSend(adds); setSkip([]) }
+  // ---- files (web) ----
+  const toast = useToast()
+  const canAttach = CAN_ATTACH && !!attach
+  const waiting = attach?.items ?? [], uploading = !!attach?.busy
+  const [attachMenu, setAttachMenu] = useState(false)
+  useEffect(() => { if (canAttach) readyPickers() }, [canAttach])
+  const addFiles = attach?.add ?? (() => 0)
+  usePasteFiles(canAttach, addFiles)
+  const dropping = useFileDrop(canAttach, addFiles)
+  const send = () => {
+    if (attach?.failed) return toast(tr.files.fixFirst) // nothing is left behind unsaid
+    onSend(adds)
+    setSkip([])
+  }
   // web: the browser's scrollHeight never drops below the current height, so measure at 0px each time
   // (otherwise the field grows with Enter but never shrinks back when lines are deleted)
   useLayoutEffect(() => {
@@ -291,8 +315,10 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     input.current?.focus()
   }
   // the rich box shows a marker just typed ("- ") as an empty item: that alone is nothing to send
-  const canSend = rich ? value.split("\n").some((l) => l.trim() && !isBareMarker(l)) : value.trim().length > 0
-  const writing = focused || canSend || !!editing
+  const hasWords = rich ? value.split("\n").some((l) => l.trim() && !isBareMarker(l)) : value.trim().length > 0
+  // a note may be files alone; it waits for the ones still going up
+  const canSend = (hasWords || waiting.some((w) => w.state === "ready")) && !uploading
+  const writing = focused || hasWords || waiting.length > 0 || !!editing
   /** the format buttons: not while tags or commands are offered there */
   const fmt = formats && sugg.length === 0 && pills.length === 0 && !tagHint
   const row = editing || sugg.length > 0 || pills.length > 0 || !!tagHint || (formats && writing)
@@ -307,6 +333,33 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       style={({ pressed }) => [{ width: 40, height: compact && classic ? 38 : 36, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.4 : 1 }, NO_RING]}>
       <Icon name="undo" size={18} color={th.sub} />
     </Pressable>
+  )
+  // ---- files: the paperclip, the ones waiting, the send button while they go up ----
+  const openAttach = () => {
+    if (hasFileStore() && typeof navigator !== "undefined" && navigator.onLine === false) return toast(tr.files.offline)
+    if (!compact) return pickFiles("file", addFiles)
+    ;(document.activeElement as HTMLElement | null)?.blur?.() // the keyboard goes, the sheet has the screen
+    setAttachMenu(true)
+  }
+  /** `out` = how far it hangs into the box's own padding at the left */
+  const clip = (size: number, gap: number, out = 0) => canAttach && (
+    <Pressable onPress={openAttach} accessibilityRole="button" accessibilityLabel={tr.files.attach} aria-haspopup={compact ? "dialog" : undefined} hitSlop={4} {...KEEP_FOCUS} {...({ dataSet: { attach: "1" } } as object)}
+      style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, marginLeft: -out, marginRight: gap, alignItems: "center", justifyContent: "center", backgroundColor: alpha(th.ink, th.dark ? 0.1 : 0.06), opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+      <Icon name="clip" size={17} sw={1.6} color={th.ink} />
+    </Pressable>
+  )
+  const waitRow = canAttach && waiting.length > 0 && (
+    <WaitingFiles items={waiting} onRemove={attach!.remove} onRetry={attach!.retry} tone={th} note={hasFileStore() ? undefined : tr.files.deviceOnly} />
+  )
+  const sendLabel = uploading ? tr.files.waiting : editing ? tr.save : tr.send
+  const sendIcon = (size: number, color: string, sw: number) => (uploading
+    ? <Ring p={attach!.p} size={size + 5} color={color} track={alpha(color, 0.3)} sw={2} />
+    : <Icon name={editing ? "check" : "up"} size={size} color={color} sw={sw} />)
+  const extras = canAttach && (
+    <>
+      <AttachSheet open={attachMenu} onClose={() => setAttachMenu(false)} onPick={(k) => pickFiles(k, addFiles)} />
+      <DropVeil on={dropping} />
+    </>
   )
   const letter = (f: Format, k = 16) => (
     <Text selectable={false} style={f === "bold" ? inter(700, k, { color: th.ink }) : f === "italic" ? inter(500, k, { color: th.ink, fontStyle: "italic" }) : inter(500, k - 2.5, { color: th.ink })}>{f === "bold" ? "B" : f === "italic" ? "I" : "1."}</Text>
@@ -432,7 +485,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   if (classic) {
     const r = compact ? 19 : 22, mini = { radius: 14, style: { height: 28, alignItems: "center", justifyContent: "center" } } as const
     return (
-      <View style={{ paddingHorizontal: compact ? 14 : 18, paddingTop: compact ? 6 : 8, paddingBottom: compact ? bottom + 8 : Math.max(bottom, 10) + 16 }}>
+      <View {...COMPOSER} style={{ paddingHorizontal: compact ? 14 : 18, paddingTop: compact ? 6 : 8, paddingBottom: compact ? bottom + 8 : Math.max(bottom, 10) + 16 }}>
+        {extras}
         {floating(18 + 22, 0)}
         {(editing || formats || sugg.length > 0 || pills.length > 0 || !!tagHint) && (
           <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
@@ -469,16 +523,18 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
               {chips}
             </Enter>
           )}
+          {!!waitRow && <View style={{ paddingTop: compact ? 7 : 8, marginLeft: compact ? -6 : -8 }}>{waitRow}</View>}
           <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+            {clip(2 * r, compact ? 9 : 12, compact ? 13 : 15)}
             {field}
             {undo}
             <Pressable onPress={toggleFormats} accessibilityRole="button" accessibilityLabel={tr.format.toggle} accessibilityState={{ expanded: formats }} hitSlop={{ top: 4, bottom: 4, left: 8, right: 4 }} {...KEEP_FOCUS}
               style={({ pressed }) => [{ width: 24, height: 2 * r, marginLeft: compact ? 2 : 6, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.4 : 1 }, NO_RING]}>
               <Text selectable={false} style={inter(formats ? 600 : 400, 13.5, { color: formats ? th.ink : th.sub })}>Aa</Text>
             </Pressable>
-            <Pressable onPress={() => canSend && send()} accessibilityRole="button" accessibilityLabel={editing ? tr.save : tr.send} hitSlop={6}
+            <Pressable onPress={() => canSend && send()} accessibilityRole="button" accessibilityLabel={sendLabel} aria-busy={uploading || undefined} hitSlop={6}
               style={({ pressed }) => [{ width: 2 * r, height: 2 * r, borderRadius: r, backgroundColor: th.ink, alignItems: "center", justifyContent: "center", marginLeft: compact ? 2 : 6, opacity: canSend ? 1 : 0.85, transform: [{ scale: pressed ? 0.9 : 1 }] }, NO_RING]}>
-              <Icon name={editing ? "check" : "up"} size={15} color={th.bg} sw={1.9} />
+              {sendIcon(15, th.bg, 1.9)}
             </Pressable>
           </View>
         </Glass>
@@ -525,26 +581,30 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
           {chips}
         </Enter>
       )}
+      {waitRow}
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+        {clip(36, 10, glass ? 10 : 0)}
         {field}
         {undo}
         {/* quiet "Aa" beside the send button while writing; when the format row is open it sits at that row's end */}
         {writing && !(row && fmt) && <View style={{ height: 36, justifyContent: "center", marginLeft: 12 }}>{aa}</View>}
-        <Pressable onPress={() => canSend && send()} accessibilityRole="button" accessibilityLabel={editing ? tr.save : tr.send} hitSlop={6}
+        <Pressable onPress={() => canSend && send()} accessibilityRole="button" accessibilityLabel={sendLabel} aria-busy={uploading || undefined} hitSlop={6}
           style={({ pressed }) => [{ width: 36, height: 36, borderRadius: 18, backgroundColor: th.inverse.bg, alignItems: "center", justifyContent: "center", marginLeft: 14, transform: [{ scale: pressed ? 0.9 : 1 }] }, NO_RING]}>
-          <Icon name={editing ? "check" : "up"} size={16} color={th.inverse.ink} sw={2.1} />
+          {sendIcon(16, th.inverse.ink, 2.1)}
         </Pressable>
       </View>
     </>
   )
   if (glass) return (
-    <View style={{ paddingHorizontal: EDGE - 12, paddingTop: 6, paddingBottom: bottom + (compact ? 8 : 18) }}>
+    <View {...COMPOSER} style={{ paddingHorizontal: EDGE - 12, paddingTop: 6, paddingBottom: bottom + (compact ? 8 : 18) }}>
+      {extras}
       {floating(EDGE - 12 + 18, 2)}
       <Glass dark={th.dark} radius={26} style={{ paddingTop: 8, paddingBottom: 8, paddingLeft: 18, paddingRight: 8 }}>{body}</Glass>
     </View>
   )
   return (
-    <View style={{ paddingHorizontal: EDGE }}>
+    <View {...COMPOSER} style={{ paddingHorizontal: EDGE }}>
+      {extras}
       <View style={{ borderTopWidth: 1, borderTopColor: th.hair, paddingTop: padTop, paddingBottom: Math.max(bottom, 0) + (compact ? (short ? 10 : bottom ? 6 : 16) : 20) }}>
         {floating(0, 8)}
         {body}

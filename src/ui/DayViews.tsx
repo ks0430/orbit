@@ -12,12 +12,13 @@ import { plain } from "../lib/rich"
 import { mix, statusOn, type Tone } from "../lib/themes"
 import type { Place } from "../lib/tray"
 import { useDims } from "./compact"
+import { NoteFiles } from "./Files"
 import { Glass, Surface } from "./Glass"
 import { Icon, Phase } from "./Icon"
 import { TraceLine, TracePress, TraceWords, useOrigin } from "./Moved"
 import { QUIET, SOLID, useWordsSelectable } from "./hold"
 import { PICK, SwipeRow, Words, type SwipeHandlers } from "./NoteRow"
-import { RichText } from "./RichText"
+import { Chips, RichText } from "./RichText"
 import { tagTitle, useTagColor } from "./tagColor"
 import { TagColorPopover } from "./TagColorPicker"
 import { useTheme } from "./ThemeProvider"
@@ -106,13 +107,23 @@ function NoteRow({ note, h, children, check = true }: { note: Note; h: RowHandle
 
 /** note text with its trailing tags after the last words. Never flex:1: its parents are columns, and on iOS/Android a
  *  flex:1 child of a column grows vertically (in a chat bubble that made the first bubble fill the screen as an empty
- *  white box; the web's flexbox hid it). The callers' wrappers already take the row's remaining width. */
+ *  white box; the web's flexbox hid it). The callers' wrappers already take the row's remaining width.
+ *  A note's files (ui/Files) stand under its words and above its trailing tags. */
 function Body({ note, tone, size = 15.5, h, hideTag }: { note: Note; tone?: Tone; size?: number; h: RowHandlers; hideTag?: string | null }) {
+  const th = useTheme()
   const text = stripTrailingTags(note.body)
   const inText = new Set(parseTags(text).map((t) => t.toLowerCase()))
   const tail = parseTags(note.body).filter((t) => !inText.has(t.toLowerCase()) && t.toLowerCase() !== hideTag?.toLowerCase()).join(" ")
   const off = !!h.selected
-  return <RichText text={text} tail={tail} size={size} tone={tone} done={note.status === "done"} inert={off} onCheck={off ? undefined : (line) => h.onCheck(note, line)} />
+  const words = (tags: string) => <RichText text={text} tail={tags} size={size} tone={tone} done={note.status === "done"} inert={off} onCheck={off ? undefined : (line) => h.onCheck(note, line)} />
+  if (!note.files?.length) return words(tail)
+  return (
+    <>
+      {text.trim() !== "" && words("")}
+      <NoteFiles note={note} tone={tone} inert={off} top={text.trim() ? 8 : 2} />
+      {tail !== "" && <View style={{ marginTop: 5 }}><Chips tags={tail.split(" ")} on={tone ?? th} size={size} done={note.status === "done"} /></View>}
+    </>
+  )
 }
 
 const RAIL = 23, TIME = 54
@@ -339,6 +350,7 @@ function TagRow({ note, h, group, tag, line, open, onOpen }: { note: Note; h: Ro
             <>
               <Text selectable={sel} numberOfLines={b.rest ? 1 : 3} style={cjk(b.rest ? 600 : 400, 15.5, { color: note.status === "done" ? th.sub : th.ink, lineHeight: 23.25 })}>{b.title}</Text>
               {b.rest !== "" && <Text selectable={sel} numberOfLines={2} style={cjk(400, 14, { color: th.sub, lineHeight: 21, marginTop: 2 })}>{b.rest}</Text>}
+              {!!note.files?.length && <NoteFiles note={note} inert={!!h.selected} />}
             </>
           ) : <Body note={note} h={h} hideTag={tag} />}
           {from.label && <View style={{ alignSelf: "flex-start", marginTop: 4 }}>{from.label}</View>}

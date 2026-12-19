@@ -115,7 +115,7 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
 })
 
 /** the note's trailing tags, on the same line as `children` (its text) when there is room */
-function Chips({ tags, on, size, done, children }: { tags: string[]; on: Tone; size: number; done?: boolean; children?: ReactNode }) {
+export function Chips({ tags, on, size, done, children }: { tags: string[]; on: Tone; size: number; done?: boolean; children?: ReactNode }) {
   const chip = size - 3, gap = (size * 1.5 - Math.round(chip * 1.6)) / 2
   const sel = useWordsSelectable()
   return (
