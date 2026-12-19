@@ -417,7 +417,9 @@ export default function Timeline() {
     : scope === "week" ? dates.range(lang, weekDays(date)[0], weekDays(date)[6])
     : tight ? dates.monthYearShort(lang, monthAt) : dates.monthYear(lang, monthAt)
   const narrowed = !isEmpty(filter)
-  const empty = viewName ? t.saved.emptyDay(viewName) : narrowed && dayAll.length ? t.saved.emptyFilter : isToday ? t.emptyToday : date > today ? t.emptyFuture : t.emptyDay
+  // a filter of tags only keeps the words it always had
+  const noMatch = filter.statuses.length || filter.star ? t.saved.emptyFilter : t.filterEmpty
+  const empty = viewName ? t.saved.emptyDay(viewName) : narrowed && dayAll.length ? noMatch : isToday ? t.emptyToday : date > today ? t.emptyFuture : t.emptyDay
   // is today on the page? Away from it, "Today" in the bar leads back
   const away = scope === "day" ? !isToday : scope === "week" ? !sameSpan("week", date, today) : scope === "month" && monthAt !== monthStart(today)
 
@@ -650,7 +652,7 @@ export default function Timeline() {
           {/* Month scrolls by itself, month after month: it stands in the page's own scroller's place */}
           {scope === "month" ? (
             <Animated.View key="month" entering={FadeIn.duration(160)} style={{ flex: 1 }}>
-              <MonthView ctl={monthCtl} byDay={byDay} ghosts={ghosts} date={date} today={today} onDay={openDay} onAdd={addOn} onMonth={setMonthAt} empty={viewName ? t.saved.emptyDay(viewName) : narrowed ? t.saved.emptyFilter : t.emptyDay}
+              <MonthView ctl={monthCtl} byDay={byDay} ghosts={ghosts} date={date} today={today} onDay={openDay} onAdd={addOn} onMonth={setMonthAt} empty={viewName ? t.saved.emptyDay(viewName) : narrowed ? noMatch : t.emptyDay}
                 pad={{ x: padX, top: padTop, bottom: padBottom }} onPick={(d) => { setDir(0); setWantSession(null); setDate(d) }} />
             </Animated.View>
           ) : (
@@ -683,7 +685,7 @@ export default function Timeline() {
                 <LayoutAnimationConfig skipExiting>
                 {day && notesView}
                 {scope === "week" && <WeekView byDay={byDay} ghosts={ghosts} date={date} today={today} room={areaH - padTop - padBottom} onDay={openDay} onAdd={addOn} />}
-                {scope === "all" && <AllView notes={filtered} today={today} h={h} onDay={openDay} onMonth={openMonth} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? t.saved.emptyFilter : t.allEmpty} />}
+                {scope === "all" && <AllView notes={filtered} today={today} h={h} onDay={openDay} onMonth={openMonth} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
                 </LayoutAnimationConfig>
               </Animated.View>
             </ScrollView>
