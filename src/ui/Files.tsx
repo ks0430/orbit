@@ -91,7 +91,7 @@ const chipBox = (wide: boolean, x: boolean) => ({ flexDirection: "row", alignIte
 
 /** a file in a note: a tap opens it in a new tab (a download for most kinds). The address is asked for with the note's
  *  pictures and kept fresh, so on the web the chip is a real link */
-function FileLink({ file, tone, inert }: { file: NoteFile; tone?: Tone; inert?: boolean }) {
+export function FileLink({ file, tone, inert }: { file: NoteFile; tone?: Tone; inert?: boolean }) {
   const { t } = useT()
   const toast = useToast()
   const { phone } = useDims()

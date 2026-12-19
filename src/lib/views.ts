@@ -2,7 +2,7 @@
  *  (Day, Week, Month, All) and search: notes with ANY of its tags, in ANY of its statuses, and (`star`) only the
  *  important ones; a part left empty lets everything through. A saved view = a name + a filter + the span last used
  *  with it; views sync with the account like notes (kind "view", last write wins on `updated`, deletes are soft). */
-import { isSpan, type Span } from "./calendar"
+import { DATE_SPANS, type Span } from "./calendar"
 import { filterTagGroups, parseTags, statusCounts, type Note, type Session, type Status, type TagGroup } from "./notes"
 
 /** a status to filter by; "none" = a plain thought (no status) */
@@ -100,7 +100,7 @@ export function cleanView(id: string, x: unknown): View | null {
   const updated = typeof o.updated === "number" && isFinite(o.updated) ? o.updated : 0
   const order = typeof o.order === "number" && isFinite(o.order) ? o.order : 0
   const v: View = { id, name, filter: cleanFilter(o.filter), order, updated }
-  if (isSpan(o.span)) v.span = o.span
+  if ((DATE_SPANS as readonly unknown[]).includes(o.span)) v.span = o.span as Span
   if (o.deleted === true) v.deleted = true
   return v.deleted || name ? v : null
 }

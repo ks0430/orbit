@@ -1,14 +1,22 @@
 /** A note's pictures, full screen: a dark page, the picture fitted, its name and "2 of 5", close and download, and a
  *  strip of the note's pictures to tap. A swipe, the arrow keys or the arrows at the sides go to the next one; Esc, the
- *  x, the system's back or a pull down close it. One for the whole app (lib/viewing.ts says what it shows). */
-import { useEffect, useRef, useState, type ReactNode } from "react"
+ *  x, the system's back or a pull down close it. One for the whole app (lib/viewing.ts says what it shows).
+ *  From the Files tab it goes through every picture on that page ("3 of 131"), and shows the picture's note with it: a
+ *  white panel at the side on wide screens, a sheet under the picture on phones (a tap on it shows all its words), with
+ *  "Open the note". */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Linking, Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type ScrollViewInstance } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { link, useFileLink } from "../lib/fileLinks"
+import { splitFiles } from "../lib/files"
+import { noteWords } from "../lib/gallery"
+import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
-import { closeViewer, showInViewer, squareInStage, stepViewer, swipeTo, useViewing } from "../lib/viewing"
+import { parseTags, shownAt, type Note } from "../lib/notes"
+import type { Tone } from "../lib/themes"
+import { closeViewer, showInViewer, squareInStage, stepViewer, stripWindow, swipeTo, useViewing, type Viewing } from "../lib/viewing"
 import { isPhone } from "./compact"
-import { Picture } from "./Files"
+import { FileLink, Picture } from "./Files"
 import { Icon, type IconName } from "./Icon"
 import { cjk, inter, NO_RING } from "./theme"
 import { useToast } from "./Toast"
@@ -16,6 +24,9 @@ import { useToast } from "./Toast"
 const web = Platform.OS === "web"
 const PAGE = "#0E1013", QUIET = "rgba(255,255,255,0.6)"
 const STRIP = 46
+/** the note's panel beside the picture (wide screens), and its colours: white whatever the page's look */
+const PANEL = 360
+const PAPER: Tone = { ink: "#1C1F24", sub: "#6B7079", hair: "rgba(28,31,36,0.08)", bg: "#FFFFFF", code: "#F1F2F4", ring: "#C9CDD3", dark: false }
 
 export function FileViewer() {
   const v = useViewing()
@@ -44,9 +55,11 @@ export function FileViewer() {
     return () => window.removeEventListener("keydown", key, true)
   }, [open])
   // the one shown stays in sight in the strip
-  useEffect(() => { if (open) strip.current?.scrollTo({ x: Math.max(0, index * (STRIP + 8) - W / 2 + STRIP), animated: true }) }, [open, index, W])
+  const [first, last] = stripWindow(index, n)
+  useEffect(() => { if (open) strip.current?.scrollTo({ x: Math.max(0, (index - first) * (STRIP + 8) - (W - (v?.notes && !isPhone(W) ? PANEL : 0)) / 2 + STRIP), animated: true }) }, [open, index, W, first]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!v || !cur) return null
   const phone = isPhone(W)
+  const note = v.notes?.[index]
   const sq = squareInStage(room.w, room.h, cur.w, cur.h)
   const save = async () => {
     const url = await link(cur, "download")
@@ -70,7 +83,8 @@ export function FileViewer() {
   }
   return (
     <Modal visible animationType="fade" onRequestClose={closeViewer} statusBarTranslucent>
-      <View {...({ dataSet: { viewer: String(index + 1) } } as object)} accessibilityLabel={t.files.viewer} style={{ flex: 1, backgroundColor: PAGE, paddingTop: top, paddingBottom: bottom }}>
+      <View style={{ flex: 1, flexDirection: "row", backgroundColor: PAGE }}>
+      <View {...({ dataSet: { viewer: String(index + 1) } } as object)} accessibilityLabel={t.files.viewer} style={{ flex: 1, minWidth: 0, backgroundColor: PAGE, paddingTop: top, paddingBottom: note && phone ? 0 : bottom }}>
         <View style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 6, gap: 4 }}>
           {round("close", t.close, closeViewer, { dataSet: { viewerClose: "1" } })}
           <Text numberOfLines={1} style={[cjk(500, 14, { color: "#FFFFFF" }), { flex: 1 }]}>
@@ -108,8 +122,8 @@ export function FileViewer() {
         {n > 1 && (
           <View style={{ height: STRIP + 12 }}>
             <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", gap: 8, paddingHorizontal: 16, height: STRIP + 12 }}>
-              {v.files.map((f, i) => {
-                const on = i === index
+              {v.files.slice(first, last).map((f, k) => {
+                const i = first + k, on = i === index
                 return (
                   <Pressable key={f.id} onPress={() => showInViewer(i)} accessibilityRole="button" accessibilityLabel={t.files.picture(f.name, i + 1, n)} aria-current={on} {...({ dataSet: { viewerThumb: String(i + 1) } } as object)}
                     style={[{ width: STRIP, height: STRIP, borderRadius: 10, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.08)", opacity: on ? 1 : 0.55 }, on && { boxShadow: "0px 0px 0px 2px #FFFFFF" }, NO_RING]}>
@@ -120,8 +134,108 @@ export function FileViewer() {
             </ScrollView>
           </View>
         )}
-        <Text numberOfLines={1} style={cjk(400, 12, { color: QUIET, textAlign: "center", paddingHorizontal: 24, marginTop: n > 1 ? 8 : 0, marginBottom: 14, minHeight: 16 })}>{v.caption}</Text>
+        {note ? phone && <NoteSheet v={v} note={note} bottom={bottom} />
+          : <Text numberOfLines={1} style={cjk(400, 12, { color: QUIET, textAlign: "center", paddingHorizontal: 24, marginTop: n > 1 ? 8 : 0, marginBottom: 14, minHeight: 16 })}>{v.caption}</Text>}
+      </View>
+      {note && !phone && <NotePanel v={v} note={note} top={top} bottom={bottom} download={web ? dl.url : undefined} name={cur.name} onSave={save} />}
       </View>
     </Modal>
+  )
+}
+
+/** what the panel and the sheet say about the note: its day and time, title, words, tags, its other pictures and files */
+function useAbout(v: Viewing, note: Note) {
+  const { lang } = useT()
+  return useMemo(() => {
+    const { pictures, others } = splitFiles(note.files)
+    const w = noteWords(note)
+    return { stamp: dates.stamp(lang, shownAt(note)), ...w, title: w.title || note.files?.[0]?.name || "", tags: parseTags(note.body), pictures, others }
+  }, [note, lang, v.files]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** "Open the note": the viewer closes, the note's day opens with the note in sight */
+function OpenNote({ v, note, flex }: { v: Viewing; note: Note; flex?: boolean }) {
+  const { t, font } = useT()
+  return (
+    <Pressable onPress={() => { closeViewer(); v.onNote?.(note) }} accessibilityRole="button" {...({ dataSet: { viewerOpenNote: note.id } } as object)}
+      style={({ pressed }) => [{ height: 48, borderRadius: 24, backgroundColor: PAPER.ink, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, paddingHorizontal: 22, opacity: pressed ? 0.8 : 1 }, flex && { flex: 1 }, NO_RING]}>
+      <Icon name="notes" size={18} sw={1.6} color="#FFFFFF" />
+      <Text style={font(500, 15, { color: "#FFFFFF" })}>{t.gallery.openNote}</Text>
+    </Pressable>
+  )
+}
+
+/** wide screens: the note beside the picture */
+function NotePanel({ v, note, top, bottom, download, name, onSave }: { v: Viewing; note: Note; top: number; bottom: number; download?: string; name: string; onSave: () => void }) {
+  const { t, font } = useT()
+  const a = useAbout(v, note)
+  const cur = v.files[v.index]
+  const jump = (id: string) => { const i = v.files.findIndex((f) => f.id === id); if (i >= 0) showInViewer(i) }
+  return (
+    <View {...({ dataSet: { viewerPanel: note.id } } as object)} style={{ width: PANEL, backgroundColor: PAPER.bg, paddingTop: top + 26, paddingBottom: bottom + 24, paddingHorizontal: 24 }}>
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+        <Text style={inter(400, 12.5, { color: PAPER.sub })}>{a.stamp}</Text>
+        {!!a.title && <Text style={cjk(500, 18, { color: PAPER.ink, marginTop: 10, lineHeight: 25 })}>{a.title}</Text>}
+        {!!a.rest && <Text selectable style={cjk(400, 14.5, { color: "#4A4F57", marginTop: 10, lineHeight: 22 })}>{a.rest}</Text>}
+        {a.tags.length > 0 && (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 14 }}>
+            {a.tags.map((x) => <View key={x} style={{ height: 24, paddingHorizontal: 10, borderRadius: 12, backgroundColor: "#F1F2F4", justifyContent: "center" }}><Text style={cjk(500, 12, { color: "#3A3F47" })}>#{x}</Text></View>)}
+          </View>
+        )}
+        {(a.pictures.length > 1 || a.others.length > 0) && (
+          <>
+            <Text style={font(400, 12, { color: PAPER.sub, marginTop: 20, marginBottom: 8 })}>{t.gallery.inNote(a.pictures.length, a.others.length)}</Text>
+            {a.pictures.length > 1 && (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+                {a.pictures.map((f) => (
+                  <Pressable key={f.id} onPress={() => jump(f.id)} accessibilityRole="button" accessibilityLabel={f.name} aria-current={f.id === cur.id}
+                    style={[{ width: 60, height: 60, borderRadius: 10, overflow: "hidden", backgroundColor: "#EEF0F2" }, f.id === cur.id && { boxShadow: "0px 0px 0px 2px #1C1F24" }, NO_RING]}>
+                    <Picture file={f} variant={f.thumb ? "thumb" : "full"} eager />
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            <View style={{ gap: 6 }}>{a.others.map((f) => <FileLink key={f.id} file={f} tone={PAPER} />)}</View>
+          </>
+        )}
+      </ScrollView>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 16 }}>
+        <OpenNote v={v} note={note} flex />
+        {web ? (
+          <Pressable {...({ href: download, hrefAttrs: { download: name, target: "_blank", rel: "noopener noreferrer" } } as object)} disabled={!download} accessibilityRole="link" accessibilityLabel={t.files.download}
+            style={({ pressed }) => [{ width: 48, height: 48, borderRadius: 24, backgroundColor: "#F1F2F4", alignItems: "center", justifyContent: "center", opacity: !download ? 0.4 : pressed ? 0.6 : 1 }, NO_RING]}>
+            <Icon name="download" size={19} sw={1.7} color={PAPER.ink} />
+          </Pressable>
+        ) : (
+          <Pressable onPress={onSave} accessibilityRole="button" accessibilityLabel={t.files.download}
+            style={({ pressed }) => [{ width: 48, height: 48, borderRadius: 24, backgroundColor: "#F1F2F4", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 }, NO_RING]}>
+            <Icon name="download" size={19} sw={1.7} color={PAPER.ink} />
+          </Pressable>
+        )}
+      </View>
+    </View>
+  )
+}
+
+/** phones: the note in a sheet under the picture: two lines, a tap shows all its words (and a tap again two lines) */
+function NoteSheet({ v, note, bottom }: { v: Viewing; note: Note; bottom: number }) {
+  const { lang } = useT()
+  const a = useAbout(v, note)
+  const H = useWindowDimensions().height
+  const [all, setAll] = useState(false)
+  useEffect(() => setAll(false), [note.id])
+  const line = [a.stamp, a.tags[0] && `#${a.tags[0]}`].filter(Boolean).join(" · ")
+  return (
+    <View {...({ dataSet: { viewerSheet: note.id } } as object)} style={{ backgroundColor: PAPER.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, paddingBottom: bottom + 16, marginTop: 8 }}>
+      <Pressable onPress={() => setAll((x) => !x)} accessibilityRole="button" aria-expanded={all} style={NO_RING}>
+        <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: "#D5D8DD", marginBottom: 10 }} />
+        <Text numberOfLines={1} style={inter(400, 12, { color: PAPER.sub })}>{line}</Text>
+        {!!a.title && <Text numberOfLines={all ? undefined : 1} style={cjk(500, 16, { color: PAPER.ink, marginTop: 6, lineHeight: 22 })}>{a.title}</Text>}
+        {!!a.rest && (all
+          ? <ScrollView style={{ maxHeight: H * 0.4, marginTop: 4 }}><Text selectable style={cjk(400, 14, { color: "#4A4F57", lineHeight: lang === "zh" ? 22 : 20 })}>{a.rest}</Text></ScrollView>
+          : <Text numberOfLines={2} style={cjk(400, 14, { color: "#4A4F57", marginTop: 4, lineHeight: lang === "zh" ? 22 : 20 })}>{a.rest}</Text>)}
+      </Pressable>
+      <View style={{ marginTop: 14 }}><OpenNote v={v} note={note} /></View>
+    </View>
   )
 }

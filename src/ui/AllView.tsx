@@ -27,7 +27,7 @@ const TABULAR = { fontVariant: ["tabular-nums"] } as const
 type Kind = "coming" | "important" | "open"
 
 /** web: the click that ends a long press belongs to it (it must not close the options again) */
-function eatClick() {
+export function eatClick() {
   if (!web) return
   const stop = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); done() }
   const done = () => window.removeEventListener("click", stop, true)

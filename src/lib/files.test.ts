@@ -96,7 +96,7 @@ describe("a note's file list", () => {
   })
   it("the sample notes' files are clean as they are", () => {
     const withFiles = demoNotes().filter((n) => n.files?.length)
-    expect(withFiles.length).toBe(2)
+    expect(withFiles.length).toBe(5) // the coast walk, the water bill, and three for the Files tab (charts, a CSV, a sheet)
     for (const n of withFiles) expect(cleanFiles(n.files)).toEqual(n.files)
     expect(splitFiles(withFiles[0].files).pictures.length).toBe(5)
   })
