@@ -23,3 +23,11 @@ export function LangProvider({ children }: { children: ReactNode }) {
 }
 
 export const useT = () => useContext(LangCtx)
+
+/** the same language with some of its words replaced, for what is inside (the writing box on a day to come says what it
+ *  is for). `words` null = as it is */
+export function Reworded({ words, children }: { words: Partial<Strings> | null; children: ReactNode }) {
+  const c = useContext(LangCtx)
+  const value = useMemo(() => (words ? { ...c, t: { ...c.t, ...words } } : c), [c, words])
+  return <LangCtx.Provider value={value}>{children}</LangCtx.Provider>
+}

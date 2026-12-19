@@ -5,11 +5,12 @@
  */
 
 import type { What } from "./history"
+import type { Repeat } from "./notes"
 
 export type Lang = "en" | "zh"
 
-const WHAT_EN: Record<What, string> = { add: "new note", delete: "delete", restore: "restore", edit: "edit", status: "status", move: "move", tag: "tag change" }
-const WHAT_ZH: Record<What, string> = { add: "新笔记", delete: "删除", restore: "恢复", edit: "修改", status: "状态", move: "移动", tag: "标签设置" }
+const WHAT_EN: Record<What, string> = { add: "new note", delete: "delete", restore: "restore", edit: "edit", status: "status", move: "move", tag: "tag change", plan: "date & repeat", star: "important" }
+const WHAT_ZH: Record<What, string> = { add: "新笔记", delete: "删除", restore: "恢复", edit: "修改", status: "状态", move: "移动", tag: "标签设置", plan: "日期与重复", star: "重要" }
 
 /** zh* (zh-CN, zh-Hans, zh-TW…) → "zh", anything else → "en" (first preferred language wins) */
 export function detectLang(locales: readonly (string | undefined | null)[]): Lang {
@@ -96,6 +97,21 @@ export const dates = {
   },
   /** search results: "15 Dec · 21:33" / "12月15日 · 21:33" */
   dayTime: (l: Lang, t: number) => `${dates.dayMonth(l, t)} · ${hm(new Date(t))}`,
+  /** Coming up: the day in two short lines. Tomorrow: "Tomorrow" over "Wed 16"; this month: "Fri 18"; later: "Thu 28"
+   *  over "Jan" (another year: "Jan 2028"). 中文: "明天" / "16日 周三"; "18日 周五"; "28日 周四" / "1月" ("2028年1月") */
+  coming: (l: Lang, t: number, today: number): { main: string; sub?: string } => {
+    const d = new Date(t), now = new Date(today)
+    const day = l === "zh" ? `${d.getDate()}日 ${WD_ZH[d.getDay()]}` : `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`
+    if (new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() === new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) return { main: l === "zh" ? "明天" : "Tomorrow", sub: day }
+    if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return { main: day }
+    const year = d.getFullYear() !== now.getFullYear()
+    return { main: day, sub: l === "zh" ? `${year ? `${d.getFullYear()}年` : ""}${d.getMonth() + 1}月` : `${MONTHS[d.getMonth()]}${year ? ` ${d.getFullYear()}` : ""}` }
+  },
+  /** the All page's lists: "Sat 19 Dec" / "12月19日 周六" (`short`: "19 Dec" / "12月19日"), with the year when it is not this one */
+  listDay: (l: Lang, t: number, today: number, short: boolean): { main: string; sub?: string } => {
+    const y = new Date(t).getFullYear()
+    return { main: short ? dates.dayMonth(l, t) : dates.dayBar(l, t, false), ...(y !== new Date(today).getFullYear() ? { sub: l === "zh" ? `${y}年` : String(y) } : {}) }
+  },
 }
 
 // ---- strings ----
@@ -145,8 +161,8 @@ const en = {
   trayOpenNote: "Long press a note to open its options. To copy its words, use Copy there.",
   // timeline
   views: { list: "List", sessions: "Sessions", tags: "Tags", chat: "Chat" },
-  scopes: { day: "Day", week: "Week", month: "Month" },
-  span: "Day, week or month",
+  scopes: { day: "Day", week: "Week", month: "Month", all: "All" },
+  span: "Day, week, month or all",
   today: "Today",
   thisWeek: "This week",
   calendar: "Calendar",
@@ -155,6 +171,38 @@ const en = {
   changeView: "Change view",
   emptyToday: "Nothing yet today. Write a thought below.",
   emptyDay: "No thoughts on this day.",
+  emptyFuture: "Nothing planned for this day yet. Write below to plan ahead.",
+  planFor: (day: string) => `Plan for ${day}…`,
+  goToday: "Go to today",
+  tomorrow: "Tomorrow",
+  addForDay: "Add a note for this day",
+  nothingPlanned: "Nothing planned for this day.",
+  // a note's date, time and repeat; the star
+  dateRepeat: "Date & repeat",
+  important: "Important",
+  anyTime: "Any time",
+  repeats: "Repeats",
+  plan: {
+    day: "Day", time: "Time", repeat: "Repeat", pickDay: "Pick a day…", setTime: "Set a time…", hour: "Hour", minute: "Minute", earlier: "Earlier", later: "Later",
+    never: "Never", week: "Weekly", month: "Monthly", quarter: "Every 3 months", year: "Yearly", other: "Other…", every: "Every", remove: "Remove",
+    unit: (u: "day" | "week" | "month", n: number) => (n === 1 ? u : `${u}s`),
+    less: "Fewer", more: "More",
+    setFor: (day: string) => `Set for ${day}`, removed: "Date and repeat removed", nextOn: (day: string) => `Done. Next one: ${day}`,
+  },
+  /** "Every 3 months", "Weekly", "Every 2 weeks" */
+  repeatLine: (r: Repeat) => {
+    const n = r.n && r.n > 1 ? r.n : 1
+    if (r.every === "quarter") return `Every ${3 * n} months`
+    if (n === 1) return { day: "Daily", week: "Weekly", month: "Monthly", year: "Yearly" }[r.every]
+    return `Every ${n} ${r.every}s`
+  },
+  // the All page
+  comingUp: "Coming up",
+  open: "Open",
+  everything: "Everything",
+  showMoreRows: "Show more",
+  allEmpty: "Nothing here yet.",
+  openMonth: (label: string, n: number) => `${label}, ${n} notes: open the month`,
   search: "Search",
   closeSearch: "Close search",
   searchPlaceholder: "Search thoughts",
@@ -350,8 +398,8 @@ const zh: Strings = {
   trayOpens: { swipe: "左滑", press: "长按" },
   trayOpenNote: "长按笔记打开选项；要复制文字，用选项里的「复制」。",
   views: { list: "列表", sessions: "分段", tags: "标签", chat: "对话" },
-  scopes: { day: "日", week: "周", month: "月" },
-  span: "日、周或月",
+  scopes: { day: "日", week: "周", month: "月", all: "全部" },
+  span: "日、周、月或全部",
   today: "今天",
   thisWeek: "本周",
   calendar: "日历",
@@ -360,6 +408,35 @@ const zh: Strings = {
   changeView: "切换视图",
   emptyToday: "今天还没有念头，在下面写下一个吧。",
   emptyDay: "这一天没有念头。",
+  emptyFuture: "这一天还没有计划，在下面写下一条吧。",
+  planFor: (day) => `写下 ${day} 的计划…`,
+  goToday: "回到今天",
+  tomorrow: "明天",
+  addForDay: "为这一天添加一条",
+  nothingPlanned: "这一天还没有计划。",
+  dateRepeat: "日期与重复",
+  important: "重要",
+  anyTime: "任意时间",
+  repeats: "重复",
+  plan: {
+    day: "日期", time: "时间", repeat: "重复", pickDay: "选一天…", setTime: "设定时间…", hour: "小时", minute: "分钟", earlier: "提前", later: "推后",
+    never: "不重复", week: "每周", month: "每月", quarter: "每 3 个月", year: "每年", other: "其他…", every: "每", remove: "移除",
+    unit: (u) => (u === "day" ? "天" : u === "week" ? "周" : "个月"),
+    less: "减少", more: "增加",
+    setFor: (day) => `已定在 ${day}`, removed: "已移除日期与重复", nextOn: (day) => `已完成。下一次：${day}`,
+  },
+  repeatLine: (r) => {
+    const n = r.n && r.n > 1 ? r.n : 1
+    if (r.every === "quarter") return `每 ${3 * n} 个月`
+    if (n === 1) return { day: "每天", week: "每周", month: "每月", year: "每年" }[r.every]
+    return `每 ${n} ${{ day: "天", week: "周", month: "个月", year: "年" }[r.every]}`
+  },
+  comingUp: "即将到来",
+  open: "未完成",
+  everything: "全部念头",
+  showMoreRows: "显示更多",
+  allEmpty: "这里还没有内容。",
+  openMonth: (label, n) => `${label}，${n} 条：打开这个月`,
   search: "搜索",
   closeSearch: "关闭搜索",
   searchPlaceholder: "搜索念头",

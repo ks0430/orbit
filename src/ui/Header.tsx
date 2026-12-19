@@ -52,8 +52,23 @@ export function DateNav({ steps, label, onPress, pressLabel }: { steps: Steps; l
   )
 }
 
-/** Day · Week · Month: always in sight, on every span. Wide: in the middle of the top row. Phones (`full`): a slim row of
- *  its own under the bar, in three equal parts. Classic: the pill switch; elsewhere plain words, the chosen one underlined */
+/** "Today": shown while today is not on the page; one tap leads back. Wide: at the head of the top row's icons, on the
+ *  right. (Beside the date it made the left side wider than its half of the row, and the words in the middle moved
+ *  away from under the mouse.) Phones: at the end of the span row */
+export function TodayButton({ onPress }: { onPress: () => void }) {
+  const { t, font } = useT()
+  const th = useTheme()
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t.goToday} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }} {...({ dataSet: { gotoday: "1" } } as object)}
+      style={({ pressed }) => [{ height: 28, paddingHorizontal: 11, borderRadius: 14, borderWidth: 1, borderColor: th.ring, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+      <Text numberOfLines={1} style={font(500, 12.5, { color: th.ink })}>{t.today}</Text>
+    </Pressable>
+  )
+}
+
+/** Day · Week · Month · All: always in sight, on every span. Wide: in the middle of the top row. Phones (`full`): a slim
+ *  row of its own under the bar, in four equal parts. Classic: the pill switch; elsewhere plain words, the chosen one
+ *  underlined */
 export function SpanSwitch({ value, onChange, full }: { value: Span; onChange: (s: Span) => void; full?: boolean }) {
   const { t, font } = useT()
   const th = useTheme()

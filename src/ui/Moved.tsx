@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react"
 import { Pressable, Text, View } from "react-native"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
-import { dayKey, hhmm, historyOf, isMoved, stripTrailingTags, type Note, type Trace } from "../lib/notes"
+import { dayKey, hhmm, historyOf, movedFrom, shownAt, stripTrailingTags, type Note, type Trace } from "../lib/notes"
 import { plain } from "../lib/rich"
 import { mix, type Tone } from "../lib/themes"
 import { SOLID } from "./hold"
@@ -16,15 +16,37 @@ const SIZE = 12
 /** the words of a trace: softer than the times and labels beside them */
 const faded = (on: Tone) => mix(on.sub, on.bg, 0.42)
 
-/** for a moved note: `label` = "↩ from Mon 14 Dec" (it goes on the line of the status and the tags), `lines` = its history,
- *  which the label opens and closes. Both null for a note that never moved. `off` = select mode: nothing to tap */
+/** the quiet line a note keeps under its words (it goes on the line of the status and the tags). `label` = what it says:
+ *  a small star for an important one, the repeat ("⟳ Every 3 months") and the clock time of one that was given them
+ *  (lib/plan), and for a moved note "↩ from Mon 14 Dec", which opens and closes `lines`, its history. Both null for a note
+ *  with none of these. `off` = select mode: nothing to tap */
 export function useOrigin(note: Note, tone?: Tone, off?: boolean): { label: ReactNode; lines: ReactNode } {
   const { t, lang, font } = useT()
   const th = useTheme()
   const [open, setOpen] = useState(false)
-  if (!isMoved(note)) return { label: null, lines: null }
+  const origin = movedFrom(note)
+  if (origin == null && !note.star && !note.repeat && !note.timed) return { label: null, lines: null }
   const on = tone ?? th
-  const text = t.fromDay(dates.dayBar(lang, note.created, false))
+  const quiet = font(400, SIZE, { color: on.sub, lineHeight: 15, letterSpacing: 0.24, fontVariant: ["tabular-nums"] })
+  const planned = (note.star || note.repeat || note.timed) && (
+    <View {...({ dataSet: { planline: note.id } } as object)} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      {note.star && <View accessibilityLabel={t.important} {...({ dataSet: { star: note.id } } as object)}><Icon name="starOn" size={12} sw={1.4} color={on.ink} /></View>}
+      {note.repeat && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name="repeat" size={12} sw={1.7} color={on.sub} />
+          <Text selectable={false} numberOfLines={1} style={quiet}>{t.repeatLine(note.repeat)}</Text>
+        </View>
+      )}
+      {note.timed && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name="clock" size={12} sw={1.7} color={on.sub} />
+          <Text selectable={false} numberOfLines={1} style={quiet}>{hhmm(shownAt(note))}</Text>
+        </View>
+      )}
+    </View>
+  )
+  if (origin == null) return { label: planned, lines: null }
+  const text = t.fromDay(dates.dayBar(lang, origin, false))
   const row = { flexDirection: "row", alignItems: "center", gap: 4 } as const
   const words = (
     <>
@@ -33,10 +55,11 @@ export function useOrigin(note: Note, tone?: Tone, off?: boolean): { label: Reac
       {open && !off && <View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="down" size={11} color={on.sub} /></View>}
     </>
   )
-  const label = off ? <View style={row}>{words}</View> : (
+  const from = off ? <View style={row}>{words}</View> : (
     <Pressable onPress={() => setOpen((x) => !x)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 10 }} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${text}, ${t.noteHistory}`}
       {...SOLID} {...({ dataSet: { from: note.id } } as object)} style={({ pressed }) => [row, { opacity: pressed ? 0.5 : 1 }, NO_RING]}>{words}</Pressable>
   )
+  const label = planned ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4 }}>{planned}{from}</View> : from
   return { label, lines: open && !off ? <History note={note} on={on} /> : null }
 }
 

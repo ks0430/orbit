@@ -1,6 +1,7 @@
 /**
  * Sample notes for the demo (web ?demo=1) and screenshots: trading-learning thoughts like the mockups,
- * 6 – 15 Dec 2026. Never synced (the "demo" namespace has no account).
+ * 6 – 15 Dec 2026 (its "today" is Tue 15 Dec), and a few things planned for the days after: appointments with a time,
+ * bills that repeat, two important notes. Never synced (the "demo" namespace has no account).
  */
 import type { Note, Status } from "./notes"
 
@@ -127,6 +128,24 @@ export function demoNotes(): Note[] {
     id: "kmoved", body: "Renew the car insurance", created: written, updated: moved, status: "doing", at: moved,
     log: [{ t: at(14, 10, 43), k: "status", s: "todo" }, { t: at(14, 16, 40), k: "status", s: "doing" }, { t: moved, k: "move", from: written }],
   })
+  // what is planned (lib/plan): written on the 15th at 08:50 for a day to come, at that day's start unless a time was set
+  const wrote = at(15, 8, 50)
+  const plan = (id: string, day: number, body: string, more: Partial<Note> = {}, month = 11) => {
+    const t = more.timed ? more.at! : new Date(2026, month, day).getTime()
+    out.push({ id, body, created: wrote, updated: wrote, status: "todo", ...more, at: t })
+  }
+  plan("pdentist", 16, "Dentist check-up #health", { timed: true, at: at(16, 10, 30) })
+  plan("pcabin", 18, "Call the cabin about checkout #travel")
+  plan("pwater", 22, "Water bill #bills", { repeat: { every: "quarter" } })
+  // the phone bill comes every month: December's was ticked on the 1st, the next one stands on the 28th
+  out.push({ id: "pphone", body: "Phone bill #bills", created: at(1, 9, 5), updated: at(1, 9, 6), status: "done", at: new Date(2026, 11, 1).getTime(), repeat: { every: "month" }, log: [{ t: at(1, 9, 6), k: "status", s: "done" }] })
+  plan("pphone~20261228", 28, "Phone bill #bills", { repeat: { every: "month" }, created: at(1, 9, 6), updated: at(1, 9, 6) })
+  plan("pblood", 30, "Blood test (fasting) #health", { timed: true, at: at(30, 8, 15) })
+  // two important ones: a thought from last week, and a plain note for the weekend (no status: a plan is not always a to-do)
+  out.push({ id: "pstar", body: "Position size ≤ 1R, whatever the setup #Risk", created: at(10, 9, 15), updated: at(10, 9, 15), star: true })
+  const coast = new Date(2026, 11, 19).getTime()
+  out.push({ id: "pcoast", body: "Leave at 8:30 for the coast #travel", created: wrote, updated: wrote, at: coast, star: true })
+  out.push({ id: "pyear", body: "Year recap: what worked, what to drop #insight", created: wrote, updated: wrote, at: new Date(2026, 11, 31).getTime() })
   // the 13th's two key notes sit inside its sessions
   return out
 }

@@ -19,7 +19,18 @@ export type Note = {
   at?: number
   /** what happened to it since it was written, oldest first: status changes and moves (at most LOG_MAX) */
   log?: LogEvent[]
+  /** the user set a clock time: `at` is that moment. Without it a note placed on a day by plan stands at that day's
+   *  start and is "any time" (lib/plan) */
+  timed?: true
+  /** it comes again: when it is set to Done, the next one is made (lib/plan) */
+  repeat?: Repeat
+  /** important */
+  star?: true
 }
+
+/** every day / week / month / 3 months / year, or every `n` of them. `d` = the day of the month it is meant for, kept
+ *  when that is the 29th, 30th or 31st: a month without it takes its last day, the next one the `d`th again */
+export type Repeat = { every: "day" | "week" | "month" | "quarter" | "year"; n?: number; d?: number }
 
 /** a status change (`s` absent = the status was taken off), or a move (`from` = where it stood before) */
 export type LogEvent = { t: number; k: "status"; s?: Status } | { t: number; k: "move"; from: number }
@@ -259,6 +270,8 @@ export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
 /** where a note stands on the timeline: where it was moved to, or when it was written. Everything that places a note in
  *  time (order, days, sessions, counts) goes through here; `created` itself is only "when it was written" */
 export const shownAt = (n: Note): number => n.at ?? n.created
+/** placed on its day without a clock time: it stands at the day's start, before the day's other notes */
+export const anyTime = (n: Note): boolean => n.at != null && !n.timed && n.at === startOfDay(n.at)
 
 export function sortNotes(notes: Note[]): Note[] {
   return [...notes].sort((a, b) => shownAt(a) - shownAt(b) || a.id.localeCompare(b.id))
@@ -288,15 +301,22 @@ function logged(log: LogEvent[] | undefined, e: LogEvent): LogEvent[] {
 }
 
 /** the note at `now`, on the day of `now`: body, tags and status stay, the move is written into its log.
- *  A note that already stands on that day is returned as it is */
+ *  A note that already stands on that day is returned as it is. One with a clock time keeps it, on the new day */
 export function moveToDay(n: Note, now: number): Note {
   const from = shownAt(n)
   if (dayKey(from) === dayKey(now)) return n
-  return { ...n, at: now, log: logged(n.log, { t: now, k: "move", from }), updated: now }
+  const d = new Date(from), at = n.timed ? new Date(now).setHours(d.getHours(), d.getMinutes(), 0, 0) : now
+  return { ...n, at, log: logged(n.log, { t: now, k: "move", from }), updated: now }
 }
 
-/** has it been moved away from the day it was written on? (then it shows "from Mon 14 Dec") */
-export const isMoved = (n: Note): boolean => n.at != null && dayKey(n.at) !== dayKey(n.created)
+/** the day it was first moved away from ("from Mon 14 Dec"), if it stands on another day now; null = never moved.
+ *  A note written for a day to come, or given a date (lib/plan), was not moved: its log has no move */
+export function movedFrom(n: Note): number | null {
+  const first = n.at == null ? undefined : n.log?.find((e) => e.k === "move")
+  return first && first.k === "move" && dayKey(first.from) !== dayKey(n.at!) ? first.from : null
+}
+/** has it been moved away from the day it stood on? (then it shows "from Mon 14 Dec") */
+export const isMoved = (n: Note): boolean => movedFrom(n) != null
 
 /** one line of a note's history. `day` = the first line of its day (the day is written once per group);
  *  a move: `here` = the latest one ("Moved here"), otherwise "Moved to <the day of t>" */
@@ -377,7 +397,8 @@ export function sessions(notes: Note[], titles?: Record<string, string | null | 
   for (const n of sortNotes(live(notes))) {
     const cur = out[out.length - 1]
     const t = shownAt(n)
-    if (cur && t - cur.end < SESSION_GAP) {
+    // notes without a clock time (lib/plan) were not written then: they are a group of their own, at the top of their day
+    if (cur && t - cur.end < SESSION_GAP && anyTime(n) === anyTime(cur.notes[0])) {
       cur.notes.push(n)
       cur.end = t
     } else out.push({ id: n.id, start: t, end: t, notes: [n], title: "" })
@@ -392,11 +413,11 @@ export function notesOnDay(notes: Note[], day: number): Note[] {
 }
 
 /** ‹ and ›: a day, a week (the same weekday, so the calendar week before or after: lib/calendar) or a month back or
- *  forward, never past today. A month is shown by its first day, this month by today */
+ *  forward, also ahead of today (days to come hold what is planned). A month is shown by its first day, this month by today */
 export function stepDate(scope: "day" | "week" | "month", date: number, n: number, today: number): number {
-  if (scope !== "month") return Math.min(today, startOfDay(addDays(date, scope === "week" ? n * 7 : n)))
+  if (scope !== "month") return startOfDay(addDays(date, scope === "week" ? n * 7 : n))
   const d = new Date(date), first = new Date(d.getFullYear(), d.getMonth() + n, 1).getTime()
-  return first >= monthRange(today)[0] ? today : first
+  return first === monthRange(today)[0] ? today : first
 }
 
 /** the month of `t` as calendar weeks (Monday first); null cells pad the first and last week */

@@ -27,18 +27,21 @@ describe("a week is a calendar week, Monday to Sunday", () => {
     expect(w.every((d) => new Date(d).getHours() === 0)).toBe(true)
     expect(dates(weekDays(day(12, 3)))).toEqual(["11/30", "12/1", "12/2", "12/3", "12/4", "12/5", "12/6"])
   })
-  it("‹ and › go from one calendar week to the next, never past this week", () => {
+  it("‹ and › go from one calendar week to the next, and on into the weeks to come", () => {
     const today = day(12, 15)
     const back = stepDate("week", today, -1, today)
     expect(dates(weekDays(back))).toEqual(["12/7", "12/8", "12/9", "12/10", "12/11", "12/12", "12/13"])
     expect(weekStart(stepDate("week", back, -1, today))).toBe(day(11, 30))
-    // forward from any day of last week lands in this week, on a day that is not after today
+    // forward from any day of last week lands in this week, on the same weekday
     for (const d of weekDays(back)) {
       const next = stepDate("week", d, 1, today)
       expect(weekStart(next)).toBe(day(12, 14))
-      expect(next).toBeLessThanOrEqual(today)
+      expect(new Date(next).getDay()).toBe(new Date(d).getDay())
     }
-    expect(sameSpan("week", stepDate("week", today, 1, today), today)).toBe(true)
+    // and from this week into the next one: notes can be written for days to come
+    const ahead = stepDate("week", today, 1, today)
+    expect(dates(weekDays(ahead))).toEqual(["12/21", "12/22", "12/23", "12/24", "12/25", "12/26", "12/27"])
+    expect(sameSpan("week", stepDate("week", ahead, -1, today), today)).toBe(true)
   })
 })
 
@@ -52,7 +55,10 @@ describe("what is on the page", () => {
     expect(sameSpan("month", day(11, 30), day(12, 1))).toBe(true)
     expect(sameSpan("day", day(12, 15, 1), day(12, 15, 23))).toBe(true)
     expect(isSpan("week")).toBe(true)
-    expect(isSpan("all")).toBe(false)
+    expect(spanKey("all", day(12, 20))).toBe("all") // one page, whatever the date
+    expect(sameSpan("all", day(1, 1), day(12, 20))).toBe(true)
+    expect(isSpan("all")).toBe(true)
+    expect(isSpan("year")).toBe(false)
     expect(isSpan(undefined)).toBe(false)
   })
 })

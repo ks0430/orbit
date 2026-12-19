@@ -1,9 +1,10 @@
-/** what the date opens, on every span: a month of days with a dot for those with notes, to jump to one, and Today */
+/** what the date opens, on every span: a month of days with a dot for those with notes, to jump to one, and Today. Days
+ *  to come can be picked like any other (they hold what is planned); "Date & repeat" picks a note's day here too */
 import { useState } from "react"
 import { Pressable, Text, View } from "react-native"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
-import { countsByDay, dayKey, monthGrid, monthRange, stepDate, type Note } from "../lib/notes"
+import { countsByDay, dayKey, monthGrid, stepDate, type Note } from "../lib/notes"
 import type { Span } from "../lib/calendar"
 import { mix } from "../lib/themes"
 import { usePhone } from "./compact"
@@ -24,17 +25,16 @@ export function Calendar({ notes, date, today, span, onDay }: {
   const [month, setMonth] = useState(date)
   const counts = countsByDay(notes)
   const L = dates.letters(lang)
-  const last = monthRange(month)[0] >= monthRange(today)[0]
-  const off = mix(tone.ink, tone.bg, 0.74), day = mix(tone.ink, tone.bg, 0.25)
+  const day = mix(tone.ink, tone.bg, 0.25)
   const cell = phone ? 42 : 38, chosen = span === "day" ? dayKey(date) : ""
   const rows = monthGrid(month)
   while (rows.length < 5) rows.push(Array(7).fill(null))
   const arrow = (next: boolean) => {
-    const no = next && last, label = next ? t.next1.month : t.back1.month
+    const label = next ? t.next1.month : t.back1.month
     return (
-      <Pressable onPress={() => setMonth((m) => stepDate("month", m, next ? 1 : -1, today))} disabled={no} accessibilityRole="button" accessibilityLabel={label} aria-disabled={no} {...tip(label)}
+      <Pressable onPress={() => setMonth((m) => stepDate("month", m, next ? 1 : -1, today))} accessibilityRole="button" accessibilityLabel={label} {...tip(label)}
         style={({ pressed }) => [{ width: 36, height: 40, marginVertical: -8, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
-        <Icon name={next ? "chev" : "left"} size={phone ? 18 : 16} color={no ? off : tone.ink} />
+        <Icon name={next ? "chev" : "left"} size={phone ? 18 : 16} color={tone.ink} />
       </Pressable>
     )
   }
@@ -51,11 +51,11 @@ export function Calendar({ notes, date, today, span, onDay }: {
         <View key={ri} style={{ flexDirection: "row" }}>
           {row.map((d, ci) => {
             if (d == null) return <View key={ci} style={{ flex: 1, height: cell }} />
-            const k = dayKey(d), n = counts.get(k) ?? 0, on = k === chosen, now = k === dayKey(today), future = d > today
+            const k = dayKey(d), n = counts.get(k) ?? 0, on = k === chosen, now = k === dayKey(today)
             return (
-              <Pressable key={ci} onPress={() => onDay(d)} disabled={future} accessibilityRole="button" aria-selected={on} aria-disabled={future} accessibilityLabel={t.dayNotes(new Date(d).getDate(), n)}
+              <Pressable key={ci} onPress={() => onDay(d)} accessibilityRole="button" aria-selected={on} {...({ dataSet: { calday: k } } as object)} accessibilityLabel={t.dayNotes(new Date(d).getDate(), n)}
                 style={({ pressed }) => [{ flex: 1, height: cell, alignItems: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
-                <Text style={inter(on || now ? 600 : 400, 14.5, { color: future ? off : on || now ? tone.ink : day, lineHeight: 32, fontVariant: ["tabular-nums"] })}>{new Date(d).getDate()}</Text>
+                <Text style={inter(on || now ? 600 : 400, 14.5, { color: on || now ? tone.ink : day, lineHeight: 32, fontVariant: ["tabular-nums"] })}>{new Date(d).getDate()}</Text>
                 {on ? <View style={{ width: 14, height: 1.6, borderRadius: 1, marginTop: -3, backgroundColor: tone.ink }} />
                   : n > 0 && <View style={{ width: 3, height: 3, borderRadius: 1.5, marginTop: -3, backgroundColor: mix(tone.ink, tone.bg, 0.66) }} />}
               </Pressable>

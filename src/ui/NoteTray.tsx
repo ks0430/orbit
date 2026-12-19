@@ -43,6 +43,10 @@ export type TrayHandlers = {
   onSelect: (n: Note) => void
   /** the note's words on a page of their own, to select a part of them (ui/TextPage) */
   onText: (n: Note) => void
+  /** its day, clock time and repeat: the "Date & repeat" sheet (ui/PlanSheet) */
+  onPlan: (n: Note) => void
+  /** important, or not any more */
+  onStar: (n: Note) => void
   onDelete: (n: Note) => void
 }
 
@@ -128,12 +132,12 @@ function useWordWidths(words: string[]) {
 
 const SEG = 34 // a status without its word
 /** an action is its icon alone; its name shows on hover (and to screen readers) */
-function Act({ icon, label, onPress, danger, w }: { icon: IconName; label: string; onPress: () => void; danger?: boolean; w: number }) {
+function Act({ icon, label, onPress, danger, w, on }: { icon: IconName; label: string; onPress: () => void; danger?: boolean; w: number; /** a switch (Important): is it on? */ on?: boolean }) {
   const th = useTheme()
   const [hot, setHot] = useState(false) // the danger colour only once the mouse or finger is on it
   const c = hot && danger ? th.danger : th.ink
   return (
-    <Pressable {...tip(label)} onPress={onPress} onHoverIn={() => setHot(true)} onHoverOut={() => setHot(false)} onPressIn={() => setHot(true)} onPressOut={() => setHot(false)} accessibilityRole="button" accessibilityLabel={label}
+    <Pressable {...tip(label)} onPress={onPress} onHoverIn={() => setHot(true)} onHoverOut={() => setHot(false)} onPressIn={() => setHot(true)} onPressOut={() => setHot(false)} accessibilityRole="button" accessibilityLabel={label} {...(on == null ? null : { "aria-pressed": on })}
       style={({ pressed }) => [{ height: 32, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, opacity: pressed ? 0.55 : 1, backgroundColor: hot ? alpha(c, th.dark ? 0.12 : 0.07) : "transparent", width: w }, NO_RING]}>
       <Icon name={icon} size={18} sw={1.5} color={c} />
     </Pressable>
@@ -173,14 +177,16 @@ export function useOptions(saved: Note, h: TrayHandlers, place: Place) {
   const tagged = (tag: string) => has.has(tag.toLowerCase())
   const toggle = (tag: string) => change({ ...note, body: tagged(tag) ? removeTag(note.body, tag) : addTag(note.body, tag) })
 
-  // only a note on a day before today can be moved to today
-  const past = shownAt(saved) < startOfDay(Date.now())
-  const acts: { icon: IconName; label: string; go: () => void; danger?: boolean }[] = [
+  // only a note on another day than today can be moved to today
+  const past = startOfDay(shownAt(saved)) !== startOfDay(Date.now())
+  const acts: { icon: IconName; label: string; go: () => void; danger?: boolean; /** a switch that is on */ on?: boolean }[] = [
     { icon: "edit", label: t.edit, go: () => h.onEdit(saved) },
     { icon: "copy", label: t.copy, go: () => h.onCopy(saved) },
     { icon: "textSelect", label: t.selectText, go: () => h.onText(saved) },
     { icon: "checklist", label: t.select, go: () => h.onSelect(saved) },
     ...(past ? [{ icon: "toDay" as const, label: t.moveToToday, go: () => h.onMove(saved) }] : []),
+    { icon: "calendar", label: t.dateRepeat, go: () => h.onPlan(saved) },
+    { icon: saved.star ? "starOn" : "star", label: t.important, go: () => h.onStar(saved), on: !!saved.star },
     { icon: "trash", label: t.delete, go: () => h.onDelete(saved), danger: true },
   ]
 
@@ -279,7 +285,7 @@ function Lines({ note: saved, h, place, width }: { note: Note; h: TrayHandlers; 
         </View>
         <View style={{ flex: 1, minWidth: between }} />
         <View style={{ flexDirection: "row", flexShrink: 0, marginRight: -4 }}>
-          {acts.map((a) => <Act key={a.icon} icon={a.icon} label={a.label} onPress={a.go} danger={a.danger} w={actW} />)}
+          {acts.map((a) => <Act key={a.label} icon={a.icon} label={a.label} onPress={a.go} danger={a.danger} on={a.on} w={actW} />)}
         </View>
       </View>
       {/* taller than it looks, so the tags are easy to hit */}
