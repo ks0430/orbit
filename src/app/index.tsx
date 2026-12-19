@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type ViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, runOnJS } from "react-native-reanimated"
-import { isSpan, monthStart, notesByDay, sameSpan, spanKey, weekDays, type Span } from "../lib/calendar"
+import { dateless, isSpan, monthStart, notesByDay, sameSpan, spanKey, weekDays, type Span } from "../lib/calendar"
 import { tidyDraft } from "../lib/compose"
 import { excerpt, highlight } from "../lib/highlight"
 import { DAY_VIEWS, initialDayView, type DayView } from "../lib/dayView"
@@ -35,6 +35,7 @@ import { FileViewer } from "../ui/FileViewer"
 import { useTrayOpen } from "../lib/trayPref"
 import { useAlertOpen } from "../ui/Alerts"
 import { AllView } from "../ui/AllView"
+import { FilesView, type FilesHandle } from "../ui/FilesView"
 import { Enter } from "../ui/Enter"
 import { Backdrop } from "../ui/Backdrop"
 import { Calendar } from "../ui/Calendar"
@@ -80,7 +81,10 @@ export default function Timeline() {
   const today = startOfDay(Date.now())
   // back from Recap, Board or Appearance: the page opens on the span and day it was left on (kept while the app is open)
   const [date, setDate] = useState(() => (params.date && parseDayKey(params.date)) || (left && !params.scope ? left.date : today))
-  const [scope, setScope] = useState<Span>(isSpan(params.scope) ? params.scope : params.date ? "day" : left?.scope ?? "day")
+  // the filter (tags, status, important) and the saved view in use: global, on every span and in search (lib/viewState)
+  const vs = useViews()
+  // a saved view opens in the span it was left in from the first frame (web: the views are read at once)
+  const [scope, setScope] = useState<Span>(() => isSpan(params.scope) ? params.scope : params.date ? "day" : (vs.ready && vs.current && !left ? vs.spanNow() : undefined) ?? left?.scope ?? "day")
   const [view, setView] = useState<DayView>(() => initialDayView(params.view, prefs.peek("dayView"), prefs.peek("sessionsMode")))
   const [dir, setDir] = useState(0)
   const [wantSession, setWantSession] = useState<string | null>(params.session ?? null)
@@ -100,8 +104,6 @@ export default function Timeline() {
   const press = useTrayOpen() === "press" // they open with a long press on an empty part of the note, not a swipe left
   const [search, setSearch] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
-  // the filter (tags, status, important) and the saved view in use: global, on every span and in search (lib/viewState)
-  const vs = useViews()
   const filter = vs.filter
   const words = useWords()
   const viewName = vs.current?.name ?? null
@@ -121,6 +123,7 @@ export default function Timeline() {
   // Month scrolls from month to month: the one in sight (its first day; the bar names it), and the hands to scroll it by
   const [monthAt, setMonthAt] = useState(() => monthStart(date))
   const monthCtl = useRef<MonthHandle>(null)
+  const filesCtl = useRef<FilesHandle>(null) // Files: 40 more as the page nears its end
   const [chipsFit, setChipsFit] = useState(true) // wide web: false = the filter chips don't fit, the button shows a count
   const justSent = useRef(false)
   const pinUntil = useRef(0) // sessions view: keep the bottom pinned while the new row grows
@@ -210,7 +213,7 @@ export default function Timeline() {
   }, [tagList, all, today])
 
   const move = (n: number) => {
-    if (scope === "all") return // no date there
+    if (dateless(scope)) return // no date there (All, Files)
     if (scope === "month") return monthCtl.current?.step(n) // Month scrolls on, a month up or down (also ahead of today)
     const next = stepDate(scope, date, n, today)
     if (next === date) return
@@ -419,7 +422,7 @@ export default function Timeline() {
   const tight = phone || winW < 860 // the bar has little room: the short forms
   const big = dates.dayMonth(lang, date)
   const sub = view === "sessions" && daySessions.length ? `${t.nSessions(daySessions.length)} · ${t.nNotes(dayNotes.length)}` : view === "tags" && dayTags.some((g) => g.tag) ? t.tags(dayTags.filter((g) => g.tag).length) : dates.daySmall(lang, date, isToday)
-  const bar = scope === "all" ? "" : scope === "day" ? (tight ? dates.dayBar(lang, date, isToday) : dates.dayFull(lang, date, isToday))
+  const bar = dateless(scope) ? "" : scope === "day" ? (tight ? dates.dayBar(lang, date, isToday) : dates.dayFull(lang, date, isToday))
     : scope === "week" ? dates.range(lang, weekDays(date)[0], weekDays(date)[6])
     : tight ? dates.monthYearShort(lang, monthAt) : dates.monthYear(lang, monthAt)
   const narrowed = !isEmpty(filter)
@@ -500,7 +503,7 @@ export default function Timeline() {
   }
   // a reminder's Open (or a tap on it): that note's day (ui/Alerts)
   useAlertOpen((id, day) => { setSearch(null); setSelected(null); setTray(null); setPlanning(null); openDay(startOfDay(day), all.find((n) => n.id === id)) })
-  const stepOf = scope === "all" ? "day" : scope
+  const stepOf = dateless(scope) ? "day" : scope
   const steps: Steps = { back: () => move(-1), next: () => move(1), last: false, labels: [t.back1[stepOf], t.next1[stepOf]] }
   const pickDate = () => { Keyboard.dismiss(); setTray(null); setDateMenu(true) }
   // the calendar under the date, on every span: a day to jump to (Week: to its week; Month scrolls to it), and Today
@@ -593,6 +596,14 @@ export default function Timeline() {
   const planDay = day && date > today ? dates.dayBar(lang, date, false) : null
   const planWords = useMemo(() => (planDay ? { writePlaceholder: t.planFor(planDay), write: t.planFor(planDay) } : null), [planDay, t])
 
+  // the Files tab's search: the same field, the results stay tiles (a note's words or a file's name)
+  if (search != null && scope === "files") return (
+    <Screen balls="list">
+      <SearchPanel q={search} setQ={setSearch} results={[]} placeholder={t.gallery.search} onClose={() => setSearch(null)} onPick={() => {}}>
+        <FilesView notes={filtered} today={today} q={search} onDay={(d, n) => { setSearch(null); openDay(d, n) }} view={viewName} narrowed={narrowed} onShowAll={() => vs.setFilter(NO_FILTER)} />
+      </SearchPanel>
+    </Screen>
+  )
   if (search != null) return (
     <Screen balls="list">
       <SearchPanel q={search} setQ={setSearch} results={results} within={viewName ? t.saved.inView(viewName) : narrowed ? t.saved.filtered : undefined} onClose={() => setSearch(null)} textW={textW ?? (aside && th.element ? colW - ASIDE : phone ? undefined : 720)}
@@ -601,7 +612,7 @@ export default function Timeline() {
   )
 
   return (
-    <Screen balls={scope === "all" ? "week" : scope !== "day" ? scope : view === "tags" ? "sessions" : view}>
+    <Screen balls={dateless(scope) ? "week" : scope !== "day" ? scope : view === "tags" ? "sessions" : view}>
       <View style={{ flex: 1 }}>
       {phone ? (
         <Bar plain={selecting} label={viewName ?? undefined} title={selTop ? "" : !day || classic || chat || titleGone ? bar : ""} titleLabel={`${bar}, ${t.calendar}`} onTitle={pickDate} steps={steps} icons={day ? 3 : 2}
@@ -615,7 +626,7 @@ export default function Timeline() {
           left={selecting ?? (
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <TitleButton big={viewName ?? t.appName} small={vs.current ? [vs.current.builtIn ? "" : t.saved.hint(filter.tags.length, filter.statuses.length, filter.star), vs.edited ? t.saved.changed : ""].filter(Boolean).join(" · ") : undefined} label={t.menu} onPress={() => (Keyboard.dismiss(), setTray(null), setMenu(true))} />
-              {scope !== "all" && <View onLayout={(e) => setDateX(e.nativeEvent.layout.x)} style={{ marginLeft: winW < 720 ? 6 : 14 }}><DateNav steps={steps} label={bar} onPress={pickDate} pressLabel={t.calendar} /></View>}
+              {!dateless(scope) && <View onLayout={(e) => setDateX(e.nativeEvent.layout.x)} style={{ marginLeft: winW < 720 ? 6 : 14 }}><DateNav steps={steps} label={bar} onPress={pickDate} pressLabel={t.calendar} /></View>}
             </View>
           )}
           centre={selTop ? undefined : <SpanSwitch value={scope} onChange={pickSpan} />}
@@ -674,6 +685,7 @@ export default function Timeline() {
                 at.current = { y: o.y, h: m.height, all: c.height }
                 if (Date.now() >= landUntil.current && !tray) atBottom.current = o.y + m.height >= c.height - 48
                 setTitleGone(o.y > (short ? 44 : 64))
+                if (scope === "files" && o.y + m.height >= c.height - 400) filesCtl.current?.more()
               }}
               onContentSizeChange={(_w, all) => {
                 at.current.all = all
@@ -696,6 +708,7 @@ export default function Timeline() {
                 {day && notesView}
                 {scope === "week" && <WeekView byDay={byDay} ghosts={ghosts} date={date} today={today} room={areaH - padTop - padBottom} onDay={openDay} onAdd={addOn} />}
                 {scope === "all" && <AllView notes={filtered} today={today} h={h} onDay={openDay} onMonth={openMonth} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
+                {scope === "files" && <FilesView ctl={filesCtl} notes={filtered} today={today} onDay={openDay} view={viewName} narrowed={narrowed} onShowAll={() => vs.setFilter(NO_FILTER)} />}
                 </LayoutAnimationConfig>
               </Enter>
             </ScrollView>
@@ -730,7 +743,8 @@ function Field({ children }: { children: ReactNode }) {
 }
 
 /** search takes the whole page: the words on a line at the top, then the results with only the match in ink */
-function SearchPanel({ q, setQ, results, onPick, onClose, textW, within }: { q: string; setQ: (s: string) => void; results: Note[]; onPick: (n: Note) => void; onClose: () => void; textW?: number; /** the filter narrows the search too: "in Trading" */ within?: string }) {
+function SearchPanel({ q, setQ, results, onPick, onClose, textW, within, placeholder, children }: { q: string; setQ: (s: string) => void; results: Note[]; onPick: (n: Note) => void; onClose: () => void; textW?: number; /** the filter narrows the search too: "in Trading" */ within?: string
+  placeholder?: string; /** in place of the list of notes (the Files tab: its tiles) */ children?: ReactNode }) {
   const { t, lang } = useT()
   const th = useTheme()
   const { phone, aside } = useDims()
@@ -766,7 +780,7 @@ function SearchPanel({ q, setQ, results, onPick, onClose, textW, within }: { q: 
       <View style={{ paddingTop: top + (cl ? (phone ? 8 : 17) : phone ? 4 : 16), paddingHorizontal: cl ? (phone ? 12 : 18) : EDGE }}>
         <Field>
           <Icon name="search" />
-          <TextInput autoFocus value={q} onChangeText={setQ} placeholder={t.searchPlaceholder} placeholderTextColor={field.sub} selectionColor={Platform.OS === "web" ? undefined : CARET} returnKeyType="search" autoCorrect={false}
+          <TextInput autoFocus value={q} onChangeText={setQ} placeholder={placeholder ?? t.searchPlaceholder} placeholderTextColor={field.sub} selectionColor={Platform.OS === "web" ? undefined : CARET} returnKeyType="search" autoCorrect={false}
             style={[cjk(400, 18, { color: field.ink }), { flex: 1, minWidth: 0, height: 44, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t.closeSearch} hitSlop={8} style={({ pressed }) => [{ width: 36, height: 44, marginRight: -9, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
             <Icon name="close" size={17} color={field.sub} />
@@ -775,15 +789,15 @@ function SearchPanel({ q, setQ, results, onPick, onClose, textW, within }: { q: 
       </View>
       <View style={{ flex: 1 }} onLayout={(e) => setArea(e.nativeEvent.layout.height)}>
         {/* on phones only while the results leave room for it: grey words on a black planet would not read */}
-        {phone ? <Backdrop place="corner" shown={area > 300 && used < area - 170} /> : aside && <Backdrop place="aside" />}
+        {children ? null : phone ? <Backdrop place="corner" shown={area > 300 && used < area - 170} /> : aside && <Backdrop place="aside" />}
         <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: cl ? (phone ? 12 : 18) : EDGE, paddingBottom: 30 }}>
-          <View onLayout={(e) => setUsed(e.nativeEvent.layout.height)} style={[{ paddingTop: cl ? 14 : 30 }, textW && !cl ? { maxWidth: textW } : null]}>
+          {children ? <View style={{ paddingTop: cl ? 14 : 20 }}>{children}</View> : <View onLayout={(e) => setUsed(e.nativeEvent.layout.height)} style={[{ paddingTop: cl ? 14 : 30 }, textW && !cl ? { maxWidth: textW } : null]}>
             {on && <Text style={small(th.sub, { marginBottom: 12 })}>{results.length ? t.nNotes(results.length) : t.nothingFound}{within ? ` · ${within}` : ""}</Text>}
             {cl && on && results.length > 0 && (
               <Panel radius={26} style={{ paddingHorizontal: 20, paddingVertical: 6 }}>{results.map((n, i) => hit(n, cl.panel, i > 0))}</Panel>
             )}
             {!cl && on && results.map((n) => hit(n, th))}
-          </View>
+          </View>}
         </ScrollView>
       </View>
     </>

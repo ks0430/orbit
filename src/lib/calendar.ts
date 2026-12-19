@@ -5,8 +5,13 @@
  */
 import { addDays, dayKey, monthRange, shownAt, startOfDay, type Note } from "./notes"
 
-export type Span = "day" | "week" | "month" | "all"
-export const SPANS: readonly Span[] = ["day", "week", "month", "all"]
+export type Span = "day" | "week" | "month" | "all" | "files"
+export const SPANS: readonly Span[] = ["day", "week", "month", "all", "files"]
+/** Files is a tab of the span switch, kept on this device only: a saved view's row (synced, checked by the API) keeps
+ *  the date spans alone */
+export const DATE_SPANS: readonly Span[] = ["day", "week", "month", "all"]
+/** All and Files have no date: no ‹ date › in the bar */
+export const dateless = (s: Span) => s === "all" || s === "files"
 export const isSpan = (v: unknown): v is Span => typeof v === "string" && (SPANS as readonly string[]).includes(v)
 
 /** Monday 00:00 of the week `t` is in */
@@ -30,7 +35,7 @@ export function monthWeeks(t: number): number[][] {
 /** what is shown: one day, or the week `t` is in. The same key = the same page (nothing to draw anew). Month is one page
  *  for all its months: it scrolls from one to the next */
 export function spanKey(span: Span, t: number): string {
-  return span === "day" ? dayKey(t) : span === "week" ? `w${dayKey(weekStart(t))}` : span // Month and All: one page each
+  return span === "day" ? dayKey(t) : span === "week" ? `w${dayKey(weekStart(t))}` : span // Month, All and Files: one page each
 }
 export const sameSpan = (span: Span, a: number, b: number) => spanKey(span, a) === spanKey(span, b)
 

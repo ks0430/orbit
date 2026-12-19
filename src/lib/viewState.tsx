@@ -109,9 +109,9 @@ export function ViewsProvider({ children }: { children: ReactNode }) {
     setFilterRaw(f)
     keep(f, id)
     const v = id && id !== IMPORTANT ? find(id) : undefined
-    // a view not yet left in any span takes the one in use
-    if (v && !v.span && lastSpan.current) s.putViews([withSpan(v, lastSpan.current, Date.now())])
-    const span = v ? v.span : spans.current[id ?? "all"]
+    // a view not yet left in any span takes the one in use (a date span: Files is kept on this device)
+    if (v && !v.span && lastSpan.current && lastSpan.current !== "files") s.putViews([withSpan(v, lastSpan.current, Date.now())])
+    const span = v ? (spans.current[v.id] === "files" ? "files" : v.span) : spans.current[id ?? "all"]
     setJump((j) => ({ n: (j?.n ?? 0) + 1, span }))
   }, [s.putViews]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -119,6 +119,14 @@ export function ViewsProvider({ children }: { children: ReactNode }) {
     lastSpan.current = span
     const v = active && active !== IMPORTANT ? find(active) : undefined
     if (v) {
+      // a saved view: its row (synced; the API keeps the date spans only) holds the date span, Files is marked here
+      const files = spans.current[v.id] === "files"
+      if (span === "files" || files) {
+        const { [v.id]: _, ...rest } = spans.current
+        spans.current = span === "files" ? { ...rest, [v.id]: "files" } : rest
+        if (files !== (span === "files")) prefs.set("viewSpans", JSON.stringify(spans.current))
+      }
+      if (span === "files") return
       const next = withSpan(v, span, Date.now())
       if (next !== v) s.putViews([next])
     } else if (!gone && spans.current[active ?? "all"] !== span) {
@@ -127,11 +135,13 @@ export function ViewsProvider({ children }: { children: ReactNode }) {
     }
   }, [active, gone, s.putViews]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const spanNow = () => (active && active !== IMPORTANT ? find(active)?.span : spans.current[active ?? "all"])
+  const spanNow = () => (active && active !== IMPORTANT ? (spans.current[active] === "files" ? "files" : find(active)?.span) : spans.current[active ?? "all"])
 
   const save = useCallback((name: string, f: Filter) => {
     const t = Date.now()
-    const v: View = { id: newId(), name: uniqueName(name, viewsRef.current), filter: f, order: nextOrder(viewsRef.current), updated: t, ...(lastSpan.current ? { span: lastSpan.current } : {}) }
+    const sp = lastSpan.current
+    const v: View = { id: newId(), name: uniqueName(name, viewsRef.current), filter: f, order: nextOrder(viewsRef.current), updated: t, ...(sp && sp !== "files" ? { span: sp } : {}) }
+    if (sp === "files") { spans.current = { ...spans.current, [v.id]: "files" }; prefs.set("viewSpans", JSON.stringify(spans.current)) }
     s.putViews([v])
     setActive(v.id)
     setFilterRaw(f)

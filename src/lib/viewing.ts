@@ -1,10 +1,12 @@
 /** which pictures the full-screen viewer shows (ui/FileViewer), and which of them: set by a tap on a picture in a note.
  *  One viewer for the whole app, so this is kept here, outside the notes' own drawing. */
 import { useSyncExternalStore } from "react"
-import type { NoteFile } from "./notes"
+import type { Note, NoteFile } from "./notes"
 
-/** a note's pictures, the one to begin with, and a line about the note ("Weekend by the coast · Tue 15 Dec") */
-export type Viewing = { files: NoteFile[]; index: number; caption: string }
+/** a note's pictures, the one to begin with, and a line about the note ("Weekend by the coast · Tue 15 Dec").
+ *  From the Files tab: every picture on the page, each with its own note (`notes`, one per file), and what "Open the
+ *  note" does; the viewer then shows the note beside the picture (a panel, or a sheet on phones) */
+export type Viewing = { files: NoteFile[]; index: number; caption: string; notes?: Note[]; onNote?: (n: Note) => void }
 
 let now: Viewing | null = null
 const watchers = new Set<() => void>()
@@ -16,6 +18,13 @@ export const closeViewer = () => set(null)
 export const stepViewer = (by: number) => { if (now) set({ ...now, index: clamp(now.index + by, now.files.length) }) }
 export const showInViewer = (index: number) => { if (now) set({ ...now, index: clamp(index, now.files.length) }) }
 export const useViewing = () => useSyncExternalStore((f) => { watchers.add(f); return () => { watchers.delete(f) } }, () => now, () => null)
+
+/** the strip under the picture: all of them, or (many) only those near the one shown, so 300 never draw at once */
+export function stripWindow(index: number, n: number, around = 12): [from: number, to: number] {
+  if (n <= around * 2 + 1) return [0, n]
+  const from = Math.max(0, Math.min(n - around * 2 - 1, index - around))
+  return [from, from + around * 2 + 1]
+}
 
 export const clamp = (i: number, n: number): number => Math.max(0, Math.min(Math.max(0, n - 1), Math.round(i) || 0))
 

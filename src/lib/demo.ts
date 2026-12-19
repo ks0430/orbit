@@ -87,6 +87,13 @@ const POOL: [string, string?][] = [
 const fid = (n: number) => `d0000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 export const DEMO_PICTURES: NoteFile[] = [1, 2, 3, 4, 5].map((n) => ({ id: fid(n), name: `coast-0${n}.jpg`, type: "image/jpeg", size: [412, 356, 388, 371, 405][n - 1] * 1024, w: 1600, h: 1200, thumb: true }))
 export const DEMO_PDF: NoteFile = { id: fid(9), name: "Water bill Q4.pdf", type: "application/pdf", size: 212 * 1024 }
+/** the Files tab has something on several days: charts on trading notes (drawn as charts, lib/fileIO), a CSV, a sheet */
+const chart = (n: number, name: string, size: number): NoteFile => ({ id: fid(n), name, type: "image/png", size: size * 1024, w: 1600, h: 1000, thumb: true })
+const DEMO_MORE: [id: string, day: number, time: string, body: string, files: NoteFile[]][] = [
+  ["kfiles3", 14, "22:38", "Scanner 截图：今天成交量放大的三只 #scanner", [chart(10, "chart-scan-1.png", 318), chart(11, "chart-scan-2.png", 296), chart(12, "chart-scan-3.png", 301), { id: fid(13), name: "Scan results 14 Dec.csv", type: "text/csv", size: 48 * 1024 }]],
+  ["kfiles4", 11, "21:30", "Risk check: open positions vs 1R #Risk", [chart(14, "chart-risk.png", 244), { id: fid(15), name: "positions.xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: 36 * 1024 }]],
+  ["kfiles5", 8, "20:10", "B点 回踩的例子，量缩得很干净 #B点", [chart(16, "chart-pullback.png", 287)]],
+]
 
 /** day -> sessions as [start hour, notes in the session] */
 const FILL: Record<number, [number, number][]> = {
@@ -136,6 +143,10 @@ export function demoNotes(): Note[] {
   // two notes with files: a few pictures, and a PDF. Their bytes are drawn when the demo starts (lib/fileIO: seedDemoFiles)
   out.push({ id: "kfiles1", body: "Photos from the coast walk #travel", created: at(15, 11, 46), updated: at(15, 11, 46), files: DEMO_PICTURES })
   out.push({ id: "kfiles2", body: "Water bill arrived, due 22 Dec #bills", created: at(15, 11, 52), updated: at(15, 11, 52), files: [DEMO_PDF] })
+  for (const [id, day, t, body, files] of DEMO_MORE) {
+    const [h, m] = t.split(":").map(Number)
+    out.push({ id, body, created: at(day, h, m), updated: at(day, h, m), files })
+  }
   // what is planned (lib/plan): written on the 15th at 08:50 for a day to come, at that day's start unless a time was set
   const wrote = at(15, 8, 50)
   const plan = (id: string, day: number, body: string, more: Partial<Note> = {}, month = 11) => {

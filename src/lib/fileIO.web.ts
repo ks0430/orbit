@@ -207,6 +207,36 @@ function sky(k: number, w: number, h: number): HTMLCanvasElement {
   hill(0.84, 0.7, 0.82, 0.78, 1)
   return cv
 }
+/** a demo chart (a picture named chart-…): a line or bars on a light or dark page, a grey title bar */
+function chartPic(k: number, w: number, h: number): HTMLCanvasElement {
+  const cv = canvas(w, h), g = cv.getContext("2d")!, dark = k % 2 === 1
+  const ink = ["#2F6BE0", "#1FB386", "#E07A4F", "#8B5CF6", "#E0B13A"][k % 5]
+  g.fillStyle = dark ? "#11151C" : "#FAFAF7"
+  g.fillRect(0, 0, w, h)
+  const u = Math.min(w, h) / 100
+  g.fillStyle = "#8E8E8E"
+  g.fillRect(w * 0.06, h * 0.07, w * 0.3, 3 * u)
+  g.strokeStyle = dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)"
+  g.lineWidth = u * 0.6
+  for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(w * 0.06, h * (0.15 + i * 0.17)); g.lineTo(w * 0.94, h * (0.15 + i * 0.17)); g.stroke() }
+  let seed = k * 97 + 13
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  if (k % 3 === 1) {
+    const n = 14, bw = (w * 0.88) / n
+    for (let i = 0; i < n; i++) { const v = 0.2 + r() * 0.7; g.fillStyle = ink; g.globalAlpha = 0.55 + r() * 0.45; g.fillRect(w * 0.06 + i * bw + bw * 0.18, h * (0.9 - v * 0.7), bw * 0.64, h * v * 0.7) }
+    g.globalAlpha = 1
+  } else {
+    for (const [col, dash] of [[dark ? "#888" : "#999", true], [ink, false]] as const) {
+      g.strokeStyle = col; g.lineWidth = u * (dash ? 0.8 : 1.4); g.setLineDash(dash ? [u * 2, u * 2] : [])
+      g.beginPath()
+      let y = 0.6
+      for (let i = 0; i <= 30; i++) { y = Math.max(0.25, Math.min(0.85, y + (r() - 0.5) * 0.12)); const x = w * (0.06 + (i / 30) * 0.88); i ? g.lineTo(x, h * y) : g.moveTo(x, h * y) }
+      g.stroke()
+    }
+    g.setLineDash([])
+  }
+  return cv
+}
 /** a one-page PDF with a line of words */
 function pdf(words: string): Blob {
   const parts: string[] = ["%PDF-1.4\n"], at: number[] = []
@@ -227,7 +257,7 @@ export async function seedDemoFiles(files: NoteFile[]): Promise<void> {
   for (const f of files) {
     try {
       if (isPicture(f)) {
-        const n = k++, big = sky(n, f.w ?? 1600, f.h ?? 1200), small = sky(n, 400, 400)
+        const n = k++, draw = f.name.startsWith("chart-") ? chartPic : sky, big = draw(n, f.w ?? 1600, f.h ?? 1200), small = draw(n, 400, 400)
         const [a, b] = await Promise.all([jpeg(big, 0.85), jpeg(small, 0.8)])
         keepLocal(f.id, URL.createObjectURL(a), URL.createObjectURL(b))
       } else keepLocal(f.id, URL.createObjectURL(f.type === "application/pdf" ? pdf(f.name) : new Blob([f.name], { type: f.type })))
