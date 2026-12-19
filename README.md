@@ -2,7 +2,8 @@
 
 A thought timeline: write many short thoughts a day, like chatting with yourself. Orbit groups them by
 time (a **session** = notes less than 20 minutes apart) and shows them as a day list, session cards,
-chat bubbles, a week of dots, a month calendar, a board of tag bubbles, and a recap.
+chat bubbles, the week's notes (Monday to Sunday), a month calendar that scrolls on from month to month, a board of tag
+bubbles, and a recap.
 
 Swipe a note left for its options (status, tags, edit, copy, select, move to today, delete), right to mark it done; with a mouse, drag it
 left, or use the actions that appear beside the note on hover. On wide screens the options pop up as one strip just above the writing box, in sight however
@@ -10,6 +11,7 @@ long the note is (right above the note itself when they would cover it there); o
 then Edit, Copy, Select text, Select notes, Move to today and Delete, then the tags on as many lines as they need. The list never moves for them, and the note they belong to is tinted. They open with a long press anywhere
 on the note (a finger selects no text then: Copy in the options copies the note, and Select text opens its words on a page where a part can be selected); the Appearance page can set a swipe left instead. A note on an earlier day can be moved to today: it
 keeps a small "from Mon 14 Dec" that opens its history (written, each status, each move), and the day it left keeps a faded trace that leads to it. ‹ › step through the days, and the date opens a month calendar.
+One top bar on every span: the title (the menu: Notes, Board, Recap, and the settings), the date with ‹ ›, Day · Week · Month, then undo, filter and search. Day's four layouts are behind one button. Week and Month show each day's notes and lead to the day; Month draws only the weeks near what is in sight, and the bar names the month in sight.
 Undo (top bar, or beside the writing box on a phone; Cmd/Ctrl+Z) goes back through every change since the app was opened.
 
 - **App**: Expo (SDK 58) + React Native + TypeScript + Expo Router, Reanimated, Gesture Handler,
@@ -24,12 +26,12 @@ Undo (top bar, or beside the writing box on a phone; Cmd/Ctrl+Z) goes back throu
 
 ```
 src/app/        screens (Expo Router): index (Timeline), board, review/[tag], recap, appearance, login, auth/callback
-src/lib/        notes.ts (tags, sessions, day/week/month; unit-tested), store.tsx (state + sync),
+src/lib/        notes.ts (tags, sessions, days; unit-tested), calendar.ts (the spans: calendar weeks, the scrolling Month, what fits in a cell; unit-tested), store.tsx (state + sync),
                 swipe.ts + tray.ts (how far a swipe goes, the long press, what a note's options hold), trayPref.ts (swipe or long press), rich.ts (Markdown subset in notes), compose.ts (list / bold / paste edits, "/" commands), htmlToMd.ts (pasted HTML),
                 richDoc.ts / richState.ts / richEdit.ts (the web's rich writing box, behind its switch on the Appearance page: Markdown <-> editor state, and what the editor does; unit-tested),
                 themes.ts (12 element themes, Clear Glass, Classic and Classic Grey, contrast), moon.ts (phases), photo.web.ts (background photo, kept in
                 this browser), db.ts / db.web.ts (local store), tokens.ts, google(.web).ts, email.ts (sign-in)
-src/ui/         ThemeProvider (tokens, cross-fade), Classic* (the first look: its header, day, week and month views), Element + Backdrop (the artwork), header, composer, sheets, calendar, day / week / month views,
+src/ui/         ThemeProvider (tokens, cross-fade), Classic* (the first look: its header and day views), Element + Backdrop (the artwork), header, Menu (the title's menu), composer, sheets, calendar (the date picker), DayViews, CalendarViews (Week and Month),
                 NoteRow (swipe, long press + hover actions), NoteTray (the options strip above the writing box, and what the options do), NoteSheet (the same options as a sheet, on phones), Moved (a moved note's "from" label, history and trace),
                 RichField.web (the rich writing box: Lexical, loaded only when its switch is on; the apps bundle the empty RichField.tsx)
 assets/elements/ the artwork: full size (only the active one loads) and thumbs (Appearance page)

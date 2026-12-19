@@ -65,7 +65,7 @@ export function SpanSwitch({ value, onChange, full }: { value: Span; onChange: (
       {items.map((it) => {
         const on = it.key === value
         return (
-          <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" accessibilityState={{ selected: on }} {...({ dataSet: { span: it.key } } as object)}
+          <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" aria-selected={on} {...({ dataSet: { span: it.key } } as object)}
             style={({ pressed }) => [{ flex: 1, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
             <View style={{ paddingTop: 2, paddingBottom: 4, borderBottomWidth: 1.6, borderBottomColor: on ? th.ink : "transparent" }}>
               <Text style={font(on ? 600 : 400, 14.5, { color: on ? th.ink : th.sub })}>{it.label}</Text>
@@ -202,7 +202,7 @@ function PlainTabs<K extends string>({ items, value, onChange, size = 15, gap = 
       {items.map((it) => {
         const on = it.key === value
         return (
-          <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={{ top: 12, bottom: 10, left: gap / 2, right: gap / 2 }}
+          <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" aria-selected={on} hitSlop={{ top: 12, bottom: 10, left: gap / 2, right: gap / 2 }}
             {...(hook ? ({ dataSet: { [hook]: it.key } } as object) : null)}
             style={({ pressed }) => [{ paddingBottom: 5, borderBottomWidth: 1.6, borderBottomColor: on && underline ? t.ink : "transparent", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
             <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no" style={font(600, size, { opacity: 0 })}>{it.label}</Text>

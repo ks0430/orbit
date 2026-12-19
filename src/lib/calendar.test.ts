@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { CELL, cellLines, fitCount, isSpan, linesIn, monthCell, monthOrder, monthWeeks, notesByDay, sameSpan, shownOf, spanKey, textEms, weekDays, weekStart } from "./calendar"
+import {
+  blockAt, blocksInSight, CELL, cellLines, fitCount, isSpan, linesIn, monthInSight, monthRows, monthOrder, monthsApart, monthStart, monthTops, monthWeeks, notesByDay, rowsInSight, rowWeek,
+  sameSpan, shownOf, spanKey, textEms, weekDays, weekRow, weekStart,
+} from "./calendar"
 import { demoNotes } from "./demo"
 import { dayKey, sortNotes, stepDate, type Note, type Status } from "./notes"
 
@@ -43,11 +46,10 @@ describe("what is on the page", () => {
   it("one key for a day, a week, a month", () => {
     expect(spanKey("day", day(12, 15, 9))).toBe("2026-12-15")
     expect(spanKey("week", day(12, 20))).toBe("w2026-12-14")
-    expect(spanKey("month", day(12, 20))).toBe("m2026-12-01")
+    expect(spanKey("month", day(12, 20))).toBe("month") // one page for every month: it scrolls
     expect(sameSpan("week", day(12, 14), day(12, 20, 23))).toBe(true)
     expect(sameSpan("week", day(12, 13), day(12, 14))).toBe(false)
-    expect(sameSpan("month", day(12, 1), day(12, 31))).toBe(true)
-    expect(sameSpan("month", day(11, 30), day(12, 1))).toBe(false)
+    expect(sameSpan("month", day(11, 30), day(12, 1))).toBe(true)
     expect(sameSpan("day", day(12, 15, 1), day(12, 15, 23))).toBe(true)
     expect(isSpan("week")).toBe(true)
     expect(isSpan("all")).toBe(false)
@@ -122,12 +124,21 @@ describe("how much fits", () => {
     expect(cellLines(60)).toBe(1)
     expect(cellLines(400)).toBe(3)
   })
-  it("the cells share the height there is, within their smallest and biggest size", () => {
-    expect(monthCell(640, 5)).toEqual({ h: CELL.max, lines: 3 })
-    expect(monthCell(540, 5)).toEqual({ h: 108, lines: 2 })
-    expect(monthCell(640, 6)).toEqual({ h: 106, lines: 2 })
-    expect(monthCell(300, 6)).toEqual({ h: CELL.min, lines: 2 }) // too little room: the page scrolls
-    expect(monthCell(0, 0).h).toBe(CELL.min)
+  it("the weeks scroll by: whole weeks fill the height, each about the roomy cell", () => {
+    expect(monthRows(620)).toEqual({ rows: 5, h: CELL.max, lines: 3 })
+    expect(monthRows(600)).toEqual({ rows: 5, h: 120, lines: 3 })
+    expect(monthRows(500)).toEqual({ rows: 4, h: 125, lines: 3 })
+    expect(monthRows(700)).toEqual({ rows: 6, h: 116, lines: 3 })
+    expect(monthRows(430)).toEqual({ rows: 3, h: 143, lines: 3 })
+    expect(monthRows(190)).toEqual({ rows: 1, h: 190, lines: 3 }) // two would be lower than the least
+    expect(monthRows(60)).toEqual({ rows: 1, h: CELL.min, lines: 2 }) // too little room: a week is cut
+    expect(monthRows(0)).toEqual({ rows: 1, h: CELL.min, lines: 2 })
+    for (let room = 200; room < 1400; room += 7) { // never lower than the least, never more than the room
+      const { rows, h } = monthRows(room)
+      expect(h).toBeGreaterThanOrEqual(CELL.min)
+      expect(rows * h).toBeLessThanOrEqual(room)
+      expect(room - rows * h).toBeLessThan(rows)
+    }
   })
   it("a Week column: rows while they fit, with room kept for +N more", () => {
     expect(fitCount([50, 50, 50], 150, 26)).toBe(3) // all fit: no line for more
@@ -150,5 +161,74 @@ describe("how much fits", () => {
     expect(linesIn("怎么样才算一个完整的突破图形", 108, 12.5)).toBe(2)
     expect(linesIn("Renew the car insurance", 108, 12.5)).toBe(2)
     expect(linesIn("", 108, 12.5)).toBe(1)
+  })
+})
+
+describe("Month runs on from month to month", () => {
+  const jan = (d: number) => new Date(2027, 0, d).getTime()
+  it("months before and after", () => {
+    expect(monthStart(day(12, 15, 9))).toBe(day(12, 1))
+    expect(monthStart(day(12, 15), 1)).toBe(jan(1))
+    expect(monthStart(day(1, 31), 1)).toBe(day(2, 1)) // not March: counted from the month, not the day
+    expect(monthStart(day(12, 15), -12)).toBe(new Date(2025, 11, 1).getTime())
+    expect(monthsApart(day(12, 31), jan(1))).toBe(1)
+    expect(monthsApart(day(12, 1), day(12, 31))).toBe(0)
+    expect(monthsApart(jan(5), day(10, 20))).toBe(-3)
+    expect(monthsApart(day(3, 3), new Date(2028, 2, 1).getTime())).toBe(24)
+  })
+  it("wide: weeks are the rows of one list, across months and years, and across the clocks changing", () => {
+    const first = day(10, 1) // Thu 1 Oct 2026: row 0 is the week of Mon 28 Sep
+    expect(weekRow(first, day(9, 28))).toBe(0)
+    expect(weekRow(first, day(10, 4))).toBe(0)
+    expect(weekRow(first, day(10, 5))).toBe(1)
+    expect(weekRow(first, day(12, 15))).toBe(11)
+    expect(weekRow(first, jan(1))).toBe(13) // the week of Mon 28 Dec
+    expect(weekRow(first, day(9, 27))).toBe(-1)
+    expect(rowWeek(first, 0)).toBe(day(9, 28))
+    expect(rowWeek(first, 11)).toBe(day(12, 14))
+    expect(rowWeek(first, 14)).toBe(jan(4))
+    for (let i = 0; i < 120; i++) { // two years on: every row a Monday at midnight, and back to its own number
+      const w = rowWeek(first, i)
+      expect([new Date(w).getDay(), new Date(w).getHours(), weekRow(first, w)]).toEqual([1, 0, i])
+    }
+  })
+  it("draws the rows in sight and a few more", () => {
+    expect(rowsInSight(0, 124, 620, 100, 3)).toEqual([0, 7]) // 5 in sight, 3 below
+    expect(rowsInSight(1240, 124, 620, 100, 3)).toEqual([7, 17])
+    expect(rowsInSight(1300, 124, 620, 100, 3)).toEqual([7, 18]) // a row cut at each end is in sight too
+    expect(rowsInSight(124 * 97, 124, 620, 100, 3)).toEqual([94, 99])
+    expect(rowsInSight(0, 124, 620, 0, 3)).toEqual([0, -1])
+    expect(rowsInSight(99999, 124, 620, 10, 3)).toEqual([9, 9])
+  })
+  it("the bar names the month that fills most of what is in sight", () => {
+    const first = day(10, 1), h = 124, view = 620, at = (d: number) => weekRow(first, d) * h
+    const name = (y: number) => { const m = new Date(monthInSight(first, h, y, view)); return `${m.getFullYear()}-${m.getMonth() + 1}` }
+    expect(name(at(day(12, 1)))).toBe("2026-12") // 30 Nov … 3 Jan
+    expect(name(at(day(12, 7)))).toBe("2026-12") // opened at today: 7 Dec … 10 Jan
+    expect(name(at(day(12, 14)))).toBe("2026-12") // 14 Dec … 17 Jan: 18 days of December, 17 of January
+    expect(name(at(day(12, 21)))).toBe("2027-1") // 21 Dec … 24 Jan
+    expect(name(at(jan(1)))).toBe("2027-1")
+    expect(name(at(day(12, 14)) + h / 2)).toBe("2027-1") // half a row further: January has more
+    expect(name(0)).toBe("2026-10")
+    expect(name(at(day(10, 26)))).toBe("2026-11")
+    expect(monthInSight(first, h, 0, 0)).toBe(day(10, 1)) // nothing measured yet: the month most of the first row is in
+  })
+  it("phones: the months stand one under the other, each as high as its weeks", () => {
+    const size = { title: 30, row: 42, gap: 10 }
+    const tops = monthTops(day(11, 20), 4, size) // Nov 2026 (6 weeks), Dec (5), Jan 2027 (5), Feb (4)
+    expect(tops).toEqual([0, 292, 542, 792, 1000])
+    expect(monthTops(day(11, 1), 0, size)).toEqual([0])
+    expect(blockAt(tops, 0)).toBe(0)
+    expect(blockAt(tops, 291)).toBe(0)
+    expect(blockAt(tops, 292)).toBe(1) // December's title is at the line
+    expect(blockAt(tops, 541.5)).toBe(1)
+    expect(blockAt(tops, 999)).toBe(3)
+    expect(blockAt(tops, 5000)).toBe(3) // past the end: the last
+    expect(blockAt(tops, -40)).toBe(0)
+    expect(blockAt([0], 0)).toBe(0)
+    expect(blocksInSight(tops, 0, 440, 200)).toEqual([0, 2])
+    expect(blocksInSight(tops, 600, 440, 0)).toEqual([2, 3])
+    expect(blocksInSight(tops, 600, 440, 200)).toEqual([1, 3])
+    expect(blocksInSight([0], 0, 440, 200)).toEqual([0, -1])
   })
 })

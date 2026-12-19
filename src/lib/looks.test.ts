@@ -215,7 +215,7 @@ describe("the calendar's colours", () => {
       expect(c.seen, name).toBe(over(c.tint, on.bg))
       for (const bg of [on.bg, c.seen]) {
         expect(contrast(on.ink, bg), name).toBeGreaterThanOrEqual(4.5)
-        expect(contrast(c.sub, bg), name).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(c.sub, bg), name).toBeGreaterThanOrEqual(4.58) // with a margin: the screen rounds colours
         expect(contrast(c.num, bg), name).toBeGreaterThanOrEqual(4.5)
         expect(contrast(c.faint, bg), name).toBeGreaterThanOrEqual(3)
       }

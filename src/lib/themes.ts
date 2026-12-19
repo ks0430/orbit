@@ -291,5 +291,8 @@ export function calendarOn(t: Pick<Tone, "bg" | "ink" | "sub" | "dark">): { num:
     const c = mix(t.ink, t.bg, f)
     if (contrast(c, t.bg) >= 3.15 && contrast(c, seen) >= 3.05) { faint = c; break }
   }
-  return { num: mix(t.ink, t.bg, 0.22), faint, mark: mix(t.ink, t.bg, 0.6), tint: alpha(t.ink, k), seen, sub: contrast(t.sub, seen) >= 4.5 ? t.sub : subOn(seen, t.ink) }
+  // a little over 4.5: the screen rounds colours
+  let sub = contrast(t.sub, seen) >= 4.6 ? t.sub : subOn(seen, t.ink)
+  for (let f = 0.5; contrast(sub, seen) < 4.6 && f > 0; f -= 0.02) sub = mix(t.ink, t.bg, f)
+  return { num: mix(t.ink, t.bg, 0.22), faint, mark: mix(t.ink, t.bg, 0.6), tint: alpha(t.ink, k), seen, sub }
 }

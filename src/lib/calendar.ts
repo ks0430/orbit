@@ -1,6 +1,7 @@
 /**
- * The Timeline's spans (pure): Day, Week (a calendar week, Monday to Sunday) and Month (a calendar of whole weeks), what a
- * day shows in them and how much of it fits. Unit-tested in calendar.test.ts. All dates are in the device's local time.
+ * The Timeline's spans (pure): Day, Week (a calendar week, Monday to Sunday) and Month (a calendar that runs on from month
+ * to month: one long list of weeks on wide screens, the months one under the other on phones), what a day shows in them,
+ * how much of it fits and what is in sight. Unit-tested in calendar.test.ts. All dates are in the device's local time.
  */
 import { addDays, dayKey, monthRange, shownAt, startOfDay, type Note } from "./notes"
 
@@ -26,9 +27,10 @@ export function monthWeeks(t: number): number[][] {
   return rows
 }
 
-/** what is shown: one day, the week or the month `t` is in. The same key = the same page (nothing to draw anew) */
+/** what is shown: one day, or the week `t` is in. The same key = the same page (nothing to draw anew). Month is one page
+ *  for all its months: it scrolls from one to the next */
 export function spanKey(span: Span, t: number): string {
-  return span === "day" ? dayKey(t) : span === "week" ? `w${dayKey(weekStart(t))}` : `m${dayKey(monthRange(t)[0])}`
+  return span === "day" ? dayKey(t) : span === "week" ? `w${dayKey(weekStart(t))}` : "month"
 }
 export const sameSpan = (span: Span, a: number, b: number) => spanKey(span, a) === spanKey(span, b)
 
@@ -57,6 +59,71 @@ export function shownOf(count: number, room: number): { shown: number; more: num
   return { shown, more: count - shown }
 }
 
+// ---- Month runs on from month to month ----
+/** the first day of the month of `t`, or of the month `n` months after it (before it: negative) */
+export function monthStart(t: number, n = 0): number {
+  const d = new Date(t)
+  return new Date(d.getFullYear(), d.getMonth() + n, 1).getTime()
+}
+/** how many months the month of `b` is after the month of `a` */
+export function monthsApart(a: number, b: number): number {
+  const x = new Date(a), y = new Date(b)
+  return (y.getFullYear() - x.getFullYear()) * 12 + y.getMonth() - x.getMonth()
+}
+
+const WEEK = 7 * 24 * 60 * 60 * 1000
+/** wide: the weeks are rows of one list. The row of the week `day` is in, counted from the week of `first` (row 0) */
+export const weekRow = (first: number, day: number): number => Math.round((weekStart(day) - weekStart(first)) / WEEK)
+/** the Monday of row `i` */
+export function rowWeek(first: number, i: number): number {
+  const d = new Date(weekStart(first))
+  d.setDate(d.getDate() + 7 * i)
+  return d.getTime()
+}
+/** the rows to draw: those in sight (the list is scrolled to `y`, `view` px are seen, a row is `h` high) and `spare`
+ *  more above and below, inside 0 … count - 1. [first, last]; nothing to draw = [0, -1] */
+export function rowsInSight(y: number, h: number, view: number, count: number, spare: number): [number, number] {
+  if (count <= 0 || h <= 0) return [0, -1]
+  const from = Math.max(0, Math.floor(y / h) - spare), to = Math.min(count - 1, Math.ceil((y + view) / h) - 1 + spare)
+  return [Math.min(from, count - 1), Math.max(to, Math.min(from, count - 1))]
+}
+/** the month that fills most of what is in sight (its first day): every day counts by how much of its row is seen.
+ *  Two months seen alike: the earlier one */
+export function monthInSight(first: number, h: number, y: number, view: number): number {
+  const seen = new Map<number, number>()
+  for (let i = Math.max(0, Math.floor(y / h)); i * h < y + Math.max(view, 1); i++) {
+    const part = Math.min((i + 1) * h, y + Math.max(view, 1)) - Math.max(i * h, y)
+    for (const d of weekDays(rowWeek(first, i))) seen.set(monthStart(d), (seen.get(monthStart(d)) ?? 0) + part)
+  }
+  let best = monthStart(rowWeek(first, Math.max(0, Math.floor(y / h)))), most = 0
+  for (const [m, v] of [...seen].sort((a, b) => a[0] - b[0])) if (v > most + 1e-6) { best = m; most = v }
+  return best
+}
+
+/** phones: the months stand one under the other, each a title and its weeks (and a gap). Where each of `count` months
+ *  from the month of `first` begins; one more at the end = where the run ends */
+export function monthTops(first: number, count: number, size: { title: number; row: number; gap: number }): number[] {
+  const tops = [0]
+  for (let k = 0; k < count; k++) tops.push(tops[k] + size.title + monthWeeks(monthStart(first, k)).length * size.row + size.gap)
+  return tops
+}
+/** the block the line at `y` runs through (before the first: the first; past the last: the last) */
+export function blockAt(tops: readonly number[], y: number): number {
+  let k = 0
+  while (k + 2 < tops.length && tops[k + 1] <= y) k++
+  return k
+}
+/** the blocks to draw: those within `spare` px of what is in sight. [first, last]; nothing = [0, -1] */
+export function blocksInSight(tops: readonly number[], y: number, view: number, spare: number): [number, number] {
+  let from = -1, to = -1
+  for (let k = 0; k + 1 < tops.length; k++) {
+    if (tops[k + 1] <= y - spare || tops[k] >= y + view + spare) continue
+    if (from < 0) from = k
+    to = k
+  }
+  return from < 0 ? [0, -1] : [from, to]
+}
+
 // ---- Month on wide screens: a cell = the day's number, up to three notes of one line each, "+N more" ----
 export const CELL = { top: 7, number: 24, gap: 3, line: 21.5, more: 17, min: 96, max: 124 } as const
 /** how many note lines a cell this high holds beside "+N more" (1 to 3) */
@@ -64,10 +131,13 @@ export function cellLines(h: number): number {
   const room = h - CELL.top - CELL.number - CELL.gap - CELL.more
   return Math.max(1, Math.min(3, Math.floor(room / CELL.line)))
 }
-/** the cells of a month of `rows` weeks in `room` px: as high as fits (within min and max), and their note lines */
-export function monthCell(room: number, rows: number): { h: number; lines: number } {
-  const h = Math.max(CELL.min, Math.min(CELL.max, Math.floor(room / Math.max(1, rows))))
-  return { h, lines: cellLines(h) }
+/** the weeks scroll by in `room` px: so many whole weeks are in sight at once, each this high (about the roomy cell,
+ *  never lower than the least), with their note lines */
+export function monthRows(room: number): { rows: number; h: number; lines: number } {
+  let rows = Math.max(1, Math.round(room / CELL.max))
+  if (rows > 1 && room / rows < CELL.min) rows--
+  const h = Math.max(CELL.min, Math.floor(room / rows))
+  return { rows, h, lines: cellLines(h) }
 }
 
 // ---- Week on wide screens: a column of notes, each its time and up to two lines of words ----
