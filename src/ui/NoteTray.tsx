@@ -1,8 +1,8 @@
 /** a note's options on wide screens: one strip that floats just above the writing box while a note is picked (a long
  *  press, a drag to the left with the mouse, or its "…"), in sight however long the note is and wherever the list is
  *  scrolled. Line 1: the status (To do / Doing / Done) and Edit · Copy · Select text · Select notes · Move to today
- *  (earlier days) · Delete; line 2: the tags. The picked note is tinted meanwhile (NoteRow). Words beside the icons
- *  where they fit. Phones and the apps show the same options as a sheet from the bottom (ui/NoteSheet); what both
+ *  (earlier days) · Delete; line 2: the tags. The picked note is tinted meanwhile (NoteRow). The actions are icons with their
+ *  names on hover; the status keeps its words where they fit. Phones and the apps show the same options as a sheet from the bottom (ui/NoteSheet); what both
  *  offer and do is here: useOptions, Pill, NewTag. */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type StyleProp, type ViewInstance, type ViewStyle } from "react-native"
@@ -127,16 +127,15 @@ function useWordWidths(words: string[]) {
 }
 
 const SEG = 34 // a status without its word
-function Act({ icon, label, onPress, danger, word, w }: { icon: IconName; label: string; onPress: () => void; danger?: boolean; /** the word beside the icon */ word: boolean; /** without one: this wide */ w: number }) {
+/** an action is its icon alone; its name shows on hover (and to screen readers) */
+function Act({ icon, label, onPress, danger, w }: { icon: IconName; label: string; onPress: () => void; danger?: boolean; w: number }) {
   const th = useTheme()
-  const { font } = useT()
   const [hot, setHot] = useState(false) // the danger colour only once the mouse or finger is on it
   const c = hot && danger ? th.danger : th.ink
   return (
-    <Pressable {...(word ? null : tip(label))} onPress={onPress} onHoverIn={() => setHot(true)} onHoverOut={() => setHot(false)} onPressIn={() => setHot(true)} onPressOut={() => setHot(false)} accessibilityRole="button" accessibilityLabel={label}
-      style={({ pressed }) => [{ height: 32, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, opacity: pressed ? 0.55 : 1, backgroundColor: hot ? alpha(c, th.dark ? 0.12 : 0.07) : "transparent" }, word ? { paddingHorizontal: 9 } : { width: w }, NO_RING]}>
-      <Icon name={icon} size={word ? 17 : 18} sw={1.5} color={c} />
-      {word && <Text numberOfLines={1} selectable={false} style={font(500, 12.5, { color: c })}>{label}</Text>}
+    <Pressable {...tip(label)} onPress={onPress} onHoverIn={() => setHot(true)} onHoverOut={() => setHot(false)} onPressIn={() => setHot(true)} onPressOut={() => setHot(false)} accessibilityRole="button" accessibilityLabel={label}
+      style={({ pressed }) => [{ height: 32, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, opacity: pressed ? 0.55 : 1, backgroundColor: hot ? alpha(c, th.dark ? 0.12 : 0.07) : "transparent", width: w }, NO_RING]}>
+      <Icon name={icon} size={18} sw={1.5} color={c} />
     </Pressable>
   )
 }
@@ -241,12 +240,12 @@ function Lines({ note: saved, h, place, width }: { note: Note; h: TrayHandlers; 
   const th = useTheme()
   const o = useOptions(saved, h, place)
   const { note, acts } = o
-  // what fits on the first line: every word, or the status's words only, or icons alone
-  const words = useWordWidths([...STATUSES.map((s) => t.status[s]), ...acts.map((a) => a.label)])
+  // the actions are icons; the status keeps its words while they fit on the first line
+  const words = useWordWidths(STATUSES.map((s) => t.status[s]))
   const between = 10
   const segWords = 6 + 2 * 4 + STATUSES.reduce((n, s) => n + 22 + 14.5 + 6 + words.width(t.status[s]), 0), segIcons = 6 + 2 * 2 + 3 * SEG
-  const actWords = acts.reduce((n, a) => n + 18 + 17 + 6 + words.width(a.label), 0), actIcon = 36
-  const fit = segWords + actWords + between <= width ? "words" : segWords + acts.length * actIcon + between <= width ? "status" : "icons"
+  const actIcon = 38
+  const fit = segWords + acts.length * actIcon + between <= width ? "status" : "icons"
   // very narrow: the icons stand closer rather than run out of the strip
   const actW = Math.max(28, Math.min(actIcon, Math.floor((width - (fit === "icons" ? segIcons : segWords) - between) / acts.length)))
   const statusWords = fit !== "icons"
@@ -279,8 +278,8 @@ function Lines({ note: saved, h, place, width }: { note: Note; h: TrayHandlers; 
           })}
         </View>
         <View style={{ flex: 1, minWidth: between }} />
-        <View style={{ flexDirection: "row", flexShrink: 0, marginRight: fit === "words" ? -3 : -4 }}>
-          {acts.map((a) => <Act key={a.icon} icon={a.icon} label={a.label} onPress={a.go} danger={a.danger} word={fit === "words"} w={actW} />)}
+        <View style={{ flexDirection: "row", flexShrink: 0, marginRight: -4 }}>
+          {acts.map((a) => <Act key={a.icon} icon={a.icon} label={a.label} onPress={a.go} danger={a.danger} w={actW} />)}
         </View>
       </View>
       {/* taller than it looks, so the tags are easy to hit */}
