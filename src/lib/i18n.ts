@@ -297,6 +297,10 @@ const en = {
     previous: "Previous picture",
     next: "Next picture",
     viewer: "Pictures",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    fit: "Fit",
+    toFit: "Fit to screen",
     names: (n: number) => (n === 1 ? "1 file" : `${n} files`),
   },
   // the Files tab (ui/FilesView)
@@ -634,6 +638,10 @@ const zh: Strings = {
     previous: "上一张",
     next: "下一张",
     viewer: "图片",
+    zoomIn: "放大",
+    zoomOut: "缩小",
+    fit: "适合",
+    toFit: "适合屏幕",
     names: (n) => `${n} 个文件`,
   },
   gallery: {

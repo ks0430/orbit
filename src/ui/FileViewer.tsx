@@ -3,7 +3,7 @@
  *  x, the system's back or a pull down close it. One for the whole app (lib/viewing.ts says what it shows).
  *  From the Files tab it goes through every picture on that page ("3 of 131"), and shows the picture's note with it: a
  *  white panel at the side on wide screens, a sheet under the picture on phones (a tap on it shows all its words), with
- *  "Open the note". */
+ *  "Open the note". The picture zooms (ui/Zoom): wheel, pinch, a click or a double tap, the − / + in the bar. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Linking, Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type ScrollViewInstance } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -16,10 +16,12 @@ import { parseTags, shownAt, type Note } from "../lib/notes"
 import type { Tone } from "../lib/themes"
 import { closeViewer, showInViewer, squareInStage, stepViewer, stripWindow, swipeTo, useViewing, type Viewing } from "../lib/viewing"
 import { isPhone } from "./compact"
+import { FIT } from "../lib/zoom"
 import { FileLink, Picture } from "./Files"
 import { Icon, type IconName } from "./Icon"
 import { cjk, inter, NO_RING } from "./theme"
 import { useToast } from "./Toast"
+import { ZoomBar, ZoomStage, useZoomer } from "./Zoom"
 
 const web = Platform.OS === "web"
 const PAGE = "#0E1013", QUIET = "rgba(255,255,255,0.6)"
@@ -34,13 +36,16 @@ export function FileViewer() {
   const toast = useToast()
   const { top, bottom } = useSafeAreaInsets()
   const { width: W } = useWindowDimensions()
-  const from = useRef<{ x: number; y: number } | null>(null)
+  const zm = useZoomer()
   const strip = useRef<ScrollViewInstance>(null)
   const open = !!v, index = v?.index ?? 0, n = v?.files.length ?? 0
   const cur = v?.files[index]
   const dl = useFileLink(cur, "download", { fresh: true, off: !open || !web })
   const [room, setRoom] = useState({ w: 0, h: 0 })
   const [whole, setWhole] = useState<string | null>(null) // the picture whose whole self has arrived
+  // another picture, or closed: fitted again
+  zm.pic = { w: cur?.w, h: cur?.h }
+  useEffect(() => { zm.set(FIT) }, [open, cur?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // web: the arrow keys (Esc is the Modal's own)
   useEffect(() => {
     if (!web || !open) return
@@ -91,6 +96,7 @@ export function FileViewer() {
             {cur.name}
             {n > 1 && <Text {...({ dataSet: { viewerCount: "1" } } as object)} style={inter(400, 14, { color: QUIET })}>{`  ·  ${t.files.nOfM(index + 1, n)}`}</Text>}
           </Text>
+          <ZoomBar zm={zm} compact={phone} labels={t.files} />
           {/* web: a real link, so the browser saves it under its own name; the apps hand the address to the system */}
           {web ? (
             <Pressable {...({ href: dl.url, hrefAttrs: { download: cur.name, target: "_blank", rel: "noopener noreferrer" }, dataSet: { viewerDownload: "1" } } as object)} disabled={!dl.url} accessibilityRole="link" accessibilityLabel={t.files.download}
@@ -99,26 +105,21 @@ export function FileViewer() {
             </Pressable>
           ) : round("download", t.files.download, save)}
         </View>
-        {/* the picture: its small square at once, where its middle will be; the whole one over it when it has arrived. A finger swipes here */}
-        <View style={{ flex: 1 }} {...({ dataSet: { viewerStage: cur.id } } as object)}
-          onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
-          onResponderGrant={(e) => { from.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY } }}
-          onResponderRelease={(e) => {
-            const a = from.current
-            from.current = null
-            if (!a) return
-            const to = swipeTo(e.nativeEvent.pageX - a.x, e.nativeEvent.pageY - a.y)
+        {/* the picture: its small square at once, where its middle will be; the whole one over it when it has arrived.
+            It zooms (ui/Zoom); fitted, a finger swipes here */}
+        <ZoomStage zm={zm} dataSet={{ viewerStage: cur.id }} roomStyle={{ marginHorizontal: phone ? 0 : 68, marginVertical: 8 }}
+          onRoom={(w, h) => setRoom((r) => (r.w === w && r.h === h ? r : { w, h }))}
+          onSwipe={(dx, dy) => {
+            const to = swipeTo(dx, dy)
             if (to === "close") closeViewer()
             else if (to) stepViewer(to)
-          }}>
-          <View key={cur.id} pointerEvents="none" onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setRoom((r) => (r.w === w && r.h === h ? r : { w, h })) }}
-            style={{ flex: 1, marginHorizontal: phone ? 0 : 68, marginVertical: 8 }}>
+          }}
+          over={<>{!phone && n > 1 && side(-1, t.files.previous)}{!phone && n > 1 && side(1, t.files.next)}</>}>
+          <View key={cur.id} style={{ flex: 1 }}>
             {cur.thumb && sq && whole !== cur.id && <View style={{ position: "absolute", left: sq.left, top: sq.top, width: sq.side, height: sq.side }}><Picture file={cur} variant="thumb" eager /></View>}
             <Picture file={cur} variant="full" fit="contain" eager onShown={() => setWhole(cur.id)} />
           </View>
-          {!phone && n > 1 && side(-1, t.files.previous)}
-          {!phone && n > 1 && side(1, t.files.next)}
-        </View>
+        </ZoomStage>
         {n > 1 && (
           <View style={{ height: STRIP + 12 }}>
             <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", gap: 8, paddingHorizontal: 16, height: STRIP + 12 }}>
