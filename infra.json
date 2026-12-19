@@ -10,5 +10,6 @@
   "clientId": "5viues2l33u2u1fh9cdod1o9s3",
   "authDomain": "https://orbit-ks0430.auth.ap-southeast-2.amazoncognito.com",
   "google": true,
-  "filesBucket": "orbit-files-241533137574"
+  "filesBucket": "orbit-files-241533137574",
+  "alertsLambda": "orbit-alerts"
 }
