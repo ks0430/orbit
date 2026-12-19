@@ -10,7 +10,11 @@ Storage: DynamoDB table `orbit` (on demand), partition key `pk`, sort key `sk`.
                                     log (optional: up to 40 events, oldest first, each {t (ms), k: "status", s?: status}
                                     or {t (ms), k: "move", from (ms)}; anything else in it is dropped),
                                     files (optional: up to 10 attachments, each {id, name, type, size, w?, h?, thumb?};
-                                    anything else in it is dropped. The bytes are in S3, see below)
+                                    anything else in it is dropped. The bytes are in S3, see below),
+                                    timed (true only: `at` is a clock time the user set; absent = any time on its day),
+                                    repeat (optional: {every: "day" | "week" | "month" | "quarter" | "year", n?: 2..99,
+                                    d?: 29..31 the day of the month it is meant for}; anything else is dropped),
+                                    star (true only: important)
   pk="user#<sub>"  sk="tag#<name>"  state ("keep" | "archived"), merged_into, color ("#RRGGBB", optional), updated, deleted
   pk="user#<sub>"  sk="profile"     email, first_seen
 
@@ -60,9 +64,10 @@ ISSUER = f"https://cognito-idp.{REGION}.amazonaws.com/{POOL_ID}"
 
 FILES_BUCKET = os.environ.get("FILES_BUCKET", "")
 
-NOTE_FIELDS = {"body", "created", "updated", "deleted", "status", "at", "log", "files"}
+NOTE_FIELDS = {"body", "created", "updated", "deleted", "status", "at", "log", "files", "timed", "repeat", "star"}
 TAG_FIELDS = {"state", "merged_into", "color", "updated", "deleted"}
 STATUSES = {"todo", "doing", "done"}
+REPEATS = {"day", "week", "month", "quarter", "year"}
 MAX_BODY = 20000
 MAX_LOG = 40
 MAX_CHANGES = 500
@@ -165,6 +170,26 @@ def _log(v):
     return out[-MAX_LOG:]
 
 
+def _whole(v, lo, hi):
+    """a whole number from lo to hi as an int, or None (no bools, no words, no fractions)"""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v != int(v) or not lo <= v <= hi:
+        return None
+    return int(v)
+
+
+def _repeat(v):
+    """a note's repeat rule with only the keys we know, or None: {every, n? (2..99), d? (29..31, not for days and weeks)}"""
+    if not isinstance(v, dict) or not isinstance(v.get("every"), str) or v["every"] not in REPEATS:
+        return None
+    out = {"every": v["every"]}
+    n, d = _whole(v.get("n"), 2, 99), _whole(v.get("d"), 29, 31)
+    if n is not None:
+        out["n"] = n
+    if d is not None and v["every"] not in ("day", "week"):
+        out["d"] = d
+    return out
+
+
 def _clean(kind, c):
     fields = NOTE_FIELDS if kind == "note" else TAG_FIELDS
     out = {k: v for k, v in c.items() if k in fields}
@@ -180,6 +205,13 @@ def _clean(kind, c):
             out["log"] = log
         if files:
             out["files"] = files
+        timed, star, repeat = out.pop("timed", None), out.pop("star", None), _repeat(out.pop("repeat", None))
+        if timed is True and at is not None:  # a clock time is the time of `at`
+            out["timed"] = True
+        if star is True:
+            out["star"] = True
+        if repeat:
+            out["repeat"] = repeat
     else:
         color = out.get("color")
         if not (isinstance(color, str) and len(color) == 7 and color[0] == "#" and all(ch in "0123456789abcdefABCDEF" for ch in color[1:])):

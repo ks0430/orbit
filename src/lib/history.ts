@@ -8,7 +8,7 @@ export type Data = Note | TagState
 export type Change = { kind: Row["kind"]; id: string; before?: Data; after: Data }
 export type Step = { id: number; changes: Change[] }
 export type History = { past: Step[]; future: Step[] }
-export type What = "add" | "delete" | "restore" | "edit" | "status" | "move" | "tag"
+export type What = "add" | "delete" | "restore" | "edit" | "status" | "move" | "tag" | "plan" | "star"
 
 export const EMPTY: History = { past: [], future: [] }
 export const MAX_STEPS = 100
@@ -16,7 +16,7 @@ export const MAX_STEPS = 100
 /** the same content, whenever it was written. Where a note stands (`at`), how long its log is and which files it has
  *  are content too: moving a note to today or taking a file off changes neither its words nor its status */
 export function same(a: Data | undefined, b: Data | undefined): boolean {
-  const key = (d: any) => JSON.stringify(!d || d.deleted ? null : [d.body, d.status, d.state, d.color, d.merged_into, d.at, d.log?.length || null, d.files?.map((f: { id: string }) => f.id).join() || null].map((x) => x ?? null))
+  const key = (d: any) => JSON.stringify(!d || d.deleted ? null : [d.body, d.status, d.state, d.color, d.merged_into, d.at, d.log?.length || null, d.files?.map((f: { id: string }) => f.id).join() || null, d.timed, d.repeat, d.star].map((x) => x ?? null))
   return key(a) === key(b)
 }
 
@@ -62,5 +62,11 @@ export function what(step: Step): What {
   if (!a) return "add"
   if (a.deleted) return "restore"
   const files = (n: Note) => n.files?.map((f) => f.id).join() ?? ""
-  return a.body !== b.body || files(a) !== files(b) ? "edit" : shownAt(a) !== shownAt(b) ? "move" : "status"
+  if (a.body !== b.body || files(a) !== files(b)) return "edit"
+  // a move writes the note's log ("moved from …"); a date set in "Date & repeat" does not
+  if (shownAt(a) !== shownAt(b)) return (a.log?.length || 0) !== (b.log?.length || 0) ? "move" : "plan"
+  // a date given to a plain note makes it a to-do as well: that is still the date being set
+  if (!a.timed !== !b.timed || JSON.stringify(a.repeat ?? null) !== JSON.stringify(b.repeat ?? null)) return "plan"
+  if (a.status !== b.status) return "status"
+  return !a.star !== !b.star ? "star" : "status"
 }

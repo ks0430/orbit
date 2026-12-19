@@ -7,7 +7,8 @@ import { Platform, Pressable, Text, useWindowDimensions, View } from "react-nati
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 import { useT } from "../lib/lang"
 import { STATUS_PHASE } from "../lib/moon"
-import { hhmm, parseTags, shownAt, stripTrailingTags, tracesBySession, withTraces, type Note, type Session, type Status, type TagGroup, type Trace } from "../lib/notes"
+import { anyTime, hhmm, parseTags, stripTrailingTags, tracesBySession, withTraces, type Note, type Session, type Status, type TagGroup, type Trace } from "../lib/notes"
+import { clock } from "../lib/plan"
 import { plain } from "../lib/rich"
 import { mix, statusOn, type Tone } from "../lib/themes"
 import type { Place } from "../lib/tray"
@@ -141,7 +142,7 @@ function TimelineRow({ note, h, first, last }: { note: Note; h: RowHandlers; fir
   const press = h.selected ? undefined : () => h.onStatus(note)
   const place: Place = { key: note.id }
   const from = useOrigin(note, undefined, !!h.selected)
-  const when = <Text {...QUIET} style={small(th.sub, { lineHeight: phone ? 15 : 23 })}>{hhmm(shownAt(note))}</Text>
+  const when = <Text {...QUIET} style={small(th.sub, { lineHeight: phone ? 15 : 23 })}>{clock(note)}</Text>
   const label = note.status && <Text numberOfLines={1} style={font(500, 12, { color: statusOn(note.status, th).word, lineHeight: 15, letterSpacing: 0.24 })}>{t.status[note.status]}</Text>
   const word = label && press ? (
     <Pressable {...SOLID} onPress={press} hitSlop={{ top: 8, bottom: 6, left: 8, right: 10 }} accessibilityRole="button" accessibilityLabel={t.statusNext(t.status[note.status!])} style={NO_RING}>{label}</Pressable>
@@ -253,9 +254,11 @@ export function Reveal({ open, children, bleed = 0 }: { open: boolean; children:
   )
 }
 
-/** "09:12 – 11:40 · 4"; with a tag filter: "· 5 of 11 notes" */
-export const range = (s: Session & { total?: number }, nOfM: (n: number, m: number) => string) =>
-  `${hhmm(s.start)} – ${hhmm(s.end)} · ${s.total != null ? nOfM(s.notes.length, s.total) : s.notes.length}`
+/** "09:12 – 11:40 · 4"; with a tag filter: "· 5 of 11 notes". The day's notes without a clock time: "Any time · 2" */
+export const range = (s: Session & { total?: number }, nOfM: (n: number, m: number) => string, any?: string) =>
+  `${sessionTime(s, any) ?? `${hhmm(s.start)} – ${hhmm(s.end)}`} · ${s.total != null ? nOfM(s.notes.length, s.total) : s.notes.length}`
+/** `any` ("Any time") for the group of notes without a clock time; otherwise nothing */
+export const sessionTime = (s: Session, any?: string): string | null => (any && s.notes[0] && anyTime(s.notes[0]) ? any : null)
 
 /** one session: its first words, the time, and (open) its notes on the same dotted timeline as List. Only the header toggles it:
  *  tapping empty space leaves it open */
@@ -293,7 +296,7 @@ export function DaySessions({ sessions, traces, h, open, setOpen, empty }: {
         const isOpen = s.id === open
         return (
           <Surface key={s.id} pad={0} style={!glass && i > 0 ? { borderTopWidth: 1, borderTopColor: th.hair } : null}>
-            <Fold title={s.title === "Untitled" ? t.untitled : s.title} meta={range(s, t.nOfM)} isOpen={isOpen} notes={s.notes} traces={left.get(s.id) ?? NONE} h={h}
+            <Fold title={s.title === "Untitled" ? t.untitled : s.title} meta={range(s, t.nOfM, t.anyTime)} isOpen={isOpen} notes={s.notes} traces={left.get(s.id) ?? NONE} h={h}
               onPress={() => { if (h.selected) { h.onToggleSession(s); setOpen(s.id) } else setOpen(isOpen ? null : s.id) }} />
           </Surface>
         )
@@ -357,7 +360,7 @@ function TagRow({ note, h, group, tag, line, open, onOpen }: { note: Note; h: Ro
           {from.lines}
           {b && !h.selected && more(open ? t.showLess : t.showMore)}
         </Words>
-        <Text {...QUIET} style={small(th.sub, { marginLeft: 16, lineHeight: 23.25 })}>{hhmm(shownAt(note))}</Text>
+        <Text {...QUIET} style={small(th.sub, { marginLeft: 16, lineHeight: 23.25 })}>{clock(note)}</Text>
       </SwipeRow>
     </View>
   )
@@ -444,6 +447,7 @@ export function DayChat({ sessions, traces, h, empty }: { sessions: Session[]; t
   const winW = useWindowDimensions().width
   const { phone } = useDims()
   const t = useTheme()
+  const any = useT().t.anyTime
   const photo = t.bgMode === "photo"
   const trace = (x: Trace) => <Animated.View key={x.key} exiting={OUT}><TraceLine trace={x} onPress={h.onTrace} off={!!h.selected} tone={photo ? t.softTone : undefined} soft={photo ? t.soft : undefined} /></Animated.View>
   if (!sessions.length) return traces.length ? <View>{traces.map(trace)}</View> : <EmptyText text={empty} />
@@ -455,7 +459,7 @@ export function DayChat({ sessions, traces, h, empty }: { sessions: Session[]; t
       {sessions.map((s, i) => (
         <View key={s.id}>
           <View style={{ alignSelf: "center", marginTop: i ? 14 : 0, marginBottom: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, ...(photo ? { backgroundColor: t.soft } : {}) }}>
-            <Text style={small(photo ? t.softTone.sub : t.sub)}>{hhmm(s.start)}</Text>
+            <Text style={small(photo ? t.softTone.sub : t.sub)}>{sessionTime(s, any) ?? hhmm(s.start)}</Text>
           </View>
           {withTraces(s.notes, left.get(s.id) ?? NONE).map(({ note: n, trace: x }) => {
             if (!n) return trace(x!)

@@ -4,12 +4,13 @@ import { useEffect, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native"
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 import { useT } from "../lib/lang"
-import { hhmm, parseTags, shownAt, stripTrailingTags, tracesBySession, withTraces, type Note, type Session, type Status, type TagGroup, type Trace } from "../lib/notes"
+import { anyTime, hhmm, parseTags, shownAt, stripTrailingTags, tracesBySession, withTraces, type Note, type Session, type Status, type TagGroup, type Trace } from "../lib/notes"
+import { clock } from "../lib/plan"
 import { isSimple, parseRich, plain } from "../lib/rich"
 import { alpha, mix, statusPill } from "../lib/themes"
 import type { Place } from "../lib/tray"
 import { usePhone } from "./compact"
-import { bubbleMax, NewRow, OUT, range, Reveal, SlideIn, type RowHandlers } from "./DayViews"
+import { bubbleMax, NewRow, OUT, range, Reveal, sessionTime, SlideIn, type RowHandlers } from "./DayViews"
 import { NoteFiles } from "./Files"
 import { DarkVeil, Glass, Panel } from "./Glass"
 import { Icon } from "./Icon"
@@ -133,7 +134,7 @@ function ListRow({ note, h, first, last, end = last, gap }: { note: Note; h: Row
         <SwipeRow note={note} h={h} place={place} style={{ flexDirection: "row", gap: 16, paddingVertical: 12 }}>
           {h.selected ? <View style={{ width: 8, alignItems: "center", marginTop: 2 }}><View style={{ position: "absolute" }}><Check on={h.selected.has(note.id)} /></View></View>
             : <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 7, backgroundColor: last ? t.ink : mix(t.ink, t.bg, 0.65), ...(last ? { boxShadow: `0px 0px 0px 4px ${alpha(t.ink, 0.12)}` } : {}) }} />}
-          <Text {...QUIET} style={time(t.sub, { width: 34, paddingTop: 3 })}>{hhmm(shownAt(note))}</Text>
+          <Text {...QUIET} style={time(t.sub, { width: 34, paddingTop: 3 })}>{clock(note)}</Text>
           <Words clip={22} style={{ flex: 1 }} acts={-5}><Body note={note} strong={last} h={h} /></Words>
         </SwipeRow>
       </Pick>
@@ -182,7 +183,7 @@ function Row({ note, h, place, timeW }: { note: Note; h: RowHandlers; place: Pla
     <View>
       <Pick note={note} h={h}>
         <SwipeRow note={note} h={h} place={place} style={{ flexDirection: "row", gap: 14, paddingVertical: 8 }}>
-          <Text {...QUIET} style={time(t.sub, { paddingTop: 3, width: timeW })}>{hhmm(shownAt(note))}</Text>
+          <Text {...QUIET} style={time(t.sub, { paddingTop: 3, width: timeW })}>{clock(note)}</Text>
           <Words clip={20} style={{ flex: 1 }} acts={-5}><Body note={note} size={14.5} h={h} /></Words>
         </SwipeRow>
       </Pick>
@@ -214,7 +215,7 @@ function Fold({ s, traces, isOpen, onPress, h }: { s: Session & { total?: number
       <Pressable onPress={onPress} accessibilityRole="button" aria-expanded={isOpen} style={[{ paddingVertical: 18, paddingHorizontal: 20, flexDirection: "row", alignItems: "center", gap: 12 }, NO_RING]}>
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={cjk(600, 15, { color: on.ink })}>{s.title === "Untitled" ? t.untitled : s.title}</Text>
-          <Text style={time(on.sub, { marginTop: 4 })}>{range(s, t.nOfM)}</Text>
+          <Text style={time(on.sub, { marginTop: 4 })}>{range(s, t.nOfM, t.anyTime)}</Text>
         </View>
         <Icon name={isOpen ? "down" : "chev"} size={17} sw={1.9} color={on.sub} />
       </Pressable>
@@ -250,7 +251,9 @@ function TagHead({ g }: { g: TagGroup }) {
   const { t, font } = useT()
   const th = useTheme()
   const c = useTagColor()(g.tag ?? "")
-  const when = g.start === g.end ? hhmm(g.start) : `${hhmm(g.start)} – ${hhmm(g.end)}`
+  // the notes without a clock time (lib/plan) have none to show
+  const clocked = g.notes.filter((n) => !anyTime(n)), a = clocked.length ? shownAt(clocked[0]) : 0, b = clocked.length ? shownAt(clocked[clocked.length - 1]) : 0
+  const when = !clocked.length ? t.anyTime : a === b ? hhmm(a) : `${hhmm(a)} – ${hhmm(b)}`
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
@@ -298,6 +301,7 @@ export function ClassicTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHa
 export function ClassicChat({ sessions, traces, h, empty }: { sessions: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
   const winW = useWindowDimensions().width
   const t = useTheme()
+  const any = useT().t.anyTime
   const phone = usePhone()
   const trace = (x: Trace) => <Animated.View key={x.key} exiting={OUT}><TraceLine trace={x} onPress={h.onTrace} off={!!h.selected} /></Animated.View>
   if (!sessions.length) return traces.length ? <View style={{ paddingTop: 8 }}>{traces.map(trace)}</View> : <ClassicEmpty text={empty} />
@@ -308,7 +312,7 @@ export function ClassicChat({ sessions, traces, h, empty }: { sessions: Session[
     <View style={{ paddingHorizontal: 2 }}>
       {sessions.map((s) => (
         <View key={s.id}>
-          <Text style={time(t.sub, { textAlign: "center", marginTop: 14, marginBottom: 6 })}>{hhmm(s.start)}</Text>
+          <Text style={time(t.sub, { textAlign: "center", marginTop: 14, marginBottom: 6 })}>{sessionTime(s, any) ?? hhmm(s.start)}</Text>
           {withTraces(s.notes, left.get(s.id) ?? NONE).map(({ note: n, trace: x }) => {
             if (!n) return trace(x!)
             const place: Place = { key: n.id }

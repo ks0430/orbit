@@ -6,6 +6,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from "react-native"
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated"
 import { useT } from "../lib/lang"
 import { addDays, live, notesInRange, startOfDay, tagCounts } from "../lib/notes"
+import { upTo } from "../lib/plan"
 import { useStore } from "../lib/store"
 import { alpha, mix, tagOn } from "../lib/themes"
 import { useDims } from "../ui/compact"
@@ -127,7 +128,8 @@ export default function Board() {
     const hidden = new Set(Object.values(s.tags).filter((t) => t.state === "archived").map((t) => t.name))
     const week = tagCounts(notesInRange(s.notes, addDays(today, -6), addDays(today, 1))).filter((t) => !hidden.has(t.tag.toLowerCase()))
     if (week.length) return { label: t.last7, tags: week }
-    return { label: t.allTime, tags: tagCounts(live(s.notes)).filter((t) => !hidden.has(t.tag.toLowerCase())) }
+    // what was written so far: the notes planned for days to come are not part of it
+    return { label: t.allTime, tags: tagCounts(upTo(live(s.notes), today)).filter((t) => !hidden.has(t.tag.toLowerCase())) }
   }, [s.notes, s.tags, today, t])
   const shown = tags.slice(0, 12)
   const k = phone ? 1.96 * Math.min(1.15, w / 340) : Math.min(2.8, size.h / 230)

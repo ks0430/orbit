@@ -50,8 +50,12 @@ const PATHS = {
   download: "M12 4v11M7.5 11L12 15.5 16.5 11M5 19.5h14",
   image: "M6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-9A2.5 2.5 0 0 1 6.5 5zM4.5 16L9 11.5l4 4 2.5-2.5 4 4M16.3 9.5a1.3 1.3 0 1 1-2.6 0 1.3 1.3 0 0 1 2.6 0z",
   camera: "M4 8.5h3.2L8.8 6h6.4l1.6 2.5H20v10H4zM15.2 13a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 0 1 6.4 0z",
+  // planning: important (starOn = the same star, filled), it comes again, a clock time
+  star: "M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z",
+  repeat: "M5 11V9.5A3.5 3.5 0 0 1 8.5 6H18M15.5 3.5L18 6l-2.5 2.5M19 13v1.5a3.5 3.5 0 0 1-3.5 3.5H6M8.5 20.5L6 18l2.5-2.5",
+  clock: "M3.8 12a8.2 8.2 0 1 0 16.4 0a8.2 8.2 0 1 0-16.4 0M12 7.4V12l3.1 1.9",
 } as const
-export type IconName = keyof typeof PATHS | "search" | "copy" | "google" | "look"
+export type IconName = keyof typeof PATHS | "search" | "copy" | "google" | "look" | "starOn"
 
 /** Classic's own drawings of some of them, on a 16 grid */
 const CLASSIC: Partial<Record<IconName, string>> = {
@@ -85,6 +89,7 @@ export function Icon({ name, size = 18, color, sw = 1.7 }: { name: IconName; siz
         : name === "copy" ? <><Rect x="8" y="8" width="11" height="11" rx="2" {...p} /><Path d="M5 15V5h10" {...p} /></>
         : name === "done" ? <><Circle cx="12" cy="12" r="9" {...p} /><Path d={PATHS.done} {...p} /></>
         : name === "look" ? <><Circle cx="12" cy="12" r="8.2" {...p} /><Path d="M12 3.8a8.2 8.2 0 0 0 0 16.4z" fill={p.stroke} /></>
+        : name === "starOn" ? <Path d={PATHS.star} {...p} fill={p.stroke} />
         : <Path d={PATHS[name]} {...p} />}
     </Svg>
   )

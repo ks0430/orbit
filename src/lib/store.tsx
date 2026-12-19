@@ -14,6 +14,7 @@ import { filesSession } from "./fileLinks"
 import { cleanFiles, sameFiles } from "./files"
 import { EMPTY, move, record, what, type Change, type What } from "./history"
 import { markDeleted, moveToDay, newId, renameTag, withStatus, type Note, type NoteFile, type Status, type TagState } from "./notes"
+import { onDay, statusRows, withoutPlan, withPlan, withStar, type Plan } from "./plan"
 import { prefs } from "./prefs"
 import { secure } from "./secure"
 import { refresh as refreshTokens, type Tokens } from "./tokens"
@@ -30,8 +31,9 @@ type Ctx = {
   tags: Record<string, TagState>
   sync: SyncState
   lastAdded: string | null
-  /** `files` = what is attached to it (lib/files.ts) */
-  add(body: string, files?: NoteFile[]): Note
+  /** `files` = what is attached to it (lib/files.ts); `day` = a day to come: the note is written for that day (it stands
+   *  at its start, without a clock time) */
+  add(body: string, files?: NoteFile[], day?: number): Note
   /** new words, and (when given) the files it has from now on: [] takes them all off, undefined leaves them */
   edit(id: string, body: string, files?: NoteFile[]): () => void
   remove(id: string): () => void
@@ -41,8 +43,13 @@ type Ctx = {
    *  returns what it was, the notes it touched, and the way back */
   undo?: () => Undone | null
   redo?: () => Undone | null
-  /** none / to do / doing / done; bumps `updated` so it syncs, and goes into the note's log */
-  setStatus(id: string, status: Status | undefined): void
+  /** none / to do / doing / done; bumps `updated` so it syncs, and goes into the note's log. A repeating note set to
+   *  Done makes its next one in the same step (lib/plan: statusRows): that one is returned, otherwise null */
+  setStatus(id: string, status: Status | undefined): Note | null
+  /** the note's day, clock time and repeat ("Date & repeat"); null takes them off */
+  setPlan(id: string, plan: Plan | null): () => void
+  /** important, or not */
+  setStar(id: string, on: boolean): void
   /** the note leaves its (earlier) day and stands at the end of today; its log keeps where it was */
   moveToToday(id: string): () => void
   /** a tag's colour (undefined = back to the automatic one) */
@@ -262,9 +269,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const noteRow = (n: Note): Row => ({ kind: "note", id: n.id, data: n, dirty: true })
   const get = (id: string) => rowsRef.current[`note:${id}`]?.data as Note | undefined
 
-  const add = useCallback((body: string, files?: NoteFile[]) => {
+  const add = useCallback((body: string, files?: NoteFile[], day?: number) => {
     const t = Date.now()
-    const n: Note = { id: newId(), body, created: t, updated: t, ...(files?.length ? { files } : {}) }
+    const made: Note = { id: newId(), body, created: t, updated: t, ...(files?.length ? { files } : {}) }
+    const n = day != null ? onDay(made, day) : made
     setLastAdded(n.id)
     setTimeout(() => setLastAdded((x) => (x === n.id ? null : x)), 1800) // only the slide-in + glow
     write([noteRow(n)])
@@ -292,7 +300,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setStatus = useCallback((id: string, status: Status | undefined) => {
     const n = get(id)
-    if (n && n.status !== status) write([noteRow(withStatus(n, status, Date.now()))])
+    if (!n || n.status === status) return null
+    const t = Date.now()
+    const notes = n.repeat ? Object.values(rowsRef.current).filter((r) => r.kind === "note").map((r) => r.data as Note) : []
+    const rows = statusRows(n, withStatus(n, status, t), notes, t)
+    write(rows.map(noteRow))
+    return status === "done" ? rows[1] ?? null : null
+  }, [write])
+
+  const setPlan = useCallback((id: string, plan: Plan | null) => {
+    const n = get(id)
+    return n && !n.deleted ? write([noteRow(plan ? withPlan(n, plan, Date.now()) : withoutPlan(n, Date.now()))]) : () => {}
+  }, [write])
+
+  const setStar = useCallback((id: string, on: boolean) => {
+    const n = get(id)
+    if (n && !n.deleted && !!n.star !== on) write([noteRow(withStar(n, on, Date.now()))])
   }, [write])
 
   const moveToToday = useCallback((id: string) => {
@@ -376,7 +399,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const undo = useCallback(() => back("undo"), [back]), redo = useCallback(() => back("redo"), [back])
   const value: Ctx = {
     mode, email: tokens?.email ?? "", via: tokens?.via, notes, tags, sync, lastAdded,
-    add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, moveToToday, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
+    add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, setPlan, setStar, moveToToday, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }

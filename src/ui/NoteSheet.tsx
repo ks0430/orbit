@@ -51,7 +51,7 @@ function Lines({ note: saved, place, h }: { note: Note; place: Place; h: TrayHan
           })}
         </View>
         {o.acts.map((a) => (
-          <Row key={a.icon} height={50} label={a.label} danger={a.danger} onPress={a.go}
+          <Row key={a.label} height={50} label={a.label} danger={a.danger} onPress={a.go}
             left={<View style={{ width: 36 }}><Icon name={a.icon} size={20} sw={1.5} color={a.danger ? th.danger : th.ink} /></View>} />
         ))}
       </View>

@@ -273,18 +273,24 @@ describe("tag filter", () => {
 describe("‹ and ›", () => {
   const day = (m: number, d: number) => new Date(2026, m - 1, d).getTime()
   const today = day(12, 15)
-  it("go a day or a week, never past today", () => {
+  it("go a day or a week, back and into the days to come", () => {
     expect(stepDate("day", today, -1, today)).toBe(day(12, 14))
     expect(stepDate("day", day(11, 30), 1, today)).toBe(day(12, 1))
-    expect(stepDate("day", today, 1, today)).toBe(today)
+    expect(stepDate("day", today, 1, today)).toBe(day(12, 16)) // tomorrow: a note can be written for it
+    expect(stepDate("day", day(12, 31), 1, today)).toBe(new Date(2027, 0, 1).getTime())
     expect(stepDate("week", day(12, 5), 1, today)).toBe(day(12, 12))
-    expect(stepDate("week", day(12, 12), 1, today)).toBe(today)
+    expect(stepDate("week", day(12, 12), 1, today)).toBe(day(12, 19))
+    expect(stepDate("week", today, 1, today)).toBe(day(12, 22))
+    // from a time inside a day: still the start of the day it lands on
+    expect(stepDate("day", new Date(2026, 11, 15, 17, 30).getTime(), 1, today)).toBe(day(12, 16))
   })
   it("go a month: its first day, or today in this month", () => {
     expect(stepDate("month", today, -1, today)).toBe(day(11, 1))
     expect(stepDate("month", day(10, 31), 1, today)).toBe(day(11, 1))
     expect(stepDate("month", day(11, 1), 1, today)).toBe(today)
-    expect(stepDate("month", today, 1, today)).toBe(today)
+    expect(stepDate("month", today, 1, today)).toBe(new Date(2027, 0, 1).getTime()) // the month to come
+    expect(stepDate("month", new Date(2027, 0, 1).getTime(), -1, today)).toBe(today) // and back: today, not the 1st
+    expect(stepDate("month", new Date(2027, 0, 31).getTime(), 1, today)).toBe(new Date(2027, 1, 1).getTime())
     expect(stepDate("month", day(1, 5), -1, today)).toBe(new Date(2025, 11, 1).getTime())
   })
 })

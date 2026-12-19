@@ -5,8 +5,8 @@
  */
 import { addDays, dayKey, monthRange, shownAt, startOfDay, type Note } from "./notes"
 
-export type Span = "day" | "week" | "month"
-export const SPANS: readonly Span[] = ["day", "week", "month"]
+export type Span = "day" | "week" | "month" | "all"
+export const SPANS: readonly Span[] = ["day", "week", "month", "all"]
 export const isSpan = (v: unknown): v is Span => typeof v === "string" && (SPANS as readonly string[]).includes(v)
 
 /** Monday 00:00 of the week `t` is in */
@@ -30,7 +30,7 @@ export function monthWeeks(t: number): number[][] {
 /** what is shown: one day, or the week `t` is in. The same key = the same page (nothing to draw anew). Month is one page
  *  for all its months: it scrolls from one to the next */
 export function spanKey(span: Span, t: number): string {
-  return span === "day" ? dayKey(t) : span === "week" ? `w${dayKey(weekStart(t))}` : "month"
+  return span === "day" ? dayKey(t) : span === "week" ? `w${dayKey(weekStart(t))}` : span // Month and All: one page each
 }
 export const sameSpan = (span: Span, a: number, b: number) => spanKey(span, a) === spanKey(span, b)
 
@@ -47,10 +47,13 @@ export function notesByDay(notes: readonly Note[]): Map<string, Note[]> {
 }
 
 const RANK = { doing: 0, todo: 1, none: 2, done: 3 } as const
-/** a day's notes as Month shows them: what is still open first (Doing, then To do), then the plain thoughts, the finished
- *  ones last. Inside each of these the order given stays (time order) */
+/** the important ones lead, whatever their status, unless they are finished: those lead the finished ones */
+const rank = (n: Note) => (n.status === "done" ? (n.star ? 3 : 4) : n.star ? -1 : RANK[n.status ?? "none"])
+/** a day's notes as Month shows them: the important ones first, then what is still open (Doing, then To do), then the
+ *  plain thoughts, the finished ones last. Inside each of these the order given stays: time order, so the ones without a
+ *  clock time (they stand at the day's start) come before the timed ones */
 export function monthOrder(notes: readonly Note[]): Note[] {
-  return notes.map((n, i) => ({ n, i })).sort((a, b) => RANK[a.n.status ?? "none"] - RANK[b.n.status ?? "none"] || a.i - b.i).map((x) => x.n)
+  return notes.map((n, i) => ({ n, i })).sort((a, b) => rank(a.n) - rank(b.n) || a.i - b.i).map((x) => x.n)
 }
 
 /** of `count` lines, how many are shown where `room` lines fit: all of them, or one fewer than fit, and "+N more" */

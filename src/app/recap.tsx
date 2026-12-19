@@ -35,7 +35,8 @@ export default function Recap() {
   const [pick, setPick] = useState<number | null>(null)
   const today = startOfDay(Date.now())
   const [from, to] = scope === "week" ? weekRange(today) : monthRange(today)
-  const notes = useMemo(() => notesInRange(s.notes, from, to), [s.notes, from, to])
+  // up to the end of today: what is planned for the rest of the month has not happened yet
+  const notes = useMemo(() => notesInRange(s.notes, from, Math.min(to, addDays(today, 1))), [s.notes, from, to, today])
   const series = useMemo(() => dailySeries(s.notes, from, Math.min(to, addDays(today, 1))), [s.notes, from, to, today])
   const top = tagCounts(notes).slice(0, 3)
   const colorOf = useTagColor()
