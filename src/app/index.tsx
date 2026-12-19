@@ -11,7 +11,7 @@ import { router, useLocalSearchParams } from "expo-router"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type ViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
-import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeOut, LayoutAnimationConfig, runOnJS } from "react-native-reanimated"
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, runOnJS } from "react-native-reanimated"
 import { isSpan, monthStart, notesByDay, sameSpan, spanKey, weekDays, type Span } from "../lib/calendar"
 import { tidyDraft } from "../lib/compose"
 import { excerpt, highlight } from "../lib/highlight"
@@ -32,6 +32,7 @@ import { useAddToNote, useAttachments } from "../ui/Attach"
 import { FileViewer } from "../ui/FileViewer"
 import { useTrayOpen } from "../lib/trayPref"
 import { AllView } from "../ui/AllView"
+import { Enter } from "../ui/Enter"
 import { Backdrop } from "../ui/Backdrop"
 import { Calendar } from "../ui/Calendar"
 import { MonthView, WeekView, type MonthHandle } from "../ui/CalendarViews"
@@ -59,7 +60,6 @@ import { cjk, EDGE, inter, NO_RING, small } from "../ui/theme"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 const web = Platform.OS === "web"
-const CALM = Easing.bezier(0.215, 0.61, 0.355, 1) // ease-out cubic; as Easing.out() the web would play it linear
 /** web: the scrolling element itself (its position is exact, events come late) */
 const node = (s: ScrollViewInstance | null) => (web ? (((s as any)?.getScrollableNode?.() ?? null) as HTMLElement | null) : null)
 
@@ -629,10 +629,10 @@ export default function Timeline() {
           {phone ? chat && <Backdrop place="chat" crowded={crowded} dim={!!tray} /> : aside && day && <Backdrop place={chat ? "chat" : "aside"} />}
           {/* Month scrolls by itself, month after month: it stands in the page's own scroller's place */}
           {scope === "month" ? (
-            <Animated.View key="month" entering={FadeIn.duration(160)} style={{ flex: 1 }}>
+            <Enter key="month" duration={160} layer={false} style={{ flex: 1 }}>
               <MonthView ctl={monthCtl} byDay={byDay} ghosts={ghosts} date={date} today={today} onDay={openDay} onAdd={addOn} onMonth={setMonthAt} empty={filter.length ? t.filterEmpty : t.emptyDay}
                 pad={{ x: padX, top: padTop, bottom: padBottom }} onPick={(d) => { setDir(0); setWantSession(null); setDate(d) }} />
-            </Animated.View>
+            </Enter>
           ) : (
             <ScrollView ref={scroll} {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1, marginHorizontal: -BLEED }}
               contentContainerStyle={{ paddingHorizontal: padX + BLEED, paddingTop: padTop, paddingBottom: padBottom, flexGrow: 1 }}
@@ -656,8 +656,10 @@ export default function Timeline() {
                 justSent.current = false
               }}>
               {phone && day && !chat && !classic && <Hero title={big} sub={sub} steps={selected ? undefined : steps} onPress={pickDate} pressLabel={t.calendar} />}
-              <Animated.View key={day ? `${shown}-${view}` : shown} style={textW ? { maxWidth: textW } : null} onLayout={(e) => chat && setChatH(e.nativeEvent.layout.height)}
-                entering={dir > 0 ? FadeInRight.duration(260).easing(CALM) : dir < 0 ? FadeInLeft.duration(260).easing(CALM) : FadeIn.duration(160)}>
+              {/* Enter, not Reanimated's FadeIn presets: on the web those paint the new page fully for a frame first, then
+                  hide it and fade it in (the bar's weekday letters / All's blocks blinked when switching spans) */}
+              <Enter key={day ? `${shown}-${view}` : shown} style={textW ? { maxWidth: textW } : null} onLayout={(e) => chat && setChatH(e.nativeEvent.layout.height)}
+                layer={false} dx={dir > 0 ? 25 : dir < 0 ? -25 : 0} duration={dir ? 260 : 160}>
                 {/* switching view / day unmounts every row at once: skip their per-row exit fades (they are only meant
                     for deleting a note) — on iOS a mass of exit animations here crashed Expo Go */}
                 <LayoutAnimationConfig skipExiting>
@@ -665,7 +667,7 @@ export default function Timeline() {
                 {scope === "week" && <WeekView byDay={byDay} ghosts={ghosts} date={date} today={today} room={areaH - padTop - padBottom} onDay={openDay} onAdd={addOn} />}
                 {scope === "all" && <AllView notes={filtered} today={today} h={h} onDay={openDay} onMonth={openMonth} empty={filter.length ? t.filterEmpty : t.allEmpty} />}
                 </LayoutAnimationConfig>
-              </Animated.View>
+              </Enter>
             </ScrollView>
           )}
           {!sheet && <TrayStrip at={pickedAt} h={h} style={stripAt} top={popTop} />}
@@ -677,13 +679,13 @@ export default function Timeline() {
           {classic ? <SelectBar count={selected.length} onCancel={() => setSelected(null)} onDelete={delSelected} /> : <DeleteBar count={selected.length} onDelete={delSelected} />}
         </Animated.View>
       ) : day ? (
-        <Animated.View key="compose" entering={FadeIn.duration(160)}>
+        <Enter key="compose" duration={160} layer={false}>
           <View ref={compose} {...({ dataSet: { compose: planDay ? "plan" : "now" } } as object)}>
             <Reworded words={editing ? null : planWords}>
               <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={filter} editing={!!editing} onCancelEdit={cancelEdit} onUndo={undoBelow && s.undo ? () => back() : undefined} attach={att} />
             </Reworded>
           </View>
-        </Animated.View>
+        </Enter>
       ) : null}
       </View>
     </Screen>
