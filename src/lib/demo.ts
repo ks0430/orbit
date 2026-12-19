@@ -4,6 +4,7 @@
  * bills that repeat (with reminder alerts), two important notes. Never synced (the "demo" namespace has no account).
  */
 import type { Note, NoteFile, Status } from "./notes"
+import type { View } from "./views"
 
 type K = [day: number, time: string, body: string, status?: Status]
 /** one structured note: shows headings, lists, a checklist, a quote and a link */
@@ -155,4 +156,13 @@ export function demoNotes(): Note[] {
   out.push({ id: "pyear", body: "Year recap: what worked, what to drop #insight", created: wrote, updated: wrote, at: new Date(2026, 11, 31).getTime() })
   // the 13th's two key notes sit inside its sessions
   return out
+}
+
+/** the demo's two saved views (lib/views): "Trading" (left in Month) and "To-dos" */
+export function demoViews(): View[] {
+  const t = new Date(2026, 11, 15, 9).getTime()
+  return [
+    { id: "demo-trading", name: "Trading", filter: { tags: ["B点", "Risk", "scanner", "Luk访谈"], statuses: [], star: false }, span: "month", order: 0, updated: t },
+    { id: "demo-todos", name: "To-dos", filter: { tags: [], statuses: ["todo", "doing"], star: false }, order: 1, updated: t },
+  ]
 }

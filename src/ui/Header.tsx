@@ -108,8 +108,9 @@ function PlainBar({ label, back, title, onTitle, titleLabel, steps, right, plain
   const { t, lang, font } = useT()
   const th = useTheme()
   const s = useStore()
-  const { barH } = useDims()
+  const { barH, w: winW } = useDims()
   const [menu, setMenu] = useState(false)
+  const [labelW, setLabelW] = useState(0) // a saved view's name can be long: the centre title keeps clear of it
   const word = (
     <Pressable onPress={onTitle} disabled={!onTitle} accessibilityRole={onTitle ? "button" : undefined} accessibilityLabel={titleLabel} hitSlop={{ top: 12, bottom: 12 }}
       style={({ pressed }) => [{ maxWidth: "100%", height: steps ? 44 : undefined, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
@@ -120,7 +121,7 @@ function PlainBar({ label, back, title, onTitle, titleLabel, steps, right, plain
     <View style={{ paddingTop: top, zIndex: 5 }}>
       <View style={{ height: barH, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: EDGE, paddingRight: EDGE - 8.5 }}>
         {title != null && title !== "" && (
-          <View pointerEvents="box-none" style={{ position: "absolute", left: 104, right: Math.max(104, 23 + 35 * icons), top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+          <View pointerEvents="box-none" style={{ position: "absolute", left: Math.max(104, EDGE + labelW + 10), right: Math.max(104, 23 + 35 * icons), top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
             {steps ? <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%" }}><Arrows steps={steps} size={18} box={{ h: 44 }} pad={[11, 11]} color={th.sub}>{word}</Arrows></View> : word}
           </View>
         )}
@@ -129,9 +130,9 @@ function PlainBar({ label, back, title, onTitle, titleLabel, steps, right, plain
             <Icon name="back" />
           </Pressable>
         ) : (
-          <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={t.menu} hitSlop={10}
+          <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={t.menu} hitSlop={10} onLayout={(e) => setLabelW(Math.ceil(e.nativeEvent.layout.width))}
             style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 5, height: 40, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-            <Text style={(lang === "zh" ? cjk : inter)(600, 16, { color: th.ink })}>{label ?? t.appName}</Text>
+            <Text numberOfLines={1} style={(lang === "zh" || /[⺀-￿]/.test(label ?? "") ? cjk : inter)(600, 16, { color: th.ink, maxWidth: Math.round(winW * 0.34) })}>{label ?? t.appName}</Text>
             <View style={{ marginTop: 1 }}><Icon name="down" size={12} sw={2} color={th.sub} /></View>
             {s.sync === "error" && <View style={{ width: 5, height: 5, borderRadius: 3, marginLeft: 1, backgroundColor: th.danger }} />}
           </Pressable>

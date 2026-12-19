@@ -22,9 +22,11 @@ import { ghostRange, ghosts as toGhosts, upTo } from "../lib/plan"
 import { prefs } from "../lib/prefs"
 import { plain, toggleCheck } from "../lib/rich"
 import { useStore } from "../lib/store"
+import { useViews } from "../lib/viewState"
+import { applyFilter, filterSessionsBy, filterTagGroupsBy, isEmpty, matches, NO_FILTER, pieces } from "../lib/views"
 import {
-  dayKey, filterNotes, filterSessions, filterTagGroups, live, nextStatus, notesOnDay, parseDayKey, sessions as toSessions,
-  shownAt, sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleFilter, toggleGroup, tracesOnDay, withAutoTags, type Note,
+  dayKey, live, nextStatus, notesOnDay, parseDayKey, sessions as toSessions,
+  shownAt, sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleGroup, tracesOnDay, withAutoTags, type Note,
 } from "../lib/notes"
 import { CARET, type Tone } from "../lib/themes"
 import { asSheet, staysPut, stripTop, type Place } from "../lib/tray"
@@ -47,7 +49,8 @@ import { Bar, DateNav, Hero, IconButton, SpanSwitch, TitleButton, TodayButton, T
 import { Icon, type IconName } from "../ui/Icon"
 import { Menu, PickMenu } from "../ui/Menu"
 import { Panel } from "../ui/Glass"
-import { FilterChips, FilterStrip, TagFilterMenu } from "../ui/TagFilter"
+import { FilterChips, FilterStrip } from "../ui/TagFilter"
+import { useWords } from "../ui/ViewSheets"
 import { rememberCopy, unmark } from "../lib/rawHash"
 import { NoteSheet } from "../ui/NoteSheet"
 import { PlanSheet } from "../ui/PlanSheet"
@@ -66,10 +69,6 @@ const node = (s: ScrollViewInstance | null) => (web ? (((s as any)?.getScrollabl
 
 /** where the notes page was when another page opened (Recap, Board, ...): it comes back there */
 let left: { scope: Span; date: number } | null = null
-/** the saved tag filter ("[...]"), [] when there is none or it is not readable */
-function readFilter(v: string | null): string[] {
-  try { const f = v ? JSON.parse(v) : []; return Array.isArray(f) ? f.filter((x) => typeof x === "string") : [] } catch { return [] }
-}
 
 export default function Timeline() {
   const s = useStore()
@@ -101,9 +100,11 @@ export default function Timeline() {
   const press = useTrayOpen() === "press" // they open with a long press on an empty part of the note, not a swipe left
   const [search, setSearch] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
-  // the tag filter: global (every day / week / month view), notes with ANY of these tags; [] = off
-  const [filter, setFilterRaw] = useState<string[]>(() => readFilter(prefs.peek("tagFilter")))
-  const [filterMenu, setFilterMenu] = useState(false)
+  // the filter (tags, status, important) and the saved view in use: global, on every span and in search (lib/viewState)
+  const vs = useViews()
+  const filter = vs.filter
+  const words = useWords()
+  const viewName = vs.current?.name ?? null
   const scroll = useRef<ScrollViewInstance>(null)
   const th = useTheme()
   const { w: winW, phone, short, barH, aside, wideWeb } = useDims()
@@ -177,10 +178,6 @@ export default function Timeline() {
       if (!params.view) setView(initialDayView(null, v, mode))
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    prefs.get("tagFilter").then((v) => { const f = readFilter(v); setFilterRaw((x) => (x.join("\n") === f.join("\n") ? x : f)) })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const setFilter = (f: string[]) => { setFilterRaw(f); prefs.set("tagFilter", f.length ? JSON.stringify(f) : null) }
 
   useEffect(() => { left = { scope, date } }, [scope, date])
   // leaving the day / view / scope (or opening search) ends select mode; Esc cancels it on web
@@ -193,16 +190,16 @@ export default function Timeline() {
   }, [selected != null]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = useMemo(() => sortNotes(live(s.notes)), [s.notes])
-  const filtered = useMemo(() => filterNotes(all, filter), [all, filter]) // what List / Chat / Week / Month / All show
+  const filtered = useMemo(() => applyFilter(all, filter), [all, filter]) // what List / Chat / Week / Month / All show
   const byDay = useMemo(() => notesByDay(filtered), [filtered]) // Week and Month: each day's notes, once
   // the later repeats of repeating notes, by day: worked out here for the days ahead, never stored (lib/plan)
   const ghosts = useMemo(() => toGhosts(filtered, ...ghostRange(today)), [filtered, today])
   const dayAll = useMemo(() => notesOnDay(all, date), [all, date])
-  const dayNotes = useMemo(() => filterNotes(dayAll, filter), [dayAll, filter])
+  const dayNotes = useMemo(() => applyFilter(dayAll, filter), [dayAll, filter])
   // sessions keep their boundaries from all the day's notes; with a filter only matching notes ("5 of 11 notes")
-  const daySessions = useMemo(() => filterSessions(toSessions(dayAll), filter), [dayAll, filter])
+  const daySessions = useMemo(() => filterSessionsBy(toSessions(dayAll), filter), [dayAll, filter])
   const [open, setOpen] = useDaySessionOpen(daySessions, wantSession)
-  const dayTags = useMemo(() => filterTagGroups(tagGroups(dayAll), filter), [dayAll, filter])
+  const dayTags = useMemo(() => filterTagGroupsBy(tagGroups(dayAll), filter), [dayAll, filter])
   // what the notes moved away from this day left behind (List, Sessions and Chat show them; they are not notes)
   const dayTraces = useMemo(() => tracesOnDay(filtered, date), [filtered, date])
   const tagList = useMemo(() => tagCounts(all), [all])
@@ -385,7 +382,7 @@ export default function Timeline() {
     onCheck: (n, line) => s.edit(n.id, toggleCheck(n.body, line)),
     onChange: (before, after, place) => {
       const write = () => { if (after.body !== before.body) s.edit(before.id, after.body); else setStatus(before, after.status) }
-      if (staysPut(before, after, place, filter)) return write()
+      if (staysPut(before, after, place, []) && matches(after, filter)) return write()
       setTray(null) // the note moves away (to the finished ones, another tag, out of the filter): close first
       setTimeout(write, TRAY_MS)
     },
@@ -425,7 +422,10 @@ export default function Timeline() {
   const bar = scope === "all" ? "" : scope === "day" ? (tight ? dates.dayBar(lang, date, isToday) : dates.dayFull(lang, date, isToday))
     : scope === "week" ? dates.range(lang, weekDays(date)[0], weekDays(date)[6])
     : tight ? dates.monthYearShort(lang, monthAt) : dates.monthYear(lang, monthAt)
-  const empty = filter.length && dayAll.length ? t.filterEmpty : isToday ? t.emptyToday : date > today ? t.emptyFuture : t.emptyDay
+  const narrowed = !isEmpty(filter)
+  // a filter of tags only keeps the words it always had
+  const noMatch = filter.statuses.length || filter.star ? t.saved.emptyFilter : t.filterEmpty
+  const empty = viewName ? t.saved.emptyDay(viewName) : narrowed && dayAll.length ? noMatch : isToday ? t.emptyToday : date > today ? t.emptyFuture : t.emptyDay
   // is today on the page? Away from it, "Today" in the bar leads back
   const away = scope === "day" ? !isToday : scope === "week" ? !sameSpan("week", date, today) : scope === "month" && monthAt !== monthStart(today)
 
@@ -456,6 +456,25 @@ export default function Timeline() {
     const to = scope === "month" && !phone && monthStart(date) !== monthAt ? (monthAt === monthStart(today) ? today : monthAt) : date
     setDate(to)
   }
+  // a saved view remembers the span it was left in: a switch to it goes back there. Opening the app in a view starts in
+  // its span (All notes starts in Day, as ever)
+  const settled = useRef(false)
+  const expect = useRef<Span | null>(null) // a span asked for, not on the page yet: nothing is remembered before it is
+  const toSpan = useRef(pickSpan)
+  toSpan.current = pickSpan
+  useEffect(() => {
+    if (!vs.ready || settled.current) return
+    settled.current = true
+    const sp = vs.current && !params.scope ? vs.spanNow() : undefined
+    if (sp && sp !== scope) { expect.current = sp; toSpan.current(sp) }
+  }, [vs.ready]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (vs.jump?.span && vs.jump.span !== scope) { expect.current = vs.jump.span; toSpan.current(vs.jump.span) } }, [vs.jump]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!settled.current || (expect.current && expect.current !== scope)) return
+    expect.current = null
+    vs.rememberSpan(scope)
+  }, [scope]) // eslint-disable-line react-hooks/exhaustive-deps
+
   /** an empty day to come opens ready to write (web: the cursor is in the writing box) */
   const compose = useRef<ViewInstance>(null)
   const addOn = (day: number) => {
@@ -496,7 +515,7 @@ export default function Timeline() {
       }} />
   ) : null
   // web: ← and → like ‹ and ›, unless the keys have something else to do
-  const idle = search == null && !selected && !tray && !dateMenu && !filterMenu && !viewMenu && !menu && !planning
+  const idle = search == null && !selected && !tray && !dateMenu && !vs.panel && !viewMenu && !menu && !planning
   const step = useRef(move)
   step.current = move
   useEffect(() => {
@@ -511,10 +530,13 @@ export default function Timeline() {
     window.addEventListener("keydown", key)
     return () => window.removeEventListener("keydown", key)
   }, [idle])
-  const filterBtn = <IconButton icon="filter" on={filter.length > 0} badge={!phone && !chipsFit ? filter.length : undefined} label={t.filterTags} onPress={() => (Keyboard.dismiss(), setFilterMenu(true))} />
+  // the filter's pieces as chips beside the button: only for a filter of the moment (a view says what it is in the title)
+  const chips = useMemo(() => (vs.current ? [] : pieces(filter, words)), [vs.current, filter, words])
+  const openFilter = () => (Keyboard.dismiss(), setTray(null), vs.open({ k: "filter" }))
+  const filterBtn = <View {...({ dataSet: { filterbtn: narrowed ? "on" : "off" } } as object)}><IconButton icon="filter" on={narrowed} badge={!phone && !chipsFit && chips.length ? chips.length : undefined} label={narrowed ? t.saved.filterOn : t.saved.filter} onPress={openFilter} /></View>
   const searchBtn = <IconButton icon="search" label={t.search} onPress={() => setSearch("")} />
   const q = search?.trim().toLowerCase() ?? ""
-  const results = q ? all.filter((n) => n.body.toLowerCase().includes(q) || plain(n.body).toLowerCase().includes(q) || !!n.files?.some((f) => f.name.toLowerCase().includes(q))).reverse().slice(0, 60) : []
+  const results = q ? filtered.filter((n) => n.body.toLowerCase().includes(q) || plain(n.body).toLowerCase().includes(q) || !!n.files?.some((f) => f.name.toLowerCase().includes(q))).reverse().slice(0, 60) : []
 
   // Classic keeps the date while selecting: its bar at the bottom has everything
   const selTop = !!selected && !classic
@@ -573,7 +595,7 @@ export default function Timeline() {
 
   if (search != null) return (
     <Screen balls="list">
-      <SearchPanel q={search} setQ={setSearch} results={results} onClose={() => setSearch(null)} textW={textW ?? (aside && th.element ? colW - ASIDE : phone ? undefined : 720)}
+      <SearchPanel q={search} setQ={setSearch} results={results} within={viewName ? t.saved.inView(viewName) : narrowed ? t.saved.filtered : undefined} onClose={() => setSearch(null)} textW={textW ?? (aside && th.element ? colW - ASIDE : phone ? undefined : 720)}
         onPick={(n) => { setSearch(null); setScope("day"); setDate(startOfDay(shownAt(n))); setView("list") }} />
     </Screen>
   )
@@ -582,7 +604,7 @@ export default function Timeline() {
     <Screen balls={scope === "all" ? "week" : scope !== "day" ? scope : view === "tags" ? "sessions" : view}>
       <View style={{ flex: 1 }}>
       {phone ? (
-        <Bar plain={selecting} title={selTop ? "" : !day || classic || chat || titleGone ? bar : ""} titleLabel={`${bar}, ${t.calendar}`} onTitle={pickDate} steps={steps} icons={day ? 3 : 2}
+        <Bar plain={selecting} label={viewName ?? undefined} title={selTop ? "" : !day || classic || chat || titleGone ? bar : ""} titleLabel={`${bar}, ${t.calendar}`} onTitle={pickDate} steps={steps} icons={day ? 3 : 2}
           right={selTop ? cancelBtn : <>
             {day && <View {...({ dataSet: { layoutbtn: view } } as object)}><IconButton icon={VIEW_ICON[view]} label={t.changeView} onPress={() => (Keyboard.dismiss(), setViewMenu(true))} /></View>}
             {filterBtn}
@@ -592,12 +614,12 @@ export default function Timeline() {
         <TopRow
           left={selecting ?? (
             <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <TitleButton big={t.appName} label={t.menu} onPress={() => (Keyboard.dismiss(), setTray(null), setMenu(true))} />
+              <TitleButton big={viewName ?? t.appName} small={vs.current ? [vs.current.builtIn ? "" : t.saved.hint(filter.tags.length, filter.statuses.length, filter.star), vs.edited ? t.saved.changed : ""].filter(Boolean).join(" · ") : undefined} label={t.menu} onPress={() => (Keyboard.dismiss(), setTray(null), setMenu(true))} />
               {scope !== "all" && <View onLayout={(e) => setDateX(e.nativeEvent.layout.x)} style={{ marginLeft: winW < 720 ? 6 : 14 }}><DateNav steps={steps} label={bar} onPress={pickDate} pressLabel={t.calendar} /></View>}
             </View>
           )}
           centre={selTop ? undefined : <SpanSwitch value={scope} onChange={pickSpan} />}
-          chips={selTop ? undefined : (room) => <FilterChips room={room} filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} onFit={setChipsFit} />}
+          chips={selTop ? undefined : (room) => <FilterChips room={room} filter={chips} onClear={() => vs.setFilter(NO_FILTER)} onOpen={openFilter} onFit={setChipsFit} />}
           right={selTop ? cancelBtn : <>
             {/* Day only; Week and Month keep its place free, so nothing beside it moves */}
             {/* away from today: "Today" leads back (Week and Month: in the free place) */}
@@ -621,13 +643,11 @@ export default function Timeline() {
       {!phone && <Menu open={menu} onClose={() => setMenu(false)} />}
       <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={pickView} right={layoutRight}
         items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: view === k }))} />
-      {phone && !selTop && <FilterStrip filter={filter} onClear={() => setFilter([])} onOpen={() => setFilterMenu(true)} />}
+      {phone && !selTop && <FilterStrip filter={chips} onClear={() => vs.setFilter(NO_FILTER)} onOpen={openFilter} />}
       <TextPage note={textOf} onClose={() => setTextOf(null)} />
       <FileViewer />
       {sheet && <NoteSheet at={pickedAt} h={h} onClose={() => setTray(null)} />}
       {planSheet}
-      <TagFilterMenu open={filterMenu} onClose={() => setFilterMenu(false)} tags={tagList} total={all.length} filter={filter}
-        onToggle={(tg) => setFilter(toggleFilter(filter, tg))} onAll={() => setFilter([])} />
 
       <GestureDetector gesture={swipe} touchAction="pan-y">
         <View ref={area} style={{ flex: 1 }} onLayout={(e) => {
@@ -640,7 +660,7 @@ export default function Timeline() {
           {/* Month scrolls by itself, month after month: it stands in the page's own scroller's place */}
           {scope === "month" ? (
             <Enter key="month" duration={160} layer={false} style={{ flex: 1 }}>
-              <MonthView ctl={monthCtl} byDay={byDay} ghosts={ghosts} date={date} today={today} onDay={openDay} onAdd={addOn} onMonth={setMonthAt} empty={filter.length ? t.filterEmpty : t.emptyDay}
+              <MonthView ctl={monthCtl} byDay={byDay} ghosts={ghosts} date={date} today={today} onDay={openDay} onAdd={addOn} onMonth={setMonthAt} empty={viewName ? t.saved.emptyDay(viewName) : narrowed ? noMatch : t.emptyDay}
                 pad={{ x: padX, top: padTop, bottom: padBottom }} onPick={(d) => { setDir(0); setWantSession(null); setDate(d) }} />
             </Enter>
           ) : (
@@ -675,7 +695,7 @@ export default function Timeline() {
                 <LayoutAnimationConfig skipExiting>
                 {day && notesView}
                 {scope === "week" && <WeekView byDay={byDay} ghosts={ghosts} date={date} today={today} room={areaH - padTop - padBottom} onDay={openDay} onAdd={addOn} />}
-                {scope === "all" && <AllView notes={filtered} today={today} h={h} onDay={openDay} onMonth={openMonth} empty={filter.length ? t.filterEmpty : t.allEmpty} />}
+                {scope === "all" && <AllView notes={filtered} today={today} h={h} onDay={openDay} onMonth={openMonth} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
                 </LayoutAnimationConfig>
               </Enter>
             </ScrollView>
@@ -692,7 +712,7 @@ export default function Timeline() {
         <Enter key="compose" duration={160} layer={false}>
           <View ref={compose} {...({ dataSet: { compose: planDay ? "plan" : "now" } } as object)}>
             <Reworded words={editing ? null : planWords}>
-              <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={filter} editing={!!editing} onCancelEdit={cancelEdit} onUndo={undoBelow && s.undo ? () => back() : undefined} attach={att} />
+              <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={vs.current ? filter.tags.slice(0, 1) : filter.tags} editing={!!editing} onCancelEdit={cancelEdit} onUndo={undoBelow && s.undo ? () => back() : undefined} attach={att} />
             </Reworded>
           </View>
         </Enter>
@@ -710,7 +730,7 @@ function Field({ children }: { children: ReactNode }) {
 }
 
 /** search takes the whole page: the words on a line at the top, then the results with only the match in ink */
-function SearchPanel({ q, setQ, results, onPick, onClose, textW }: { q: string; setQ: (s: string) => void; results: Note[]; onPick: (n: Note) => void; onClose: () => void; textW?: number }) {
+function SearchPanel({ q, setQ, results, onPick, onClose, textW, within }: { q: string; setQ: (s: string) => void; results: Note[]; onPick: (n: Note) => void; onClose: () => void; textW?: number; /** the filter narrows the search too: "in Trading" */ within?: string }) {
   const { t, lang } = useT()
   const th = useTheme()
   const { phone, aside } = useDims()
@@ -758,7 +778,7 @@ function SearchPanel({ q, setQ, results, onPick, onClose, textW }: { q: string; 
         {phone ? <Backdrop place="corner" shown={area > 300 && used < area - 170} /> : aside && <Backdrop place="aside" />}
         <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: cl ? (phone ? 12 : 18) : EDGE, paddingBottom: 30 }}>
           <View onLayout={(e) => setUsed(e.nativeEvent.layout.height)} style={[{ paddingTop: cl ? 14 : 30 }, textW && !cl ? { maxWidth: textW } : null]}>
-            {on && <Text style={small(th.sub, { marginBottom: 12 })}>{results.length ? t.nNotes(results.length) : t.nothingFound}</Text>}
+            {on && <Text style={small(th.sub, { marginBottom: 12 })}>{results.length ? t.nNotes(results.length) : t.nothingFound}{within ? ` · ${within}` : ""}</Text>}
             {cl && on && results.length > 0 && (
               <Panel radius={26} style={{ paddingHorizontal: 20, paddingVertical: 6 }}>{results.map((n, i) => hit(n, cl.panel, i > 0))}</Panel>
             )}

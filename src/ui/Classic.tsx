@@ -1,7 +1,7 @@
 /** Classic: the parts of the app's first look that every page uses (round glass buttons, the pill switch, thin dates, the
  *  frosted phone bar). Header.tsx hands over to these; the day views are in ClassicViews.tsx */
 import { useState, type ReactNode } from "react"
-import { Pressable, Text, View } from "react-native"
+import { Pressable, Text, useWindowDimensions, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
 import { useStore } from "../lib/store"
@@ -106,6 +106,8 @@ export function ClassicBar({ label, back, title, onTitle, titleLabel, steps, rig
   const { flat } = useTheme().classic!, panel = useBarTone()
   const s = useStore()
   const [menu, setMenu] = useState(false)
+  const [labelW, setLabelW] = useState(0) // a saved view's name can be long: the centre title keeps clear of it
+  const winW = useWindowDimensions().width
   const word = (
     <Pressable onPress={onTitle} disabled={!onTitle} accessibilityRole={onTitle ? "button" : undefined} accessibilityLabel={titleLabel}
       style={({ pressed }) => [{ maxWidth: "100%", height: 44, flexShrink: 0, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
@@ -117,7 +119,7 @@ export function ClassicBar({ label, back, title, onTitle, titleLabel, steps, rig
       <Strip flat={flat} top={top}>
         <View style={{ height: CLASSIC_BAR, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10 }}>
           {!!title && (
-            <View pointerEvents="box-none" style={{ position: "absolute", left: 84, right: Math.max(84, 10 + 36 * icons), top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+            <View pointerEvents="box-none" style={{ position: "absolute", left: Math.max(84, 10 + labelW + 6), right: Math.max(84, 10 + 36 * icons), top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
               {steps ? <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%" }}><Arrows steps={steps} size={15} box={{ h: 44 }} pad={[10, 10]} color={panel.sub}>{word}</Arrows></View> : word}
             </View>
           )}
@@ -126,9 +128,9 @@ export function ClassicBar({ label, back, title, onTitle, titleLabel, steps, rig
               <Icon name="back" size={19} color={panel.ink} />
             </Pressable>
           ) : (
-            <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={t.menu} hitSlop={8}
+            <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={t.menu} hitSlop={8} onLayout={(e) => setLabelW(Math.ceil(e.nativeEvent.layout.width))}
               style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, height: 40, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-              <Text style={cjk(700, 14, { color: panel.ink, letterSpacing: 0.3 })}>{label ?? t.appName}</Text>
+              <Text numberOfLines={1} style={cjk(700, 14, { color: panel.ink, letterSpacing: 0.3, maxWidth: Math.round(winW * 0.34) })}>{label ?? t.appName}</Text>
               <View style={{ marginLeft: 4, marginTop: 1 }}><Icon name="down" size={13} sw={2} color={panel.sub} /></View>
               {s.sync === "error" && <Warn />}
             </Pressable>

@@ -18,6 +18,8 @@ Storage: DynamoDB table `orbit` (on demand), partition key `pk`, sort key `sk`.
                                     alert (optional, only with `at`: "day" | "1h" | "1d" | "1w", when a reminder rings;
                                     api/alerts.py sends the email for it)
   pk="user#<sub>"  sk="tag#<name>"  state ("keep" | "archived"), merged_into, color ("#RRGGBB", optional), updated, deleted
+  pk="user#<sub>"  sk="view#<id>"   a saved view: name, filter {tags: [names], statuses: ["todo" | "doing" | "done" | "none"],
+                                    star: bool}, span ("day" | "week" | "month" | "all", optional), order, updated, deleted
   pk="user#<sub>"  sk="profile"     email, first_seen
   pk="user#<sub>"  sk="settings"    emailAlerts (bool, absent = on), tz (IANA time zone), lang ("en" | "zh"), updated
   pk="user#<sub>"  sk="sent#<note id>#<ms>"   an alert email that went out (api/alerts.py), so it goes once
@@ -34,7 +36,8 @@ file's id and its name: a key is never taken from the client, so nobody can reac
 
 Routes:
   GET  /me                      who this token is
-  POST /sync {since, changes}   upsert my changes (newer wins), return everything changed on the server since `since`
+  POST /sync {since, changes}   upsert my changes (newer wins), return everything changed on the server since `since`,
+                                and `kinds`: the kinds of rows kept here (an app keeps a row of another kind to send later)
   GET  /notes                   all my notes (incl. soft-deleted), for scripts
   POST /files/upload {files: [{id, name, type, size, thumb?, thumbSize?}]}   (at most 10)
                                 -> {files: [{id, name, type, size, url, thumbUrl?}], expires}: where to PUT each one
@@ -75,6 +78,12 @@ FILES_BUCKET = os.environ.get("FILES_BUCKET", "")
 NOTE_FIELDS = {"body", "created", "updated", "deleted", "status", "at", "log", "files", "timed", "repeat", "star", "alert"}
 ALERTS = {"day", "1h", "1d", "1w"}
 TAG_FIELDS = {"state", "merged_into", "color", "updated", "deleted"}
+VIEW_FIELDS = {"name", "filter", "span", "order", "updated", "deleted"}
+KINDS = ("note", "tag", "view")
+SPANS = {"day", "week", "month", "all"}
+VIEW_STATUSES = ("todo", "doing", "done", "none")
+MAX_VIEW_NAME = 60
+MAX_VIEW_TAGS = 40
 STATUSES = {"todo", "doing", "done"}
 REPEATS = {"day", "week", "month", "quarter", "year"}
 MAX_BODY = 20000
@@ -199,7 +208,39 @@ def _repeat(v):
     return out
 
 
+def _view_filter(v):
+    """a view's filter with only what we know: tags (names, once each), statuses (known ones, in their order), star"""
+    v = v if isinstance(v, dict) else {}
+    tags, seen = [], set()
+    for t in v.get("tags") if isinstance(v.get("tags"), list) else []:
+        if not isinstance(t, str):
+            continue
+        t = t.strip().lstrip("#")[:MAX_VIEW_NAME]
+        if t and t.lower() not in seen:
+            seen.add(t.lower())
+            tags.append(t)
+        if len(tags) == MAX_VIEW_TAGS:
+            break
+    st = v.get("statuses") if isinstance(v.get("statuses"), list) else []
+    return {"tags": tags, "statuses": [s for s in VIEW_STATUSES if s in st], "star": v.get("star") is True}
+
+
+def _clean_view(c):
+    out = {k: v for k, v in c.items() if k in VIEW_FIELDS}
+    out["name"] = str(out.get("name") or "").strip()[:MAX_VIEW_NAME]
+    out["filter"] = _view_filter(out.get("filter"))
+    if not isinstance(out.get("span"), str) or out["span"] not in SPANS:
+        out.pop("span", None)
+    order = out.get("order")
+    out["order"] = int(order) if not isinstance(order, bool) and isinstance(order, (int, float)) and order == order and abs(order) < 1e6 else 0
+    out["updated"] = int(out.get("updated") or 0)
+    out["deleted"] = bool(out.get("deleted", False))
+    return out
+
+
 def _clean(kind, c):
+    if kind == "view":
+        return _clean_view(c)
     fields = NOTE_FIELDS if kind == "note" else TAG_FIELDS
     out = {k: v for k, v in c.items() if k in fields}
     if kind == "note":
@@ -408,7 +449,7 @@ def _all(pk):
 
 def _row(i):
     kind, _, id_ = i["sk"].partition("#")
-    if kind not in ("note", "tag"):
+    if kind not in KINDS:
         return None
     r = {k: v for k, v in i.items() if k not in ("pk", "sk")}
     r["kind"] = kind
@@ -425,7 +466,7 @@ def sync(pk, body):
     accepted, sent = 0, set()
     for c in changes:
         kind, id_ = c.get("kind"), str(c.get("id", ""))
-        if kind not in ("note", "tag") or not id_ or len(id_) > 200:
+        if kind not in KINDS or not id_ or len(id_) > 200:
             continue
         item = _clean(kind, c)
         item["updated"] = min(item["updated"], now + 60000)  # no notes from the far future
@@ -434,7 +475,7 @@ def sync(pk, body):
             sent.add((kind, id_, item["updated"]))
     rows = [r for r in (_row(i) for i in _all(pk)) if r and int(r.get("updated", 0)) > since]
     rows = [r for r in rows if (r["kind"], r["id"], int(r["updated"])) not in sent]
-    return _json({"now": now, "accepted": accepted, "changes": rows})
+    return _json({"now": now, "accepted": accepted, "changes": rows, "kinds": list(KINDS)})
 
 
 # ---- reminder settings (the emails themselves: api/alerts.py) ----

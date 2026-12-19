@@ -15,10 +15,12 @@ import { SafeAreaProvider } from "react-native-safe-area-context"
 import { LangProvider } from "../lib/lang"
 import { StoreProvider, useStore } from "../lib/store"
 import { Alerts } from "../ui/Alerts"
+import { ViewsProvider } from "../lib/viewState"
 import { Background } from "../ui/Background"
 import { usePhone } from "../ui/compact"
 import { DOCUMENT_CSS, ThemeProvider, useTheme } from "../ui/ThemeProvider"
 import { ToastProvider } from "../ui/Toast"
+import { ViewSheets } from "../ui/ViewSheets"
 
 /** web: Inter + Noto Sans SC from Google Fonts, home-screen app tags (the viewport and first colours: public/index.html) */
 function useWebHead() {
@@ -102,9 +104,12 @@ export default function Layout() {
         <LangProvider>
           <ThemeProvider>
             <StoreProvider>
-              <ToastProvider>
-                <Gate />
-              </ToastProvider>
+              <ViewsProvider>
+                <ToastProvider>
+                  <Gate />
+                  <ViewSheets />
+                </ToastProvider>
+              </ViewsProvider>
             </StoreProvider>
           </ThemeProvider>
         </LangProvider>
