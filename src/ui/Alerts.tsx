@@ -46,13 +46,14 @@ export function Alerts() {
     return () => { clearInterval(iv); sub.remove() }
   }, [])
   useEffect(() => {
+    if (s.mode === "signed-out") { schedule([], ringsKey([], lang), lang); return } // signed out: nothing rings any more
     if (!on) return
     const id = setTimeout(() => {
       const now = Date.now(), rings = upcoming(s.notes, Platform.OS === "web" ? now - LATE : now)
       schedule(rings, ringsKey(rings, lang), lang)
     }, 1500)
     return () => clearTimeout(id)
-  }, [on, s.notes, lang, tick])
+  }, [on, s.mode, s.notes, lang, tick])
 
   // ---- the buttons ----
   const pending = useRef<Response[]>([])
