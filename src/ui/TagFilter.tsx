@@ -78,7 +78,7 @@ export function FilterStrip({ filter, onClear, onOpen }: { filter: string[]; onC
       </ScrollView>
       <Pressable onPress={onClear} accessibilityRole="button" accessibilityLabel={t.clearFilter} hitSlop={8}
         style={({ pressed }) => [{ width: 34, height: 32, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-        <Icon name="close" size={15} color={th.sub} />
+        <Icon name="close" size={15} color={th.dark ? th.ink : th.sub} />
       </Pressable>
     </Enter>
   )
@@ -131,7 +131,7 @@ export function FilterChips({ filter, onClear, onOpen, onFit, room: avail }: { f
           {moreN > 0 && more(moreN)}
           <Pressable onPress={onClear} accessibilityRole="button" accessibilityLabel={t.clearFilter} hitSlop={8}
             style={({ pressed }) => [{ width: 20, height: 30, marginLeft: -4, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-            <Icon name="close" size={14} color={th.sub} />
+            <Icon name="close" size={14} color={th.dark ? th.ink : th.sub} />
           </Pressable>
         </Enter>
       )}

@@ -31,13 +31,17 @@ export function TagChip({ tag, on, size = 12.5, solid, dim, colour, maxWidth, se
   const { classic } = useTheme()
   if (classic) { // a white pill with a soft shadow (on a solid white panel a grey one), the name alone
     const tint = onFill(classic, on) // on a box in the user's own colour: a tint of its ink, which shows on any colour
-    const plain = !tint && !solid && !on.dark && (dot || (!picked && !colour)), grey = classic.flat && !dot, px = Math.max(11, size - 1.5)
-    const smoky = !tint && on.dark && !solid && !picked && !colour
+    // the filter's chips on a dark page: in the colour of the bar's own buttons (the boxes), with that box's ink;
+    // off-white words on a smoky pill read too faint there
+    const boxed = dot && on.dark && !solid && !tint ? classic.panel : null
+    const plain = !boxed && !tint && !solid && !on.dark && (dot || (!picked && !colour)), grey = classic.flat && !dot, px = Math.max(11, size - 1.5)
+    const smoky = !boxed && !tint && on.dark && !solid && !picked && !colour
+    const ink = boxed ? boxed.ink : plain ? "#1C1F24" : smoky ? "#D6DAE0" : text
     return (
-      <View {...SOLID} style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, maxWidth: maxWidth ?? "100%", borderRadius: 14, paddingVertical: dot ? 5 : 3, paddingHorizontal: 10, backgroundColor: smoky ? "rgba(255,255,255,0.12)" : !plain ? fill : grey ? "#F0F1F3" : "#FFFFFF", opacity: dim ? 0.6 : 1, ...(plain && !grey ? { boxShadow: "0px 1px 5px rgba(28,31,36,0.10)" } : {}) }}>
-        {dot && <View style={{ width: 7, height: 7, borderRadius: 4, marginRight: 6, backgroundColor: picked ? dotColor(picked, on) : mix(on.ink, on.bg, 0.6) }} />}
-        <Text numberOfLines={1} selectable={selectable} style={cjk(500, px, { color: plain ? "#1C1F24" : smoky ? "#D6DAE0" : text, lineHeight: Math.round(px * 1.45), flexShrink: 1 })}>{tag}</Text>
-        {children?.(plain ? "#1C1F24" : text)}
+      <View {...SOLID} style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, maxWidth: maxWidth ?? "100%", borderRadius: 14, paddingVertical: dot ? 5 : 3, paddingHorizontal: 10, backgroundColor: boxed ? boxed.bg : smoky ? "rgba(255,255,255,0.12)" : !plain ? fill : grey ? "#F0F1F3" : "#FFFFFF", opacity: dim ? 0.6 : 1, ...(plain && !grey ? { boxShadow: "0px 1px 5px rgba(28,31,36,0.10)" } : {}) }}>
+        {dot && <View style={{ width: 7, height: 7, borderRadius: 4, marginRight: 6, backgroundColor: picked ? dotColor(picked, boxed ?? on) : boxed ? mix(boxed.ink, boxed.bg, 0.6) : mix(on.ink, on.bg, 0.6) }} />}
+        <Text numberOfLines={1} selectable={selectable} style={cjk(500, px, { color: ink, lineHeight: Math.round(px * 1.45), flexShrink: 1 })}>{tag}</Text>
+        {children?.(boxed ? boxed.ink : plain ? "#1C1F24" : text)}
       </View>
     )
   }
