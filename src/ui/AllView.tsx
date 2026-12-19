@@ -142,7 +142,7 @@ const Line = memo(function Line({ note: n, kind, today, on, h, onOpen }: { note:
   const tag = !phone && !coming ? parseTags(n.body)[0] : undefined
   const soft = softBox(th)
   const words = firstLine(n.body) || n.files?.[0]?.name || t.untitled
-  const planned = coming && (n.repeat || n.timed)
+  const planned = coming && (n.repeat || n.timed || n.alert)
   return (
     <Pressable ref={me} onPress={() => onOpen(n)} onLongPress={() => { eatClick(); options() }} delayLongPress={450} accessibilityRole="button" accessibilityLabel={`${day.main}${day.sub ? ` ${day.sub}` : ""}, ${words}`}
       {...hook({ allrow: n.id, picked: on && "1" })}
@@ -156,8 +156,8 @@ const Line = memo(function Line({ note: n, kind, today, on, h, onOpen }: { note:
         <Text numberOfLines={1} style={cjk(n.star ? 500 : 400, phone ? 14.5 : 13.5, { color: done ? c.sub : th.ink, lineHeight: phone ? 21 : 20 })}>{words}</Text>
         {planned ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>
-            <Icon name={n.repeat ? "repeat" : "clock"} size={12} sw={1.7} color={c.sub} />
-            <Text numberOfLines={1} style={font(400, 11.5, { color: c.sub, flexShrink: 1, ...TABULAR })}>{[n.repeat && t.repeatLine(n.repeat), n.timed && hhmm(at)].filter(Boolean).join(" · ")}</Text>
+            <Icon name={n.alert ? "bell" : n.repeat ? "repeat" : "clock"} size={12} sw={1.7} color={c.sub} />
+            <Text numberOfLines={1} style={font(400, 11.5, { color: c.sub, flexShrink: 1, ...TABULAR })}>{[n.repeat && t.repeatLine(n.repeat), n.timed && hhmm(at), n.alert && t.alert.short(n.alert)].filter(Boolean).join(" · ")}</Text>
           </View>
         ) : null}
       </View>

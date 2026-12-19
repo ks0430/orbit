@@ -25,10 +25,10 @@ export function useOrigin(note: Note, tone?: Tone, off?: boolean): { label: Reac
   const th = useTheme()
   const [open, setOpen] = useState(false)
   const origin = movedFrom(note)
-  if (origin == null && !note.star && !note.repeat && !note.timed) return { label: null, lines: null }
+  if (origin == null && !note.star && !note.repeat && !note.timed && !note.alert) return { label: null, lines: null }
   const on = tone ?? th
   const quiet = font(400, SIZE, { color: on.sub, lineHeight: 15, letterSpacing: 0.24, fontVariant: ["tabular-nums"] })
-  const planned = (note.star || note.repeat || note.timed) && (
+  const planned = (note.star || note.repeat || note.timed || note.alert) && (
     <View {...({ dataSet: { planline: note.id } } as object)} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {note.star && <View accessibilityLabel={t.important} {...({ dataSet: { star: note.id } } as object)}><Icon name="starOn" size={12} sw={1.4} color={on.ink} /></View>}
       {note.repeat && (
@@ -41,6 +41,12 @@ export function useOrigin(note: Note, tone?: Tone, off?: boolean): { label: Reac
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <Icon name="clock" size={12} sw={1.7} color={on.sub} />
           <Text selectable={false} numberOfLines={1} style={quiet}>{hhmm(shownAt(note))}</Text>
+        </View>
+      )}
+      {note.alert && (
+        <View accessibilityLabel={t.alert.short(note.alert)} {...({ dataSet: { alertmark: note.alert } } as object)} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name="bell" size={12} sw={1.7} color={on.sub} />
+          <Text selectable={false} numberOfLines={1} style={quiet}>{t.alert[note.alert]}</Text>
         </View>
       )}
     </View>

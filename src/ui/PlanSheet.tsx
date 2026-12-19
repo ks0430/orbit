@@ -1,16 +1,20 @@
 /** "Date & repeat": a note's day, its clock time (or any time) and how it comes again. Phones: a sheet from the bottom;
  *  wide screens: a small panel. Day: Today, Tomorrow, the day chosen, or one picked in the small calendar. Time: any
  *  time, or hours and minutes on two steppers (typed or stepped; no native picker). Repeat: never, weekly, monthly, every
- *  3 months, yearly, or every n days / weeks / months. Nothing is written until Save; Remove takes all of it off.
- *  There are no alerts yet: a seam for them is the Plan itself (lib/plan), not this sheet. */
-import { useState, type ReactNode } from "react"
+ *  3 months, yearly, or every n days / weeks / months. Alert: none, on the day, 1 hour before (with a clock time), 1 day
+ *  or 1 week before (lib/alerts; ui/AlertNote says when it rings and holds the email switch). Picking an alert the first
+ *  time asks for leave to notify. Nothing is written until Save; Remove takes all of it off. */
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native"
 import { contrast } from "../lib/colour"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
-import { addDays, dayKey, firstLine, startOfDay, type Note, type Repeat } from "../lib/notes"
+import { ALERTS } from "../lib/alerts"
+import { permission, type Permission } from "../lib/notify"
+import { addDays, dayKey, firstLine, startOfDay, type Alert, type Note, type Repeat } from "../lib/notes"
 import { isPlanned, otherOf, otherRepeat, planOf, repeatKind, UNITS, type Plan, type RepeatKind, type Unit } from "../lib/plan"
 import { alpha, CARET, inkOn, mix, sheetTone, softBox } from "../lib/themes"
+import { AlertNote } from "./AlertNote"
 import { Calendar } from "./Calendar"
 import { usePhone } from "./compact"
 import { Icon } from "./Icon"
@@ -52,6 +56,15 @@ function Form({ note, today, notes, onSave, onRemove }: Props & { note: Note }) 
   const [kind, setKind] = useState<RepeatKind>(() => repeatKind(plan.repeat))
   const [other, setOther] = useState(() => otherOf(plan.repeat))
   const [pick, setPick] = useState(false)
+  const [alert, setAlert] = useState<Alert | undefined>(plan.alert)
+  const [perm, setPerm] = useState<Permission | null>(null)
+  const asked = useRef(false)
+  useEffect(() => { if (plan.alert) permission(false, lang).then(setPerm) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  /** an alert picked: the first time, ask for leave to notify (not at app start) */
+  const pickAlert = (a: Alert | undefined) => {
+    setAlert(a)
+    if (a && !asked.current) { asked.current = true; permission(true, lang).then(setPerm) }
+  }
   const tomorrow = startOfDay(addDays(today, 1))
   const isToday = dayKey(day) === dayKey(today), isTomorrow = dayKey(day) === dayKey(tomorrow)
   const repeat: Repeat | undefined = kind === "never" ? undefined : kind === "other" ? otherRepeat(other.n, other.unit) : { every: kind }
@@ -80,7 +93,7 @@ function Form({ note, today, notes, onSave, onRemove }: Props & { note: Note }) 
 
       {label(t.plan.time)}
       <View accessibilityRole="radiogroup" accessibilityLabel={t.plan.time} style={row}>
-        <Chip k="anytime" label={t.anyTime} on={time == null} onPress={() => setTime(null)} />
+        <Chip k="anytime" label={t.anyTime} on={time == null} onPress={() => { setTime(null); if (alert === "1h") setAlert("day") }} />
         <Chip k="settime" label={time == null ? t.plan.setTime : `${two(Math.floor(time / 60))}:${two(time % 60)}`} on={time != null} onPress={() => setTime((x) => x ?? 9 * 60)} />
       </View>
       {time != null && (
@@ -105,8 +118,15 @@ function Form({ note, today, notes, onSave, onRemove }: Props & { note: Note }) 
         </View>
       )}
 
+      {label(t.alert.label)}
+      <View accessibilityRole="radiogroup" accessibilityLabel={t.alert.label} style={row}>
+        <Chip k="alert-none" label={t.alert.none} on={!alert} onPress={() => pickAlert(undefined)} />
+        {ALERTS.filter((a) => a !== "1h" || time != null).map((a) => <Chip key={a} k={`alert-${a}`} label={t.alert[a]} on={alert === a} onPress={() => pickAlert(a)} />)}
+      </View>
+      {alert && <AlertNote note={note} plan={{ day, ...(time != null ? { time } : {}), ...(repeat ? { repeat } : {}), alert }} permission={perm} quiet={quiet} />}
+
       <View style={{ flexDirection: "row", gap: 10, marginTop: 24 }}>
-        <Pressable onPress={() => onSave(note, { day, ...(time != null ? { time } : {}), ...(repeat ? { repeat } : {}) })} accessibilityRole="button" {...hook("plansave", "1")}
+        <Pressable onPress={() => onSave(note, { day, ...(time != null ? { time } : {}), ...(repeat ? { repeat } : {}), ...(alert ? { alert } : {}) })} accessibilityRole="button" {...hook("plansave", "1")}
           style={({ pressed }) => [{ flex: 1, height: 46, borderRadius: 23, backgroundColor: th.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 }, NO_RING]}>
           <Text style={font(500, 14.5, { color: th.bg })}>{t.save}</Text>
         </Pressable>

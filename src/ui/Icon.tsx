@@ -54,6 +54,8 @@ const PATHS = {
   star: "M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z",
   repeat: "M5 11V9.5A3.5 3.5 0 0 1 8.5 6H18M15.5 3.5L18 6l-2.5 2.5M19 13v1.5a3.5 3.5 0 0 1-3.5 3.5H6M8.5 20.5L6 18l2.5-2.5",
   clock: "M3.8 12a8.2 8.2 0 1 0 16.4 0a8.2 8.2 0 1 0-16.4 0M12 7.4V12l3.1 1.9",
+  // a reminder's alert
+  bell: "M6.2 16.5V11a5.8 5.8 0 0 1 11.6 0v5.5l1.7 1.8H4.5zM10 20.3a2.1 2.1 0 0 0 4 0",
 } as const
 export type IconName = keyof typeof PATHS | "search" | "copy" | "google" | "look" | "starOn"
 

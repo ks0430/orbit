@@ -181,7 +181,7 @@ export function usePasteFiles(on: boolean, add: (files: Chosen[]) => void) {
       e.preventDefault()
       e.stopPropagation()
       // every browser calls a pasted picture "image.png"
-      to.current(files.map((f, i) => (!f.name || /^image\.\w+$/.test(f.name) ? new File([f], pastedName(f.type || "image/png", Date.now() + i * 1000), { type: f.type || "image/png" }) : f)) as Chosen[])
+      to.current(files.map((f, i) => (!f.name || /^image\.\w+$/.test(f.name) ? new File([f], pastedName(f.type || "image/png", Date.now() + i * 1000), { type: f.type || "image/png" }) : f)) as unknown as Chosen[])
     }
     document.addEventListener("paste", paste, true)
     return () => document.removeEventListener("paste", paste, true)
@@ -208,7 +208,7 @@ export function useFileDrop(on: boolean, add: (files: Chosen[]) => void): boolea
       setOver(false)
       if (document.querySelector("[aria-modal=true]")) return // a sheet or the viewer is up: nothing to drop on
       const got = Array.from(e.dataTransfer!.files ?? [])
-      if (got.length) to.current(got as Chosen[])
+      if (got.length) to.current(got as unknown as Chosen[])
     }
     window.addEventListener("dragenter", enter, true)
     window.addEventListener("dragleave", leave, true)

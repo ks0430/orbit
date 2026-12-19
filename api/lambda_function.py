@@ -14,9 +14,13 @@ Storage: DynamoDB table `orbit` (on demand), partition key `pk`, sort key `sk`.
                                     timed (true only: `at` is a clock time the user set; absent = any time on its day),
                                     repeat (optional: {every: "day" | "week" | "month" | "quarter" | "year", n?: 2..99,
                                     d?: 29..31 the day of the month it is meant for}; anything else is dropped),
-                                    star (true only: important)
+                                    star (true only: important),
+                                    alert (optional, only with `at`: "day" | "1h" | "1d" | "1w", when a reminder rings;
+                                    api/alerts.py sends the email for it)
   pk="user#<sub>"  sk="tag#<name>"  state ("keep" | "archived"), merged_into, color ("#RRGGBB", optional), updated, deleted
   pk="user#<sub>"  sk="profile"     email, first_seen
+  pk="user#<sub>"  sk="settings"    emailAlerts (bool, absent = on), tz (IANA time zone), lang ("en" | "zh"), updated
+  pk="user#<sub>"  sk="sent#<note id>#<ms>"   an alert email that went out (api/alerts.py), so it goes once
 
 Sync is last-write-wins on `updated` (ms); deletes are soft (deleted=true, kept so other devices learn of them).
 A change replaces the whole row: a field the client leaves out (status, at, log, files) is gone afterwards. The app sends
@@ -38,6 +42,10 @@ Routes:
   POST /files/links {files: [{id, name, thumb?, download?}]}                 (at most 60)
                                 -> {links: [{id, thumb, download, url}], expires}: where to GET each one for the next
                                 hour. Pictures open in the browser, anything else (and `download`) comes as a download
+  GET  /settings                {emailAlerts, tz, lang, email: "verified" | "pending" | "none" | "unknown"}: the reminder
+                                email switch, and whether the account's own address can be written to (SES)
+  POST /settings {emailAlerts?, tz?, lang?, verify?}   change them; verify=true asks SES to send the confirmation mail
+                                to the account's own address (never another one). Returns what GET returns
   POST /ai/titles {sessions}    hook: session titles; M1 returns null titles (the app uses its local fallback)
   POST /ai/summary {tag, notes} hook: one-line tag summary; M1 returns null
 """
@@ -64,7 +72,8 @@ ISSUER = f"https://cognito-idp.{REGION}.amazonaws.com/{POOL_ID}"
 
 FILES_BUCKET = os.environ.get("FILES_BUCKET", "")
 
-NOTE_FIELDS = {"body", "created", "updated", "deleted", "status", "at", "log", "files", "timed", "repeat", "star"}
+NOTE_FIELDS = {"body", "created", "updated", "deleted", "status", "at", "log", "files", "timed", "repeat", "star", "alert"}
+ALERTS = {"day", "1h", "1d", "1w"}
 TAG_FIELDS = {"state", "merged_into", "color", "updated", "deleted"}
 STATUSES = {"todo", "doing", "done"}
 REPEATS = {"day", "week", "month", "quarter", "year"}
@@ -212,6 +221,9 @@ def _clean(kind, c):
             out["star"] = True
         if repeat:
             out["repeat"] = repeat
+        alert = out.pop("alert", None)
+        if isinstance(alert, str) and alert in ALERTS and at is not None:  # an alert rings on the note's day
+            out["alert"] = alert
     else:
         color = out.get("color")
         if not (isinstance(color, str) and len(color) == 7 and color[0] == "#" and all(ch in "0123456789abcdefABCDEF" for ch in color[1:])):
@@ -425,6 +437,69 @@ def sync(pk, body):
     return _json({"now": now, "accepted": accepted, "changes": rows})
 
 
+# ---- reminder settings (the emails themselves: api/alerts.py) ----
+_TZ = re.compile(r"[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+){0,2}")
+DEFAULT_TZ = "Australia/Melbourne"
+_AWS = {}
+
+
+def _client(name):
+    if name not in _AWS:
+        _AWS[name] = boto3.client(name, region_name=REGION)
+    return _AWS[name]
+
+
+def _own_email(username):
+    """the account's own address, from the user pool (never from the app)"""
+    if not username or not POOL_ID:
+        return None
+    u = _client("cognito-idp").admin_get_user(UserPoolId=POOL_ID, Username=username)
+    attrs = {a["Name"]: a["Value"] for a in u.get("UserAttributes", [])}
+    return attrs.get("email") if attrs.get("email_verified", "true") != "false" else None
+
+
+def _email_state(email):
+    """can SES write to it: "verified", "pending" (the confirmation mail is out), "none" or "unknown" """
+    if not email:
+        return "none"
+    a = _client("ses").get_identity_verification_attributes(Identities=[email])["VerificationAttributes"].get(email)
+    s = (a or {}).get("VerificationStatus")
+    return "verified" if s == "Success" else "pending" if s == "Pending" else "none"
+
+
+def _settings_row(pk):
+    return TABLE.get_item(Key={"pk": pk, "sk": "settings"}).get("Item") or {}
+
+
+def settings(pk, claims, body=None):
+    row = _settings_row(pk)
+    if body is not None:
+        if not isinstance(body, dict):
+            return _json({"error": "bad settings"}, 400)
+        changed = False
+        if isinstance(body.get("emailAlerts"), bool):
+            row["emailAlerts"], changed = body["emailAlerts"], True
+        tz = body.get("tz")
+        if isinstance(tz, str) and len(tz) <= 64 and _TZ.fullmatch(tz):
+            row["tz"], changed = tz, True
+        if body.get("lang") in ("en", "zh"):
+            row["lang"], changed = body["lang"], True
+        if changed:
+            item = {k: v for k, v in row.items() if k in ("emailAlerts", "tz", "lang")}
+            TABLE.put_item(Item={"pk": pk, "sk": "settings", **item, "updated": int(time.time() * 1000)})
+    state = "unknown"
+    try:
+        email = _own_email(claims.get("username"))
+        state = _email_state(email)
+        if body and body.get("verify") is True and email and state == "none":
+            _client("ses").verify_email_identity(EmailAddress=email)
+            state = "pending"
+    except Exception as e:  # the switch still works without it
+        print("settings: email state", type(e).__name__)
+    return _json({"emailAlerts": row.get("emailAlerts", True) is not False, "tz": row.get("tz") or DEFAULT_TZ,
+                  "lang": row.get("lang") or "en", "email": state})
+
+
 def handler(event, context):
     http = event.get("requestContext", {}).get("http", {})
     method, path = http.get("method", "GET"), http.get("path", "/")
@@ -456,6 +531,8 @@ def handler(event, context):
         return files_upload(claims["sub"], body)
     if path == "/files/links" and method == "POST":
         return files_links(claims["sub"], body)
+    if path == "/settings" and method in ("GET", "POST"):
+        return settings(pk, claims, body if method == "POST" else None)
     # AI hooks: the app calls these and falls back to local titles when they return null.
     # To turn on: call Claude Haiku here with a personal Anthropic key from SSM (none exists yet).
     if path == "/ai/titles" and method == "POST":

@@ -28,6 +28,8 @@ export type Note = {
   repeat?: Repeat
   /** important */
   star?: true
+  /** ring a reminder: on its day, or 1 hour / 1 day / 1 week before (lib/alerts) */
+  alert?: Alert
 }
 
 /** one attachment: `id` (a uuid) and `name` say where its bytes are kept; `w` / `h` = a picture's size in px;
@@ -37,6 +39,9 @@ export type NoteFile = { id: string; name: string; type: string; size: number; w
 /** every day / week / month / 3 months / year, or every `n` of them. `d` = the day of the month it is meant for, kept
  *  when that is the 29th, 30th or 31st: a month without it takes its last day, the next one the `d`th again */
 export type Repeat = { every: "day" | "week" | "month" | "quarter" | "year"; n?: number; d?: number }
+
+/** when a reminder rings: on the day (at its clock time, or 9:00 for one without), 1 hour, 1 day or 1 week before */
+export type Alert = "day" | "1h" | "1d" | "1w"
 
 /** a status change (`s` absent = the status was taken off), or a move (`from` = where it stood before) */
 export type LogEvent = { t: number; k: "status"; s?: Status } | { t: number; k: "move"; from: number }
@@ -297,7 +302,7 @@ export function toggleGroup(selected: string[], ids: string[]): string[] {
 
 // ---- moving a note to another day, and its history ----
 /** the log with one more event. Over LOG_MAX the oldest status change goes first: the moves are what the old days' traces are made of */
-function logged(log: LogEvent[] | undefined, e: LogEvent): LogEvent[] {
+export function logged(log: LogEvent[] | undefined, e: LogEvent): LogEvent[] {
   const out = [...(log ?? []), e]
   while (out.length > LOG_MAX) {
     const i = out.findIndex((x) => x.k === "status")

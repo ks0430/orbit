@@ -6,7 +6,7 @@
  * shown (`ghosts`): never stored, never counted, never synced. All dates are in the device's local time, and every step
  * is made with the calendar's own fields, so a day of 23 or 25 hours (daylight saving) is still one day.
  */
-import { anyTime, dayKey, hhmm, shownAt, startOfDay, type Note, type Repeat } from "./notes"
+import { anyTime, dayKey, hhmm, shownAt, startOfDay, type Alert, type Note, type Repeat } from "./notes"
 
 // ---- the rule ----
 export type RepeatKind = "never" | "week" | "month" | "quarter" | "year" | "other"
@@ -61,8 +61,14 @@ export function nextAt(at: number, r: Repeat, timed?: boolean): number {
 }
 
 // ---- a note's date, time and repeat ----
-/** what the "Date & repeat" sheet sets: the day, a clock time (minutes after midnight; none = any time) and a rule */
-export type Plan = { day: number; time?: number; repeat?: Repeat }
+/** what the "Date & repeat" sheet sets: the day, a clock time (minutes after midnight; none = any time), a rule and when
+ *  a reminder rings (lib/alerts) */
+export type Plan = { day: number; time?: number; repeat?: Repeat; alert?: Alert }
+/** an alert as it is kept: one of the four; "1 hour before" only with a clock time (without one it rings on the day) */
+export function planAlert(a: Alert | undefined, timed: boolean): Alert | undefined {
+  if (a !== "day" && a !== "1h" && a !== "1d" && a !== "1w") return undefined
+  return a === "1h" && !timed ? "day" : a
+}
 
 /** has the note been given a date: a day without a time, a clock time, or a repeat? */
 export const isPlanned = (n: Note): boolean => anyTime(n) || !!n.timed || !!n.repeat
@@ -70,7 +76,7 @@ export const isPlanned = (n: Note): boolean => anyTime(n) || !!n.timed || !!n.re
 /** what the sheet opens with: the note's day, its time if one was set, its rule */
 export function planOf(n: Note): Plan {
   const at = shownAt(n), d = new Date(at)
-  return { day: startOfDay(at), ...(n.timed ? { time: d.getHours() * 60 + d.getMinutes() } : {}), ...(n.repeat ? { repeat: n.repeat } : {}) }
+  return { day: startOfDay(at), ...(n.timed ? { time: d.getHours() * 60 + d.getMinutes() } : {}), ...(n.repeat ? { repeat: n.repeat } : {}), ...(n.alert ? { alert: n.alert } : {}) }
 }
 
 /** the moment a plan stands at: the day's start, or its clock time */
@@ -83,15 +89,15 @@ export function planAt(p: Plan): number {
 /** the note with this date, time and repeat. Without a status it becomes a to-do, so it can be ticked. Its log is left
  *  alone: a date that is set is a plan, not a move (nothing stays behind on the day it leaves) */
 export function withPlan(n: Note, p: Plan, t: number): Note {
-  const { timed: _t, repeat: _r, ...rest } = n
-  const at = planAt(p), repeat = repeatFrom(p.repeat, at)
-  return { ...rest, at, ...(p.time != null ? { timed: true as const } : {}), ...(repeat ? { repeat } : {}), status: n.status ?? "todo", updated: t }
+  const { timed: _t, repeat: _r, alert: _a, ...rest } = n
+  const at = planAt(p), repeat = repeatFrom(p.repeat, at), alert = planAlert(p.alert, p.time != null)
+  return { ...rest, at, ...(p.time != null ? { timed: true as const } : {}), ...(repeat ? { repeat } : {}), ...(alert ? { alert } : {}), status: n.status ?? "todo", updated: t }
 }
 
-/** "Remove": no time and no repeat any more, and the note goes back to where it was written. One that was moved by
+/** "Remove": no time, no repeat and no alert any more, and the note goes back to where it was written. One that was moved by
  *  hand (its log says so) stays where it stands */
 export function withoutPlan(n: Note, t: number): Note {
-  const { timed: _t, repeat: _r, at, ...rest } = n
+  const { timed: _t, repeat: _r, alert: _a, at, ...rest } = n
   const moved = at != null && !!n.log?.some((e) => e.k === "move")
   return { ...rest, ...(moved ? { at } : {}), updated: t }
 }
@@ -118,20 +124,20 @@ export function nextId(n: Note, at: number): string {
   return `${seriesOf(n.id)}~${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`
 }
 
-/** the next one of a repeating note: the same words (tags are in them), time and rule, a to-do on the next date counted
+/** the next one of a repeating note: the same words (tags are in them), time, rule and alert, a to-do on the next date counted
  *  from the day this one was planned for (not from the day it was ticked). null = it does not repeat */
 export function spawnNext(n: Note, t: number): Note | null {
   const r = cleanRepeat(n.repeat)
   if (!r) return null
   const at = nextAt(shownAt(n), r, n.timed)
-  return { id: nextId(n, at), body: n.body, created: t, updated: t, status: "todo", at, ...(n.timed ? { timed: true as const } : {}), repeat: r, ...(n.star ? { star: true as const } : {}) }
+  return { id: nextId(n, at), body: n.body, created: t, updated: t, status: "todo", at, ...(n.timed ? { timed: true as const } : {}), repeat: r, ...(n.star ? { star: true as const } : {}), ...(n.alert ? { alert: n.alert } : {}) }
 }
 
 /** is `x` still the next one as it was made for `n`: nothing about it changed since? */
 export function isFreshNext(x: Note, n: Note): boolean {
   const want = spawnNext(n, 0)
   if (!want || x.deleted || x.id === n.id || seriesOf(x.id) !== seriesOf(n.id)) return false
-  const key = (y: Note) => JSON.stringify([y.body, y.status, y.at, !!y.timed, y.repeat ?? null, !!y.star, y.log?.length || 0])
+  const key = (y: Note) => JSON.stringify([y.body, y.status, y.at, !!y.timed, y.repeat ?? null, !!y.star, y.alert ?? null, y.log?.length || 0])
   return key(x) === key(want)
 }
 
