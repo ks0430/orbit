@@ -1,9 +1,10 @@
-/** what the date opens: a month of days with a dot for those with notes, then Today and the Week / Month views */
+/** what the date opens, on every span: a month of days with a dot for those with notes, to jump to one, and Today */
 import { useState } from "react"
 import { Pressable, Text, View } from "react-native"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { countsByDay, dayKey, monthGrid, monthRange, stepDate, type Note } from "../lib/notes"
+import type { Span } from "../lib/calendar"
 import { mix } from "../lib/themes"
 import { usePhone } from "./compact"
 import { Icon } from "./Icon"
@@ -11,12 +12,11 @@ import { tip } from "./NoteTray"
 import { useSheetTone } from "./Sheet"
 import { inter, NO_RING } from "./theme"
 
-export type Scope = "day" | "week" | "month"
-
-export function Calendar({ notes, date, today, scope, onDay, onScope }: {
+export function Calendar({ notes, date, today, span, onDay }: {
   /** the dots follow the tag filter: these are the notes it lets through */
   notes: Note[]
-  date: number; today: number; scope: Scope; onDay: (day: number) => void; onScope: (s: Scope) => void
+  /** Day: the shown day is underlined. Week and Month show more than a day, so none is */
+  date: number; today: number; span: Span; onDay: (day: number) => void
 }) {
   const { t, lang, font } = useT()
   const tone = useSheetTone()
@@ -26,7 +26,7 @@ export function Calendar({ notes, date, today, scope, onDay, onScope }: {
   const L = dates.letters(lang)
   const last = monthRange(month)[0] >= monthRange(today)[0]
   const off = mix(tone.ink, tone.bg, 0.74), day = mix(tone.ink, tone.bg, 0.25)
-  const cell = phone ? 42 : 38, chosen = scope === "day" ? dayKey(date) : ""
+  const cell = phone ? 42 : 38, chosen = span === "day" ? dayKey(date) : ""
   const rows = monthGrid(month)
   while (rows.length < 5) rows.push(Array(7).fill(null))
   const arrow = (next: boolean) => {
@@ -38,11 +38,6 @@ export function Calendar({ notes, date, today, scope, onDay, onScope }: {
       </Pressable>
     )
   }
-  const word = (label: string, on: boolean, onPress: () => void) => (
-    <Pressable key={label} onPress={onPress} accessibilityRole="button" aria-selected={on} hitSlop={{ left: 10, right: 10 }} style={({ pressed }) => [{ height: 40, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-      <Text style={font(on ? 500 : 400, phone ? 14 : 13.5, { color: on ? tone.ink : tone.sub })}>{label}</Text>
-    </Pressable>
-  )
   return (
     <View accessibilityLabel={t.calendar}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: phone ? 8 : 10, paddingRight: phone ? 0 : 2, paddingTop: 4, paddingBottom: 12 }}>
@@ -68,11 +63,10 @@ export function Calendar({ notes, date, today, scope, onDay, onScope }: {
           })}
         </View>
       ))}
-      <View style={{ flexDirection: "row", gap: 20, paddingHorizontal: 10 }}>
-        {word(t.today, true, () => onDay(today))}
-        <View style={{ flex: 1 }} />
-        {/* Day only where it leads back: from the Week and Month views */}
-        {(scope === "day" ? (["week", "month"] as const) : (["day", "week", "month"] as const)).map((s) => word(t.scopes[s], s === scope, () => onScope(s)))}
+      <View style={{ flexDirection: "row", paddingHorizontal: 10 }}>
+        <Pressable onPress={() => onDay(today)} accessibilityRole="button" hitSlop={{ left: 10, right: 10 }} {...({ dataSet: { today: "1" } } as object)} style={({ pressed }) => [{ height: 40, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+          <Text style={font(500, phone ? 14 : 13.5, { color: tone.ink })}>{t.today}</Text>
+        </Pressable>
       </View>
     </View>
   )

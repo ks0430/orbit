@@ -38,8 +38,14 @@ const PATHS = {
   quote: "M5.5 6v12M10.5 8.5h9M10.5 12h9M10.5 15.5h5.5",
   code: "M9 7.5L4.5 12 9 16.5M15 7.5l4.5 4.5-4.5 4.5",
   rule: "M4 12h16M8 6.5h8M8 17.5h8",
+  // the menu: the three pages, then the settings
+  notes: "M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8.5 9h7M8.5 12.5h7M8.5 16h4",
+  board: "M4.2 9.2a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0-9.2 0M13.6 15.6a3.1 3.1 0 1 0 6.2 0a3.1 3.1 0 1 0-6.2 0M6.4 18.2a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0",
+  recap: "M5 19v-8M12 19V5M19 19v-6",
+  globe: "M3.8 12a8.2 8.2 0 1 0 16.4 0a8.2 8.2 0 1 0-16.4 0M3.8 12h16.4M12 3.8c2.6 2.4 3.8 5.2 3.8 8.2s-1.2 5.8-3.8 8.2c-2.6-2.4-3.8-5.2-3.8-8.2s1.2-5.8 3.8-8.2z",
+  person: "M8.4 8.5a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0-7.2 0M4.8 19.6c1-3.6 3.8-5.4 7.2-5.4s6.2 1.8 7.2 5.4",
 } as const
-export type IconName = keyof typeof PATHS | "search" | "copy" | "google"
+export type IconName = keyof typeof PATHS | "search" | "copy" | "google" | "look"
 
 /** Classic's own drawings of some of them, on a 16 grid */
 const CLASSIC: Partial<Record<IconName, string>> = {
@@ -72,6 +78,7 @@ export function Icon({ name, size = 18, color, sw = 1.7 }: { name: IconName; siz
       {name === "search" ? <><Circle cx="11" cy="11" r="6.5" {...p} /><Path d="M16 16l4.5 4.5" {...p} /></>
         : name === "copy" ? <><Rect x="8" y="8" width="11" height="11" rx="2" {...p} /><Path d="M5 15V5h10" {...p} /></>
         : name === "done" ? <><Circle cx="12" cy="12" r="9" {...p} /><Path d={PATHS.done} {...p} /></>
+        : name === "look" ? <><Circle cx="12" cy="12" r="8.2" {...p} /><Path d="M12 3.8a8.2 8.2 0 0 0 0 16.4z" fill={p.stroke} /></>
         : <Path d={PATHS[name]} {...p} />}
     </Svg>
   )

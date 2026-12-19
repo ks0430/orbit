@@ -21,6 +21,8 @@ type SyncState = "idle" | "syncing" | "offline" | "error"
 type Ctx = {
   mode: Mode
   email: string
+  /** how the account was signed in to */
+  via?: Tokens["via"]
   notes: Note[]
   tags: Record<string, TagState>
   sync: SyncState
@@ -357,7 +359,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const undo = useCallback(() => back("undo"), [back]), redo = useCallback(() => back("redo"), [back])
   const value: Ctx = {
-    mode, email: tokens?.email ?? "", notes, tags, sync, lastAdded,
+    mode, email: tokens?.email ?? "", via: tokens?.via, notes, tags, sync, lastAdded,
     add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, moveToToday, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
   }
   return <C.Provider value={value}>{children}</C.Provider>

@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { rgb, toHex, contrast } from "./colour"
 import { excerpt, highlight } from "./highlight"
-import { dayPhase, phasePath } from "./moon"
-import { monthMood, type Note } from "./notes"
-import { BOX_DARK, BOX_LIGHT, BOX_PRESETS, chipOn, DEFAULT_LOOK, inkOn, onFill, onSurface, parseLook, PRESETS, resolveTheme, sheetTone, softBox, statusOn, statusPill, subOn, linkOn, tagOn, THEME_IDS, type Look } from "./themes"
+import { phasePath } from "./moon"
+import { BOX_DARK, BOX_LIGHT, BOX_PRESETS, calendarOn, chipOn, DEFAULT_LOOK, inkOn, onFill, onSurface, parseLook, PRESETS, resolveTheme, sheetTone, softBox, statusOn, statusPill, subOn, linkOn, tagOn, THEME_IDS, type Look } from "./themes"
 
 /** how a see-through fill looks on a surface */
 const over = (fill: string, bg: string) => {
@@ -187,14 +186,6 @@ describe("moon phases", () => {
     expect(phasePath(8, 0.75)).toContain("A4.00,8 0 0 1")
     expect(phasePath(8, 1)).not.toContain("0 0 1 0,8")
   })
-  it("more notes, fuller moon", () => {
-    expect(dayPhase(0, 5)).toBe(0)
-    expect(dayPhase(9, 9)).toBe(1)
-    expect(dayPhase(1, 90)).toBeGreaterThanOrEqual(0.14)
-    expect(dayPhase(90, 90)).toBe(1)
-    const p = [1, 3, 8, 20, 50, 80].map((n) => dayPhase(n, 80))
-    expect([...p].sort((a, b) => a - b)).toEqual(p)
-  })
 })
 
 describe("search highlight", () => {
@@ -212,12 +203,25 @@ describe("search highlight", () => {
   })
 })
 
-describe("month summary", () => {
-  const n = (day: number, body: string, i = 0): Note => ({ id: `${day}-${i}-${body}`, body, created: new Date(2026, 11, day, 10, i).getTime(), updated: 0 })
-  it("names the two main tags and notices a quieter weekend", () => {
-    const work = [7, 8, 9, 10].flatMap((d) => [0, 1, 2].map((i) => n(d, "x #work", i)))
-    expect(monthMood([...work, n(9, "y #trading"), n(12, "z")])).toEqual({ tags: ["work", "trading"], weekend: "quieter" })
-    expect(monthMood([n(7, "a #work")])).toEqual({ tags: ["work"], weekend: null })
-    expect(monthMood([])).toEqual({ tags: [], weekend: null })
+describe("the calendar's colours", () => {
+  const looks: Look[] = [
+    ...THEME_IDS.map((theme) => ({ ...DEFAULT_LOOK, theme })),
+    ...PRESETS.flatMap((colour) => (["eclipse", "glass", "classic", "classic-grey"] as const).map((theme) => ({ ...DEFAULT_LOOK, theme, bg: "colour" as const, colour }))),
+    ...BOX_PRESETS.flatMap((box) => (["classic", "classic-grey"] as const).map((theme) => ({ ...DEFAULT_LOOK, theme, box }))),
+  ]
+  it("in every look: words read on the page and on today's tint, pale day numbers keep 3:1", () => {
+    for (const look of looks) {
+      const t = resolveTheme(look), on = t.classic?.panel ?? t, c = calendarOn(on), name = JSON.stringify(look)
+      expect(c.seen, name).toBe(over(c.tint, on.bg))
+      for (const bg of [on.bg, c.seen]) {
+        expect(contrast(on.ink, bg), name).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(c.sub, bg), name).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(c.num, bg), name).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(c.faint, bg), name).toBeGreaterThanOrEqual(3)
+      }
+      // pale is paler than a day's own number, and today's tint is only a breath
+      expect(contrast(c.faint, on.bg), name).toBeLessThan(contrast(c.num, on.bg))
+      expect(contrast(c.seen, on.bg), name).toBeLessThan(1.3)
+    }
   })
 })

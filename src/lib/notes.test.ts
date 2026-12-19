@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
-  addTag, arcLine, countsByDay, dailySeries, stepDate, fallbackTitle, markDeleted, monthGrid, notesOnDay, parseTags, removeTag, renameTag,
-  sessions, stripTrailingTags, tagAtCursor, tagCounts, toggleGroup, week, type Note,
+  addTag, arcLine, countsByDay, dailySeries, stepDate, fallbackTitle, firstLine, markDeleted, monthGrid, notesOnDay, parseTags, removeTag, renameTag,
+  sessions, stripTrailingTags, tagAtCursor, tagCounts, toggleGroup, type Note,
   historyOf, isMoved, LOG_MAX, moveToDay, notesInRange, shownAt, sortNotes, tracesBySession, tracesOnDay, withTraces,
   nextStatus, splitTags, filterNotes, filterSessions, filterTagGroups, matchesFilter, toggleFilter, withAutoTags, statusCounts, tagColor, tagGroups, TAG_COLORS, withStatus,
 } from "./notes"
@@ -102,8 +102,28 @@ describe("sessions", () => {
     expect(fallbackTitle([n(0, "## **Trip** plan\n\n- pack the car today please")])).toBe("Trip plan")
     expect(fallbackTitle([n(0, "- [ ] buy [bread](https://example.com)\n- milk #x")])).toBe("buy bread")
     expect(fallbackTitle([n(0, "https://example.com\nread this")])).toBe("read this")
+    expect(fallbackTitle([n(0, "#work")])).toBe("Untitled")
     const a = n(at(14, 1, 0), "x")
     expect(sessions([a], { [a.id]: "AI title" })[0].title).toBe("AI title")
+  })
+})
+
+describe("a note's first line", () => {
+  it("is its first line of plain words, whole", () => {
+    expect(firstLine("tracked three scanners today with potent")).toBe("tracked three scanners today with potent")
+    expect(firstLine("## **Trip** plan\n\n- pack the car")).toBe("Trip plan")
+    expect(firstLine("- [ ] buy [bread](https://example.com)\n- milk")).toBe("buy bread")
+    expect(firstLine("\n\n  第一行。第二句\n第二行")).toBe("第一行。第二句")
+  })
+  it("leaves out trailing tags and bare addresses, keeps tags inside the words", () => {
+    expect(firstLine("今日功课：先看 scanners #scanner")).toBe("今日功课：先看 scanners")
+    expect(firstLine("#work test the import on staging")).toBe("#work test the import on staging")
+    expect(firstLine("https://example.com\nread this #later")).toBe("read this")
+  })
+  it("a note of tags only keeps them; no words at all is empty", () => {
+    expect(firstLine("#work #Orbit")).toBe("#work #Orbit")
+    expect(firstLine("   ")).toBe("")
+    expect(firstLine("")).toBe("")
   })
 })
 
@@ -112,14 +132,6 @@ describe("days, weeks, months", () => {
   it("puts notes on their local day (a session can cross midnight but days split)", () => {
     expect(notesOnDay(notes, at(14, 12, 0)).length).toBe(2)
     expect(countsByDay(notes).get("2026-12-13")).toBe(1)
-  })
-  it("week: 7 days ending on the given day, newest first", () => {
-    const w = week(notes, at(15, 12, 0))
-    expect(w.length).toBe(7)
-    expect(new Date(w[0].day).getDate()).toBe(15)
-    expect(new Date(w[6].day).getDate()).toBe(9)
-    expect(w.map((d) => d.count)).toEqual([1, 2, 1, 0, 0, 0, 1])
-    expect(w.reduce((a, d) => a + d.count, 0)).toBe(5) // the 8th is outside
   })
   it("month grid starts on Monday", () => {
     const g = monthGrid(at(15, 0, 0)) // Dec 2026 starts on a Tuesday
@@ -353,7 +365,6 @@ describe("moving a note to today, and its history", () => {
     expect(countsByDay(all).get("2026-12-14")).toBeUndefined()
     expect(countsByDay(all).get("2026-12-15")).toBe(3)
     expect(notesInRange(all, at(15, 0, 0), at(16, 0, 0))).toHaveLength(3)
-    expect(week(all, at(15, 0, 0))[1].count).toBe(0)
     expect(tagCounts(all)[0]).toMatchObject({ tag: "car", count: 2, last: noon, days: 1 })
     expect(tagGroups(all)[0]).toMatchObject({ tag: "car", start: at(15, 11, 50), end: noon })
   })

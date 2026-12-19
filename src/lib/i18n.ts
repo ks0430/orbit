@@ -65,6 +65,17 @@ export const dates = {
   year: (l: Lang, t: number) => (l === "zh" ? `${new Date(t).getFullYear()}年` : String(new Date(t).getFullYear())),
   /** "December 2026" / "2026年12月" */
   monthYear: (l: Lang, t: number) => (l === "zh" ? `${dates.year(l, t)}${dates.month(l, t)}` : `${dates.month(l, t)} ${dates.year(l, t)}`),
+  /** "Dec 2026" / "2026年12月" (a narrow bar) */
+  monthYearShort: (l: Lang, t: number) => (l === "zh" ? dates.monthYear(l, t) : `${MONTHS[new Date(t).getMonth()]} ${new Date(t).getFullYear()}`),
+  /** "Tue" / "周二" */
+  weekdayShort: (l: Lang, t: number) => (l === "zh" ? WD_ZH[new Date(t).getDay()] : WEEKDAYS[new Date(t).getDay()].slice(0, 3)),
+  /** a day with its date: "Tue 15 Dec" / "12月15日 周二", today "Today · Tue 15 Dec" / "今天 · 12月15日 周二" */
+  dayFull: (l: Lang, t: number, isToday: boolean) => `${isToday ? (l === "zh" ? "今天 · " : "Today · ") : ""}${dates.dayBar(l, t, false)}`,
+  /** a day inside its week: "Mon 14" / "14日 周一", today "Today · Tue 15" / "今天 · 15日 周二" */
+  dayInWeek: (l: Lang, t: number, isToday: boolean) => {
+    const d = new Date(t), day = l === "zh" ? `${d.getDate()}日 ${WD_ZH[d.getDay()]}` : `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`
+    return isToday ? `${l === "zh" ? "今天" : "Today"} · ${day}` : day
+  },
   /** "9 – 15 Dec", "28 Nov – 4 Dec" / "12月9日 – 15日", "11月28日 – 12月4日" */
   range: (l: Lang, from: number, toInclusive: number) => {
     const a = new Date(from), b = new Date(toInclusive)
@@ -91,9 +102,9 @@ export const dates = {
 const en = {
   brand: "ORBIT",
   appName: "Orbit",
-  sections: { timeline: "TIMELINE", board: "BOARD", recap: "RECAP" },
-  menuItems: { timeline: "Timeline", board: "Board", recap: "Recap" },
+  menuItems: { timeline: "Notes", board: "Board", recap: "Recap" },
   menu: "Menu",
+  settings: "Settings",
   signedIn: "Signed in",
   sync: { syncing: "syncing…", offline: "offline", error: "sign in again", synced: "synced" },
   signOut: "Sign out",
@@ -107,6 +118,7 @@ const en = {
   account: "Account",
   onThisDevice: "this device",
   demoShort: "demo",
+  via: { google: "Google", email: "Email", password: "Email" },
   syncNow: "Sync now",
   signInAgain: "Sign in again",
   themes: { eclipse: "Eclipse", saturn: "Saturn", pearl: "Pearl", moon: "Moon", blackhole: "Black hole", ink: "Ink", molecule: "Molecule", reaction: "Reaction", crystal: "Crystal", ferrofluid: "Magnetic fluid", soapfilm: "Soap film", snow: "Snow", glass: "Clear Glass", classic: "Classic", "classic-grey": "Classic Grey" },
@@ -134,11 +146,9 @@ const en = {
   // timeline
   views: { list: "List", sessions: "Sessions", tags: "Tags", chat: "Chat" },
   scopes: { day: "Day", week: "Week", month: "Month" },
+  span: "Day, week or month",
   today: "Today",
-  dateMenu: "Date, scope and pages",
   thisWeek: "This week",
-  week: "Week",
-  weekAndMonth: "Week and month",
   calendar: "Calendar",
   back1: { day: "Day before", week: "Week before", month: "Month before" },
   next1: { day: "Next day", week: "Next week", month: "Next month" },
@@ -201,12 +211,10 @@ const en = {
   // rows
   noTagsHint: "No tags yet: type #tag in a note",
   addTag: (t: string) => `Add tag ${t}`,
-  hours: ["0h", "12", "24"],
   openDay: (label: string) => `Open ${label}`,
-  notesAt: (n: number, time: string) => `${n} notes at ${time}`,
   dayNotes: (day: number, n: number) => `${day}: ${n} notes`,
+  nMore: (n: number) => `+${n} more`,
   thoughtsUnit: "thoughts",
-  nothingThisMonth: "Nothing written this month yet.",
   untitled: "Untitled",
   // status, tags mode, tag colours
   noTag: "No tag",
@@ -239,7 +247,6 @@ const en = {
   skipAutoTag: (t: string) => `Don't add ${t} to this note`,
   nOfM: (n: number, m: number) => `${n} of ${m} notes`,
   nSessions: (n: number) => `${n} ${n === 1 ? "session" : "sessions"}`,
-  mood: (weekend: "quieter" | "busier" | null): [string, string, string] => ["Mostly ", " and ", weekend ? `, with a ${weekend} weekend.` : "."],
   // recap
   thoughts: (n: number) => `${n} thoughts`,
   copyRecap: "Copy recap",
@@ -302,9 +309,9 @@ export type Strings = typeof en
 const zh: Strings = {
   brand: "念环",
   appName: "念环",
-  sections: { timeline: "时间线", board: "泡泡", recap: "回顾" },
-  menuItems: { timeline: "时间线", board: "泡泡", recap: "回顾" },
+  menuItems: { timeline: "念头", board: "泡泡", recap: "回顾" },
   menu: "菜单",
+  settings: "设置",
   signedIn: "已登录",
   sync: { syncing: "同步中…", offline: "离线", error: "请重新登录", synced: "已同步" },
   signOut: "退出登录",
@@ -317,6 +324,7 @@ const zh: Strings = {
   account: "账号",
   onThisDevice: "仅此设备",
   demoShort: "演示",
+  via: { google: "Google", email: "邮箱", password: "邮箱" },
   syncNow: "立即同步",
   signInAgain: "重新登录",
   themes: { eclipse: "日食", saturn: "土星", pearl: "珍珠", moon: "月", blackhole: "黑洞", ink: "墨", molecule: "分子", reaction: "反应", crystal: "晶体", ferrofluid: "磁流体", soapfilm: "皂膜", snow: "雪晶", glass: "清透", classic: "经典", "classic-grey": "经典灰" },
@@ -343,11 +351,9 @@ const zh: Strings = {
   trayOpenNote: "长按笔记打开选项；要复制文字，用选项里的「复制」。",
   views: { list: "列表", sessions: "分段", tags: "标签", chat: "对话" },
   scopes: { day: "日", week: "周", month: "月" },
+  span: "日、周或月",
   today: "今天",
-  dateMenu: "日期、范围和页面",
   thisWeek: "本周",
-  week: "一周",
-  weekAndMonth: "周和月",
   calendar: "日历",
   back1: { day: "前一天", week: "前一周", month: "上个月" },
   next1: { day: "后一天", week: "后一周", month: "下个月" },
@@ -406,12 +412,10 @@ const zh: Strings = {
   newTagNamed: (t) => `新标签 #${t}`,
   noTagsHint: "还没有标签：在念头里写 #标签",
   addTag: (t) => `添加标签 ${t}`,
-  hours: ["0时", "12", "24"],
   openDay: (label) => `打开 ${label}`,
-  notesAt: (n, time) => `${time} 的 ${n} 条`,
   dayNotes: (day, n) => `${day}日：${n} 条`,
+  nMore: (n) => `还有 ${n} 条`,
   thoughtsUnit: "条念头",
-  nothingThisMonth: "这个月还没有写东西。",
   untitled: "未命名",
   noTag: "无标签",
   nDone: (n: number) => `${n} 条已完成`,
@@ -443,7 +447,6 @@ const zh: Strings = {
   skipAutoTag: (t: string) => `这条不加 ${t}`,
   nOfM: (n: number, m: number) => `${m} 条中的 ${n} 条`,
   nSessions: (n) => `${n} 段`,
-  mood: (weekend) => ["主要是 ", " 和 ", weekend === "quieter" ? "，周末比较安静。" : weekend === "busier" ? "，周末更热闹。" : "。"],
   thoughts: (n) => `${n} 条念头`,
   copyRecap: "复制回顾",
   recapCopied: "回顾已复制",

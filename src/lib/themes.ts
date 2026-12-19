@@ -280,3 +280,16 @@ export function softBox(t: Pick<Tone, "bg" | "ink" | "sub" | "dark">): { fill: s
   if (contrast(t.ink, seen) < 4.8) return { fill: null, word: t.ink }
   return { fill: alpha(t.ink, k), word: contrast(t.sub, seen) >= 5 ? t.sub : t.ink }
 }
+
+/** the calendar (Week, Month) on a surface. `num` = a day's number; `faint` = the days of other months and the days to
+ *  come (pale, but still 3:1); `mark` = the dot of a plain thought; `tint` = under today (`seen` = how that looks);
+ *  `sub` = the quiet grey of times, finished notes and "+N more", one that still reads well on the tint */
+export function calendarOn(t: Pick<Tone, "bg" | "ink" | "sub" | "dark">): { num: string; faint: string; mark: string; tint: string; seen: string; sub: string } {
+  const k = t.dark ? 0.075 : 0.035, seen = mix(t.bg, t.ink, k)
+  let faint = t.sub
+  for (let f = 0.7; f > 0.05; f -= 0.02) {
+    const c = mix(t.ink, t.bg, f)
+    if (contrast(c, t.bg) >= 3.15 && contrast(c, seen) >= 3.05) { faint = c; break }
+  }
+  return { num: mix(t.ink, t.bg, 0.22), faint, mark: mix(t.ink, t.bg, 0.6), tint: alpha(t.ink, k), seen, sub: contrast(t.sub, seen) >= 4.5 ? t.sub : subOn(seen, t.ink) }
+}

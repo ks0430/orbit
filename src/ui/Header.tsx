@@ -2,6 +2,7 @@ import { router } from "expo-router"
 import { useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { SPANS, type Span } from "../lib/calendar"
 import { useT } from "../lib/lang"
 import { ELEMENTS } from "../lib/themes"
 import { useStore } from "../lib/store"
@@ -28,19 +29,50 @@ export function IconButton({ icon, onPress, label, on, badge, size = 18, off }: 
   )
 }
 
-/** wide: "15 Dec Today · Tue ⌄  ‹ ›". The arrows keep their place while they are used: the title's width changes from day to
- *  day, and they must not slip away from under the mouse */
-export function DateSteps({ steps, children }: { steps: Steps; children: ReactNode }) {
+/** wide: "‹ Today · Tue 15 Dec ›" beside the title; a tap on the date opens the calendar. While the arrows are in use the
+ *  date keeps the widest room it had: its width changes from day to day, and › must not slip away from under the mouse */
+export function DateNav({ steps, label, onPress, pressLabel }: { steps: Steps; label: string; onPress?: () => void; pressLabel?: string }) {
   const t = useTheme()
+  const { font } = useT()
   const w = useRef(0)
   const [hold, setHold] = useState(0)
   const keep = (f: () => void) => () => { setHold((x) => Math.max(x, w.current)); f() }
   return (
     <View style={{ flexDirection: "row", alignItems: "center" }} {...(Platform.OS === "web" ? { onPointerLeave: () => setHold(0) } : null)}>
-      <View style={{ minWidth: hold }} ><View onLayout={(e) => { w.current = e.nativeEvent.layout.width }} style={{ alignSelf: "flex-start" }}>{children}</View></View>
-      <View style={{ flexDirection: "row", marginLeft: 10 }}>
-        <Arrows steps={{ ...steps, back: keep(steps.back), next: keep(steps.next) }} size={t.classic ? 15 : 16} sw={1.9} box={{ h: 40 }} pad={[9, 9]} color={t.classic ? t.sub : t.ink} />
-      </View>
+      <Arrows steps={{ ...steps, back: keep(steps.back), next: keep(steps.next) }} size={t.classic ? 15 : 16} sw={1.9} box={{ h: 40 }} pad={[8, 8]} color={t.sub}>
+        <View style={{ minWidth: hold, alignItems: "center" }}>
+          <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={pressLabel ? `${label}, ${pressLabel}` : label} hitSlop={{ top: 10, bottom: 10 }}
+            {...({ dataSet: { date: "1" } } as object)} onLayout={(e) => { w.current = e.nativeEvent.layout.width }}
+            style={({ pressed }) => [{ height: 40, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+            <Text numberOfLines={1} style={font(t.classic ? 500 : 600, 15, { color: t.ink, fontVariant: ["tabular-nums"] })}>{label}</Text>
+          </Pressable>
+        </View>
+      </Arrows>
+    </View>
+  )
+}
+
+/** Day · Week · Month: always in sight, on every span. Wide: in the middle of the top row. Phones (`full`): a slim row of
+ *  its own under the bar, in three equal parts. Classic: the pill switch; elsewhere plain words, the chosen one underlined */
+export function SpanSwitch({ value, onChange, full }: { value: Span; onChange: (s: Span) => void; full?: boolean }) {
+  const { t, font } = useT()
+  const th = useTheme()
+  const items = SPANS.map((k) => ({ key: k, label: t.scopes[k] }))
+  if (th.classic) return <Segmented items={items} value={value} onChange={onChange} roomy full={full} hook="span" label={t.span} />
+  if (!full) return <PlainTabs items={items} value={value} onChange={onChange} size={14} gap={28} hook="span" label={t.span} />
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel={t.span} style={{ flexDirection: "row", height: 36 }}>
+      {items.map((it) => {
+        const on = it.key === value
+        return (
+          <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" accessibilityState={{ selected: on }} {...({ dataSet: { span: it.key } } as object)}
+            style={({ pressed }) => [{ flex: 1, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+            <View style={{ paddingTop: 2, paddingBottom: 4, borderBottomWidth: 1.6, borderBottomColor: on ? th.ink : "transparent" }}>
+              <Text style={font(on ? 600 : 400, 14.5, { color: on ? th.ink : th.sub })}>{it.label}</Text>
+            </View>
+          </Pressable>
+        )
+      })}
     </View>
   )
 }
@@ -51,12 +83,12 @@ export function Bar(p: BarProps) {
 }
 export type BarProps = {
   label?: string; back?: () => void; title?: string; onTitle?: () => void; titleLabel?: string; /** ‹ title › */ steps?: Steps; right?: ReactNode
-  /** Timeline's Day / Week / Month row inside the menu */
-  menuExtra?: (close: () => void) => ReactNode
+  /** how many icons stand at the right (3 unless said): with fewer the title has more room, and stands in the middle */
+  icons?: number
   /** replaces the label (select mode: "2 selected") */
   plain?: ReactNode
 }
-function PlainBar({ label, back, title, onTitle, titleLabel, steps, right, menuExtra, plain }: BarProps) {
+function PlainBar({ label, back, title, onTitle, titleLabel, steps, right, plain, icons = 3 }: BarProps) {
   const top = useSafeAreaInsets().top
   const { t, lang, font } = useT()
   const th = useTheme()
@@ -73,7 +105,7 @@ function PlainBar({ label, back, title, onTitle, titleLabel, steps, right, menuE
     <View style={{ paddingTop: top, zIndex: 5 }}>
       <View style={{ height: barH, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: EDGE, paddingRight: EDGE - 8.5 }}>
         {title != null && title !== "" && (
-          <View pointerEvents="box-none" style={{ position: "absolute", left: 104, right: 128, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+          <View pointerEvents="box-none" style={{ position: "absolute", left: 104, right: Math.max(104, 23 + 35 * icons), top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
             {steps ? <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%" }}><Arrows steps={steps} size={18} box={{ h: 44 }} pad={[11, 11]} color={th.sub}>{word}</Arrows></View> : word}
           </View>
         )}
@@ -91,7 +123,7 @@ function PlainBar({ label, back, title, onTitle, titleLabel, steps, right, menuE
         ))}
         <View style={{ flexDirection: "row", alignItems: "center" }}>{right}</View>
       </View>
-      <Menu open={menu} onClose={() => setMenu(false)} extra={menuExtra?.(() => setMenu(false))} />
+      <Menu open={menu} onClose={() => setMenu(false)} />
     </View>
   )
 }
@@ -157,16 +189,21 @@ function PlainHero({ title, sub, onPress, pressLabel, steps, number, unit, h, el
 export function Tabs<K extends string>(p: TabsProps<K>) {
   return useTheme().classic ? <Segmented items={p.items} value={p.value} onChange={p.onChange} large={p.size === 14} /> : <PlainTabs {...p} />
 }
-type TabsProps<K extends string> = { items: { key: K; label: string }[]; value: K | null; onChange: (k: K) => void; size?: number; gap?: number; underline?: boolean }
-function PlainTabs<K extends string>({ items, value, onChange, size = 15, gap = 26, underline = true }: TabsProps<K>) {
+type TabsProps<K extends string> = {
+  items: { key: K; label: string }[]; value: K | null; onChange: (k: K) => void; size?: number; gap?: number; underline?: boolean
+  /** web: each choice carries data-<hook>="<key>"; `label` names the group */
+  hook?: string; label?: string
+}
+function PlainTabs<K extends string>({ items, value, onChange, size = 15, gap = 26, underline = true, hook, label }: TabsProps<K>) {
   const { font } = useT()
   const t = useTheme()
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: "row", gap }}>
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: "row", gap }}>
       {items.map((it) => {
         const on = it.key === value
         return (
           <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={{ top: 12, bottom: 10, left: gap / 2, right: gap / 2 }}
+            {...(hook ? ({ dataSet: { [hook]: it.key } } as object) : null)}
             style={({ pressed }) => [{ paddingBottom: 5, borderBottomWidth: 1.6, borderBottomColor: on && underline ? t.ink : "transparent", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
             <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no" style={font(600, size, { opacity: 0 })}>{it.label}</Text>
             <Text style={[font(on ? 600 : 400, size, { color: on ? t.ink : t.sub, textAlign: "center" }), { position: "absolute", left: -6, right: -6, top: 0 }]}>{it.label}</Text>
@@ -210,7 +247,7 @@ export function TopRow({ left, centre, right, chips }: { left: ReactNode; centre
   )
 }
 
-/** wide web: "16 Dec  Today ⌄" at the left of the top row; tap = the menu (pages, dates, settings) */
+/** wide web: "Orbit ⌄" (Board, Recap: the page's name and a small line) at the left of the top row; tap = the menu */
 export function TitleButton(p: TitleProps) {
   return useTheme().classic ? <ClassicTitle {...p} /> : <PlainTitle {...p} />
 }

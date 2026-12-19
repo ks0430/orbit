@@ -1,5 +1,5 @@
 /**
- * Pure note logic: tags, sessions (notes less than 20 minutes apart), and day / week / month aggregation.
+ * Pure note logic: tags, sessions (notes less than 20 minutes apart), and day / month aggregation.
  * No React, no storage: unit-tested in notes.test.ts. All dates are in the device's local time.
  */
 
@@ -252,12 +252,6 @@ export const hhmm = (t: number) => {
   const d = new Date(t)
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
 }
-/** hours since midnight, e.g. 22.5 for 22:30 */
-export const hourOf = (t: number) => {
-  const d = new Date(t)
-  return d.getHours() + d.getMinutes() / 60
-}
-
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 export const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -358,16 +352,23 @@ export function tracesBySession(ss: Session[], traces: Trace[]): Map<string, Tra
 // ---- sessions ----
 export type Session = { id: string; start: number; end: number; notes: Note[]; title: string }
 
+/** a note's first line of plain words, as one line: no Markdown marks, no trailing tags (they are not its words), no
+ *  bare addresses. A note that is nothing but tags keeps them; "" = no words at all */
+export function firstLine(body: string): string {
+  const line = (text: string) => plain(text).split("\n").map((l) => l.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim()).find(Boolean) ?? ""
+  return line(stripTrailingTags(body)) || line(body)
+}
+
 /** first words of the first note (its first line with words, no list / heading markers): up to ~12 CJK characters or 4 words */
 export function fallbackTitle(notes: Note[]): string {
   const first = notes.find((n) => stripTrailingTags(n.body).trim()) ?? notes[0]
-  const text = plain(stripTrailingTags(first?.body ?? "")).split("\n").map((l) => l.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim()).find(Boolean)
+  const text = firstLine(stripTrailingTags(first?.body ?? ""))
   if (!text) return "Untitled"
-  const firstLine = text.split(/[。！？!?]/)[0].trim() || text
-  const cjk = /[㐀-鿿]/.test(firstLine)
-  if (cjk) return firstLine.length > 12 ? `${firstLine.slice(0, 12)}…` : firstLine
-  const words = firstLine.split(" ")
-  return words.length > 4 ? `${words.slice(0, 4).join(" ")}…` : firstLine
+  const start = text.split(/[。！？!?]/)[0].trim() || text
+  const cjk = /[㐀-鿿]/.test(start)
+  if (cjk) return start.length > 12 ? `${start.slice(0, 12)}…` : start
+  const words = start.split(" ")
+  return words.length > 4 ? `${words.slice(0, 4).join(" ")}…` : start
 }
 
 /** group notes (any order) into sessions: a new session starts after a gap of SESSION_GAP or more */
@@ -390,18 +391,8 @@ export function notesOnDay(notes: Note[], day: number): Note[] {
   return sortNotes(live(notes).filter((n) => dayKey(shownAt(n)) === k))
 }
 
-/** the 7 days ending on `end` (newest first), each with its sessions, as in the Week view */
-export function week(notes: Note[], end: number): { day: number; sessions: Session[]; count: number }[] {
-  const out = []
-  for (let i = 0; i < 7; i++) {
-    const day = startOfDay(addDays(end, -i))
-    const ss = sessions(notesOnDay(notes, day))
-    out.push({ day, sessions: ss, count: ss.reduce((a, s) => a + s.notes.length, 0) })
-  }
-  return out
-}
-
-/** ‹ and ›: a day, week or month back or forward, never past today. A month is shown by its first day, this month by today */
+/** ‹ and ›: a day, a week (the same weekday, so the calendar week before or after: lib/calendar) or a month back or
+ *  forward, never past today. A month is shown by its first day, this month by today */
 export function stepDate(scope: "day" | "week" | "month", date: number, n: number, today: number): number {
   if (scope !== "month") return Math.min(today, startOfDay(addDays(date, scope === "week" ? n * 7 : n)))
   const d = new Date(date), first = new Date(d.getFullYear(), d.getMonth() + n, 1).getTime()
@@ -438,7 +429,8 @@ export function monthRange(t: number): [number, number] {
   return [new Date(d.getFullYear(), d.getMonth(), 1).getTime(), new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime()]
 }
 
-/** the 7 days ending on `end`: [start of the first day, end of the last] */
+/** Recap's week, the 7 days ending on `end`: [start of the first day, end of the last]. (The Timeline's Week is a
+ *  calendar week: lib/calendar) */
 export function weekRange(end: number): [number, number] {
   return [startOfDay(addDays(end, -6)), startOfDay(addDays(end, 1))]
 }
@@ -467,23 +459,6 @@ export function arcLine(notes: Note[], lang?: "en" | "zh"): string {
   const a = ss[0].title, b = ss[ss.length - 1].title
   if (ss.length === 1 || a === b) return cjk ? `关于 “${a}”` : `About “${a}”`
   return cjk ? `从 “${a}” 到 “${b}”` : `From “${a}” to “${b}”`
-}
-
-/** the month in a line: its two most used tags, and whether the weekends were clearly quieter (or busier) than the
- *  weekdays. Only says so with enough notes on both kinds of day to mean something. */
-export function monthMood(notes: Note[]): { tags: string[]; weekend: "quieter" | "busier" | null } {
-  const tags = tagCounts(live(notes)).slice(0, 2).map((t) => t.tag)
-  const c = countsByDay(notes)
-  if (notes.length < 8 || c.size < 4) return { tags, weekend: null }
-  const times = [...notes].map(shownAt)
-  let wd = 0, we = 0, wdDays = 0, weDays = 0
-  for (let d = startOfDay(Math.min(...times)), end = startOfDay(Math.max(...times)); d <= end; d = startOfDay(addDays(d, 1))) {
-    const x = c.get(dayKey(d)) ?? 0
-    if ([0, 6].includes(new Date(d).getDay())) { we += x; weDays++ } else { wd += x; wdDays++ }
-  }
-  if (!weDays || !wdDays) return { tags, weekend: null }
-  const a = we / weDays, b = wd / wdDays
-  return { tags, weekend: a < b * 0.6 ? "quieter" : a > b * 1.6 ? "busier" : null }
 }
 
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`

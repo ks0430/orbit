@@ -49,22 +49,28 @@ export function RoundButton({ icon, onPress, label, on, badge, off }: { icon: Ic
   )
 }
 
-/** the pill switch; `value` null = none chosen, `large` = the top row's size */
-export function Segmented<K extends string>({ items, value, onChange, large }: { items: { key: K; label: string }[]; value: K | null; onChange: (k: K) => void; large?: boolean }) {
+/** the pill switch; `value` null = none chosen, `large` = the top row's size. `roomy` = the span switch (Day · Week ·
+ *  Month): a little bigger, and with `full` as wide as the page, in equal parts. `hook`: data-<hook>="<key>" on each */
+export function Segmented<K extends string>({ items, value, onChange, large, roomy, full, hook, label }: {
+  items: { key: K; label: string }[]; value: K | null; onChange: (k: K) => void; large?: boolean; roomy?: boolean; full?: boolean; hook?: string; label?: string
+}) {
   const { font } = useT()
   const { panel, flat } = useTheme().classic!
   const chosen = flat ? { backgroundColor: panel.code } : { backgroundColor: panel.dark ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.9)", boxShadow: "0px 2px 8px rgba(0,0,0,0.08)" }
+  const h = roomy ? (full ? 30 : 32) : undefined
   return (
-    <Glass dark={panel.dark} radius={20} style={{ flexDirection: "row", padding: 3, alignSelf: large ? "center" : "flex-start" }}>
-      {items.map((it) => {
-        const on = it.key === value
-        return (
-          <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" aria-selected={on} hitSlop={{ top: 6, bottom: 6 }}
-            style={[{ paddingVertical: 7, paddingHorizontal: large ? 13 : 11, borderRadius: 16, ...(on ? chosen : {}) }, NO_RING]}>
-            <Text style={font(500, large ? 12 : 11, { color: on ? panel.ink : panel.sub })}>{it.label}</Text>
-          </Pressable>
-        )
-      })}
+    <Glass dark={panel.dark} radius={roomy ? h! / 2 + 3 : 20} style={{ flexDirection: "row", padding: 3, alignSelf: full ? "stretch" : large || roomy ? "center" : "flex-start" }}>
+      <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: "row", flex: full ? 1 : undefined }}>
+        {items.map((it) => {
+          const on = it.key === value
+          return (
+            <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" aria-selected={on} hitSlop={{ top: 6, bottom: 6 }} {...(hook ? ({ dataSet: { [hook]: it.key } } as object) : null)}
+              style={[roomy ? { height: h, flex: full ? 1 : undefined, paddingHorizontal: full ? 0 : 16, borderRadius: h! / 2, alignItems: "center", justifyContent: "center" } : { paddingVertical: 7, paddingHorizontal: large ? 13 : 11, borderRadius: 16 }, on ? chosen : null, NO_RING]}>
+              <Text style={font(500, roomy ? 13 : large ? 12 : 11, { color: on ? panel.ink : panel.sub })}>{it.label}</Text>
+            </Pressable>
+          )
+        })}
+      </View>
     </Glass>
   )
 }
@@ -94,7 +100,7 @@ function Strip({ flat, top, children }: { flat: boolean; top: number; children: 
 }
 
 /** phones: one slim frosted bar, "Orbit ⌄" · ‹ Today › · icons */
-export function ClassicBar({ label, back, title, onTitle, titleLabel, steps, right, menuExtra, plain }: BarProps) {
+export function ClassicBar({ label, back, title, onTitle, titleLabel, steps, right, plain, icons = 3 }: BarProps) {
   const top = useSafeAreaInsets().top
   const { t, lang, font } = useT()
   const { flat } = useTheme().classic!, panel = useBarTone()
@@ -111,7 +117,7 @@ export function ClassicBar({ label, back, title, onTitle, titleLabel, steps, rig
       <Strip flat={flat} top={top}>
         <View style={{ height: CLASSIC_BAR, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10 }}>
           {!!title && (
-            <View pointerEvents="box-none" style={{ position: "absolute", left: 84, right: 118, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+            <View pointerEvents="box-none" style={{ position: "absolute", left: 84, right: Math.max(84, 10 + 36 * icons), top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
               {steps ? <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%" }}><Arrows steps={steps} size={15} box={{ h: 44 }} pad={[10, 10]} color={panel.sub}>{word}</Arrows></View> : word}
             </View>
           )}
@@ -130,7 +136,7 @@ export function ClassicBar({ label, back, title, onTitle, titleLabel, steps, rig
           <View style={{ flexDirection: "row", alignItems: "center" }}>{right}</View>
         </View>
       </Strip>
-      <Menu open={menu} onClose={() => setMenu(false)} extra={menuExtra?.(() => setMenu(false))} />
+      <Menu open={menu} onClose={() => setMenu(false)} />
     </>
   )
 }
