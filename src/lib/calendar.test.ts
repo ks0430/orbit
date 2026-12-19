@@ -84,7 +84,7 @@ describe("a day's notes in Month", () => {
   })
   it("the demo's 15 Dec: the car insurance (doing) leads, the two to-dos follow, the finished one closes", () => {
     const today = notesByDay(sortNotes(demoNotes())).get("2026-12-15")!
-    expect(today.length).toBe(13)
+    expect(today.length).toBe(15) // 13 written notes and the two with files
     const o = monthOrder(today)
     expect(o.slice(0, 4).map((x) => x.status)).toEqual(["doing", "doing", "todo", "todo"])
     expect(o[0].id).toBe("k150016") // 00:16 before the one moved to 12:00
