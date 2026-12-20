@@ -243,22 +243,28 @@ export function TopRow({ left, centre, right, chips }: { left: ReactNode; centre
     const x = Math.ceil(e.nativeEvent.layout.width)
     setW((o) => (o[k] === x ? o : { ...o, [k]: x }))
   }
-  const inner = w.row - 2 * pad + over
-  const room = w.row ? inner - w.left - w.centre - w.right - 24 - 20 : 0
-  // the words sit exactly in the middle while both sides fit in their half; otherwise the spare space is shared
-  const half = (w.row - 2 * pad - (centre != null ? w.centre + 24 : 0)) / 2
-  const even = w.row > 0 && w.left <= half && w.chips + w.right - over <= half
-  // spacers give way first (flexShrink), so the title is never cut and is measured at its natural width
-  const spacer = (x: number) => (even ? { width: Math.max(0, x), flexShrink: 1, minWidth: 0 } : { flex: 1 })
+  // the words stand exactly in the middle of the row, laid over it (so nothing beside them can nudge them, not even for
+  // the frame a new date takes to be measured), while both sides keep clear of them; only when a side would reach them
+  // do they join the row and share the spare room. Before the first measure they stand in the middle too.
+  const gapC = 12
+  const halfFree = w.row ? (w.row - w.centre) / 2 - gapC : 0 // from the row's edge to just short of the words
+  const fits = centre == null || !w.row || (w.left + pad <= halfFree && w.chips + w.right + pad - over <= halfFree)
+  // the filter chips may take what is left of the right half (laid over) or of the whole row (in the row)
+  const room = !w.row ? 0 : fits && centre != null ? halfFree - (pad - over) - w.right - 20 : w.row - 2 * pad + over - w.left - w.centre - w.right - 2 * gapC - 20
   return (
     <View style={{ paddingTop: top, zIndex: 5 }}>
       <View onLayout={on("row")} style={{ height, paddingLeft: pad, paddingRight: pad - over, flexDirection: "row", alignItems: "center" }}>
         <View onLayout={on("left")} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center" }}>{left}</View>
-        <View style={spacer(half - w.left)} />
-        {centre != null && <View onLayout={on("centre")} style={{ flexShrink: 0, marginHorizontal: 12 }}>{centre}</View>}
-        <View style={spacer(half - w.chips - w.right + over)} />
+        <View style={{ flex: 1, minWidth: 0 }} />
+        {centre != null && !fits && <View onLayout={on("centre")} style={{ flexShrink: 0, marginHorizontal: gapC }}>{centre}</View>}
+        {centre != null && !fits && <View style={{ flex: 1, minWidth: 0 }} />}
         <View onLayout={on("chips")} style={{ flexShrink: 0 }}>{chips?.(Math.max(0, room))}</View>
         <View onLayout={on("right")} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap }}>{right}</View>
+        {centre != null && fits && (
+          <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
+            <View onLayout={on("centre")} style={{ flexShrink: 0 }}>{centre}</View>
+          </View>
+        )}
       </View>
     </View>
   )

@@ -15,7 +15,7 @@ import { BOX_PRESETS, CHEMISTRY, ELEMENTS, PRESETS, SPACE, TILE, type BgMode, ty
 import { Backdrop } from "../ui/Backdrop"
 import { ASIDE, useDims } from "../ui/compact"
 import { ElementPicture, warmElement } from "../ui/Element"
-import { Enter } from "../ui/Enter"
+import { Enter, pageFrom } from "../ui/Enter"
 import { Surface } from "../ui/Glass"
 import { Bar, Hero, IconButton, Tabs, TitleButton, TopRow } from "../ui/Header"
 import { Orb } from "../ui/Orb"
@@ -96,6 +96,7 @@ export default function Appearance() {
   const { w, phone, short, aside } = useDims()
   const bottom = useSafeAreaInsets().bottom
   const [tab, setTab] = useState<BgMode>(look.bg)
+  useState(() => pageFrom("appearance")) // not in the title row: the page opened after it fades in where it stands
   const rich = useRichEditor()
   const trayOpen = useTrayOpen()
   const width = phone ? w - 2 * EDGE : aside ? Math.min(w, COLUMN_MAX) - 2 * EDGE - ASIDE : Math.min(w - 2 * EDGE, 560)
