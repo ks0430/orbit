@@ -39,7 +39,7 @@ type Ctx = {
   lastAdded: string | null
   /** `files` = what is attached to it (lib/files.ts); `day` = a day to come: the note is written for that day (it stands
    *  at its start, without a clock time) */
-  add(body: string, files?: NoteFile[], day?: number): Note
+  add(body: string, files?: NoteFile[], day?: number, extra?: { status?: Status; star?: boolean }): Note
   /** new words, and (when given) the files it has from now on: [] takes them all off, undefined leaves them */
   edit(id: string, body: string, files?: NoteFile[]): () => void
   remove(id: string): () => void
@@ -283,9 +283,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const noteRow = (n: Note): Row => ({ kind: "note", id: n.id, data: n, dirty: true })
   const get = (id: string) => rowsRef.current[`note:${id}`]?.data as Note | undefined
 
-  const add = useCallback((body: string, files?: NoteFile[], day?: number) => {
+  const add = useCallback((body: string, files?: NoteFile[], day?: number, extra?: { status?: Status; star?: boolean }) => {
     const t = Date.now()
-    const made: Note = { id: newId(), body, created: t, updated: t, ...(files?.length ? { files } : {}) }
+    // a status / important from the filter in use comes with the note itself: one step to undo
+    const made: Note = { id: newId(), body, created: t, updated: t, ...(files?.length ? { files } : {}), ...(extra?.status ? { status: extra.status } : {}), ...(extra?.star ? { star: true } : {}) }
     const n = day != null ? onDay(made, day) : made
     setLastAdded(n.id)
     setTimeout(() => setLastAdded((x) => (x === n.id ? null : x)), 1800) // only the slide-in + glow

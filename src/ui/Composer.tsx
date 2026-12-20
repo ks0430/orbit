@@ -8,7 +8,8 @@ import { CAN_ATTACH, pick as pickFiles, readyPickers } from "../lib/fileIO"
 import { hasFileStore } from "../lib/fileLinks"
 import { htmlToMd } from "../lib/htmlToMd"
 import { STRINGS } from "../lib/i18n"
-import { tagAtCursor } from "../lib/notes"
+import { STATUS_PHASE } from "../lib/moon"
+import { tagAtCursor, type Status } from "../lib/notes"
 import { prefs } from "../lib/prefs"
 import { pasteRaw, rememberCopy, typed, unmark } from "../lib/rawHash"
 import { inFence, isBareMarker, RAW } from "../lib/rich"
@@ -20,7 +21,7 @@ import { useDims } from "./compact"
 import { Enter } from "./Enter"
 import { Ring, WaitingFiles } from "./Files"
 import { Glass } from "./Glass"
-import { Icon, type IconName } from "./Icon"
+import { Icon, Phase, type IconName } from "./Icon"
 import type { RichField } from "./RichField"
 import type { RichCaret, RichFieldHandle } from "./RichField.types"
 import { SLASH_HINT, SLASH_MAX_H, SLASH_W, SlashIcon, SlashList } from "./SlashMenu"
@@ -63,14 +64,18 @@ const NO_CARET: RichCaret = { before: "", after: "", collapsed: true, atom: true
  *  Web: a paperclip at the left attaches files (phones: a sheet with Photos · Take a photo · File; wide screens: the
  *  file chooser), and so do a picture pasted into the box and files dropped on the page. They wait above the words
  *  (ui/Files: WaitingFiles) and the note is sent once they have all gone up; a note may be files alone. */
-export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [], onUndo, attach }: {
+export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [], autoStatus, autoStar, onUndo, attach }: {
   value: string
   onChange: (s: string) => void
   /** extra: the filter's tags to append to this new note (minus the ones × removed for this message) */
-  onSend: (extra: string[]) => void
+  onSend: (extra: string[], more?: { status?: Status; star?: boolean }) => void
   tags: string[]
   /** while a tag filter is on: these tags are added to every new note ("adds Orbit × 灵感 ×") */
   autoTags?: string[]
+  /** while the filter shows one status (To do): every new note gets it; Important only: every new note is important.
+   *  Shown and skipped like the tags */
+  autoStatus?: Status
+  autoStar?: boolean
   editing?: boolean
   onCancelEdit?: () => void
   /** phones: a button that undoes the last change to the notes; away while there are words here, so it is not taken for theirs */
@@ -115,6 +120,11 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const autoKey = autoTags.join("\n")
   useEffect(() => setSkip([]), [autoKey])
   const adds = editing ? [] : autoTags.filter((t) => !skip.includes(t))
+  const [skipMore, setSkipMore] = useState<{ status?: boolean; star?: boolean }>({})
+  useEffect(() => setSkipMore({}), [autoStatus, autoStar])
+  const addStatus = editing || skipMore.status ? undefined : autoStatus
+  const addStar = !editing && !skipMore.star && !!autoStar
+  const anyAdds = adds.length > 0 || !!addStatus || addStar
   // ---- files (web) ----
   const toast = useToast()
   const canAttach = CAN_ATTACH && !!attach
@@ -126,8 +136,9 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const dropping = useFileDrop(canAttach, addFiles)
   const send = () => {
     if (attach?.failed) return toast(tr.files.fixFirst) // nothing is left behind unsaid
-    onSend(adds)
+    onSend(adds, { status: addStatus, star: addStar })
     setSkip([])
+    setSkipMore({})
   }
   // web: the browser's scrollHeight never drops below the current height, so measure at 0px each time
   // (otherwise the field grows with Enter but never shrinks back when lines are deleted)
@@ -364,12 +375,22 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const letter = (f: Format, k = 16) => (
     <Text selectable={false} style={f === "bold" ? inter(700, k, { color: th.ink }) : f === "italic" ? inter(500, k, { color: th.ink, fontStyle: "italic" }) : inter(500, k - 2.5, { color: th.ink })}>{f === "bold" ? "B" : f === "italic" ? "I" : "1."}</Text>
   )
-  const chips = adds.map((t) => (
+  const more = (key: "status" | "star", label: string, icon: IconName | Status) => (
+    <Pressable key={key} onPress={() => setSkipMore((x) => ({ ...x, [key]: true }))} accessibilityRole="button" accessibilityLabel={tr.skipAutoTag(label)} hitSlop={6} {...({ dataSet: { autoadd: key } } as object)}
+      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11, backgroundColor: alpha(th.ink, 0.07), opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+      {icon === "todo" || icon === "doing" || icon === "done" ? <Phase r={4.5} f={STATUS_PHASE[icon]} color={th.ink} /> : <Icon name={icon} size={11} sw={1.8} color={th.ink} />}
+      <Text style={font(500, 12, { color: th.ink })}>{label}</Text>
+      <Icon name="close" size={10} color={th.sub} sw={2} />
+    </Pressable>
+  )
+  const extraChips = [addStatus && more("status", tr.status[addStatus], addStatus), addStar && more("star", tr.important, "star")].filter(Boolean)
+  const chips0 = adds.map((t) => (
     <Pressable key={t} onPress={() => setSkip((x) => [...x, t])} accessibilityRole="button" accessibilityLabel={tr.skipAutoTag(t)} hitSlop={6}
       style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
       <TagChip tag={t} on={th} size={13}>{(c) => <View style={{ marginLeft: 4, marginRight: -2 }}><Icon name="close" size={10} color={c} sw={2} /></View>}</TagChip>
     </Pressable>
   ))
+  const chips = [...extraChips, ...chips0]
   // "/" on phones: the commands as small pills in the row above the text (Classic: glass ones, like its other pills)
   const pill = (k: SlashKind, i: number) => {
     const lit = keys && i === on
@@ -517,7 +538,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
           </Animated.View>
         )}
         <Glass dark={th.dark} radius={compact ? 24 : 29} style={{ minHeight: compact ? 48 : 58, paddingLeft: compact ? 18 : 22, paddingRight: compact ? 5 : 7, paddingVertical: compact ? 5 : 7 }}>
-          {adds.length > 0 && (
+          {anyAdds && (
             <Enter duration={160} layer={false} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingTop: compact ? 5 : 6, paddingBottom: 2 }}>
               <Text style={font(400, 11.5, { color: th.sub, marginRight: 2 })}>{tr.adds}</Text>
               {chips}
@@ -575,7 +596,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
           {fmt && aa}
         </Animated.View>
       )}
-      {adds.length > 0 && (
+      {anyAdds && (
         <Enter duration={160} layer={false} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 6, paddingBottom: 7 }}>
           <Text style={font(400, 13, { color: th.sub })}>{tr.adds}</Text>
           {chips}
