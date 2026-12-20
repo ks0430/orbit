@@ -110,13 +110,13 @@ function NoteRow({ note, h, children, check = true }: { note: Note; h: RowHandle
  *  flex:1 child of a column grows vertically (in a chat bubble that made the first bubble fill the screen as an empty
  *  white box; the web's flexbox hid it). The callers' wrappers already take the row's remaining width.
  *  A note's files (ui/Files) stand under its words and above its trailing tags. */
-function Body({ note, tone, size = 15.5, h, hideTag }: { note: Note; tone?: Tone; size?: number; h: RowHandlers; hideTag?: string | null }) {
+function Body({ note, tone, size = 15.5, h, hideTag, stack }: { note: Note; tone?: Tone; size?: number; h: RowHandlers; hideTag?: string | null; stack?: boolean }) {
   const th = useTheme()
   const text = stripTrailingTags(note.body)
   const inText = new Set(parseTags(text).map((t) => t.toLowerCase()))
   const tail = parseTags(note.body).filter((t) => !inText.has(t.toLowerCase()) && t.toLowerCase() !== hideTag?.toLowerCase()).join(" ")
   const off = !!h.selected
-  const words = (tags: string) => <RichText text={text} tail={tags} size={size} tone={tone} done={note.status === "done"} inert={off} onCheck={off ? undefined : (line) => h.onCheck(note, line)} />
+  const words = (tags: string) => <RichText text={text} tail={tags} stack={stack} size={size} tone={tone} done={note.status === "done"} inert={off} onCheck={off ? undefined : (line) => h.onCheck(note, line)} />
   if (!note.files?.length) return words(tail)
   return (
     <>
@@ -431,7 +431,8 @@ function Said({ note: n, tone, h }: { note: Note; tone: Tone; h: RowHandlers }) 
   const from = useOrigin(n, tone, !!h.selected)
   return (
     <>
-      <Body note={n} tone={tone} size={16.5} h={h} />
+      {/* the apps: the tags under the words (see RichText) */}
+      <Body note={n} tone={tone} size={16.5} h={h} stack={Platform.OS !== "web"} />
       {(n.status || from.label) && (
         <View style={{ marginTop: 4, marginBottom: 1, alignSelf: "flex-start", flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4 }}>
           {n.status && <StatusMark status={n.status} tone={tone} onPress={h.selected ? undefined : () => h.onStatus(n)} />}

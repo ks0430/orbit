@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { Platform, View } from "react-native"
-import Animated, { KeyboardState, useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated"
+import { Keyboard, Platform, View } from "react-native"
+import Animated, { KeyboardState, useAnimatedKeyboard, useAnimatedReaction, useAnimatedStyle, useSharedValue } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Background, type Balls } from "./Background"
 import { Enter } from "./Enter"
@@ -71,7 +71,19 @@ export function Screen({ children, balls, still }: { children: ReactNode; /** Cl
 function NativeKeyboardBox({ children }: { children: ReactNode }) {
   const kb = useAnimatedKeyboard()
   const inset = useSafeAreaInsets().bottom
+  // the system's own word that the keyboard has gone: on Android tablets (a floating or split keyboard, closing it with
+  // Back) the frame-by-frame height can stay at its last value, and the writing box was left up in the middle
+  const up = useSharedValue(1)
+  // a keyboard that starts to open is believed at once (on the UI thread, so nothing waits for JS)
+  useAnimatedReaction(() => kb.state.value, (now, was) => { if (now === KeyboardState.OPENING && was !== now) up.value = 1 })
+  useEffect(() => {
+    const hide = Keyboard.addListener("keyboardDidHide", () => { up.value = 0 })
+    // a floating keyboard covers nothing: it gets no room under the page
+    // (and a keyboard that opened without saying so frame by frame still gets its room, late but never covering the box)
+    const show = Keyboard.addListener("keyboardDidShow", (e) => { up.value = (e?.endCoordinates?.height ?? 0) < 80 ? 0 : 1 })
+    return () => { hide.remove(); show.remove() }
+  }, [up])
   // a keyboard reported as closed never keeps its space (Android can leave a stale height when the input unmounts)
-  const st = useAnimatedStyle(() => ({ paddingBottom: kb.state.value === KeyboardState.CLOSED ? 0 : Math.max(0, kb.height.value - inset) }))
+  const st = useAnimatedStyle(() => ({ paddingBottom: kb.state.value === KeyboardState.CLOSED || !up.value ? 0 : Math.max(0, kb.height.value - inset) }))
   return <Animated.View style={[{ flex: 1 }, st]}>{children}</Animated.View>
 }
