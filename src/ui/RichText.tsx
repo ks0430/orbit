@@ -28,6 +28,8 @@ type Look = {
   tail?: string
   /** select mode: links and checkboxes do nothing, a tap selects the note */
   inert?: boolean
+  /** the tags on a line of their own under the words */
+  stack?: boolean
 }
 
 export function RichText({ onCheck, ...look }: Look & { /** tap a checklist item (its line in the text) */ onCheck?: (line: number) => void }) {
@@ -38,7 +40,7 @@ export function RichText({ onCheck, ...look }: Look & { /** tap a checklist item
   return <Blocks {...look} onCheck={onCheck && !look.inert ? check : undefined} />
 }
 
-const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail, inert, onCheck }: Look & { onCheck?: (line: number) => void }) {
+const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail, inert, onCheck, stack }: Look & { onCheck?: (line: number) => void }) {
   const theme = useTheme()
   const on = tone ?? theme
   const blocks = parseRich(text)
@@ -55,6 +57,9 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
     const b = blocks[0]
     if (b?.k !== "p" && !tags.length) return null
     const words = b?.k === "p" ? <Text selectable={sel} style={base()}><Spans spans={b.spans} {...look} /></Text> : null
+    // under the words (Chat bubbles in the apps: a wrapping row in a bubble sized to its words was measured one line
+    // short on Android, and the next bubble covered the tags)
+    if (tags.length && stack) return <View>{words}<View style={{ marginTop: words ? size * 0.45 : 0 }}><Chips tags={tags} on={on} size={size} done={done} /></View></View>
     // beside a short text, else they wrap to a line below it
     return tags.length ? <Chips tags={tags} on={on} size={size} done={done}>{words}</Chips> : words
   }
