@@ -11,7 +11,7 @@ import { plain, toggleCheck } from "../../lib/rich"
 import { useStore } from "../../lib/store"
 import { Backdrop } from "../../ui/Backdrop"
 import { ASIDE, useDims } from "../../ui/compact"
-import { Enter } from "../../ui/Enter"
+import { Enter, pageFrom } from "../../ui/Enter"
 import { Panel, Surface } from "../../ui/Glass"
 import { Bar, Hero, IconButton, TitleButton, TopRow } from "../../ui/Header"
 import { RichText } from "../../ui/RichText"
@@ -35,6 +35,7 @@ export default function Review() {
   const { bottom } = useSafeAreaInsets()
   const { w, phone, short, aside } = useDims()
   const [all, setAll] = useState(false)
+  useState(() => pageFrom("review")) // not in the title row: the page opened after it fades in where it stands
   const [merge, setMerge] = useState(false)
   const [more, setMore] = useState(false)
   const notes = useMemo(() => notesWithTag(live(s.notes), tag), [s.notes, tag])
