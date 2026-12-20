@@ -3,8 +3,8 @@
 import * as Clipboard from "expo-clipboard"
 import { LinearGradient } from "expo-linear-gradient"
 import { router } from "expo-router"
-import { useMemo, useState } from "react"
-import { Pressable, ScrollView, Text, View } from "react-native"
+import { useMemo, useState, type ReactNode } from "react"
+import { Platform, Pressable, ScrollView, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
@@ -13,7 +13,7 @@ import { useStore } from "../lib/store"
 import { ACCENT, mix } from "../lib/themes"
 import { Backdrop } from "../ui/Backdrop"
 import { useDims } from "../ui/compact"
-import { Enter } from "../ui/Enter"
+import { Enter, GLIDE, pageFrom } from "../ui/Enter"
 import { Panel, Surface } from "../ui/Glass"
 import { Bar, Hero, IconButton, PageRow, Tabs } from "../ui/Header"
 import { Icon } from "../ui/Icon"
@@ -30,6 +30,9 @@ export default function Recap() {
   const th = useTheme(), box = useOnBox() // `box`: for what stands on a Surface (Classic: a box)
   const { w, phone, short, aside } = useDims()
   const bottom = useSafeAreaInsets().bottom
+  // web: from Notes or Board (to its left in the title row) the page glides in from the right; the top bar stays put
+  const [side] = useState(() => (Platform.OS === "web" ? pageFrom("recap") : 0))
+  const glide = (c: ReactNode) => <Enter dx={side * GLIDE.dx} duration={side ? GLIDE.ms : 160} layer={false} hook="content" style={{ flex: 1 }}>{c}</Enter>
   const WD = dates.letters(lang)
   const [scope, setScope] = useState<"week" | "month">("week")
   const [pick, setPick] = useState<number | null>(null)
@@ -116,21 +119,21 @@ export default function Recap() {
   const unit = notes.length === 1 && lang === "en" ? "thought" : tr.thoughtsUnit
 
   if (phone) return (
-    <Screen balls="recap">
+    <Screen balls="recap" still={!!side}>
       <Bar label={tr.menuItems.recap} right={copyBtn} />
-      <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: EDGE, paddingBottom: 16 }}>
+      {glide(<ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: EDGE, paddingBottom: 16 }}>
         <Hero title={title} sub={label} number={String(notes.length)} unit={unit} h={0} />
         <Surface style={{ marginTop: short ? 4 : 12 }}>{chart}{dayLine}</Surface>
         <View style={{ marginTop: short ? 18 : 26 }}>{tagBox}</View>
-      </ScrollView>
+      </ScrollView>)}
       <View style={{ paddingHorizontal: EDGE, paddingTop: 12, paddingBottom: bottom + (short ? 12 : 24) }}>{scopes}</View>
     </Screen>
   )
   const colW = Math.min(w, COLUMN_MAX) - 2 * EDGE
   return (
-    <Screen balls="recap">
+    <Screen balls="recap" still={!!side}>
       <PageRow page="recap" big={title} small={label} right={copyBtn} />
-      <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: EDGE, paddingBottom: 40, flexGrow: 1 }}>
+      {glide(<ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: EDGE, paddingBottom: 40, flexGrow: 1 }}>
         <View style={{ flexGrow: 1, maxHeight: aside && th.element ? 620 : 440, minHeight: aside && th.element ? 520 : 420 }}>
           {aside && <View style={{ position: "absolute", left: -EDGE, right: -EDGE, top: 0, height: 400 }}><Backdrop place="aside" /></View>}
           <Text style={inter(th.classic ? 200 : 600, 84, { color: th.ink, letterSpacing: -3.8, lineHeight: 88, marginTop: 26 })}>{notes.length}</Text>
@@ -144,7 +147,7 @@ export default function Recap() {
             <View style={{ width: 240, marginBottom: 74 }}>{tagBox}</View>
           </View>
         </View>
-      </ScrollView>
+      </ScrollView>)}
     </Screen>
   )
 }

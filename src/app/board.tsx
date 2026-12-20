@@ -11,7 +11,7 @@ import { useStore } from "../lib/store"
 import { alpha, mix, tagOn } from "../lib/themes"
 import { useDims } from "../ui/compact"
 import { ElementAt } from "../ui/Element"
-import { Enter } from "../ui/Enter"
+import { Enter, GLIDE, pageFrom } from "../ui/Enter"
 import { Glass, LIVE_BLUR } from "../ui/Glass"
 import { Bar, Hero, IconButton, PageRow } from "../ui/Header"
 import { Orb } from "../ui/Orb"
@@ -122,6 +122,8 @@ export default function Board() {
   const th = useTheme()
   const { w, phone, short } = useDims()
   const [seed, setSeed] = useState(3)
+  // web: from Notes (to the left in the title row) the bubbles' field glides in from the right, from Recap from the left
+  const [from] = useState(() => (Platform.OS === "web" ? pageFrom("board") : 0))
   const [size, setSize] = useState({ w: 0, h: 0 })
   const today = startOfDay(Date.now())
   const { label, tags } = useMemo(() => {
@@ -138,13 +140,14 @@ export default function Board() {
   const shuffle = tags.length > 0 && <IconButton icon="shuffle" label={t.shuffle} onPress={() => setSeed((x) => x + 1)} />
 
   return (
-    <Screen balls="board">
+    <Screen balls="board" still={!!from}>
       {phone ? (
         <>
           <Bar label={t.menuItems.board} right={shuffle} />
           <View style={{ paddingHorizontal: EDGE }}><Hero title={t.menuItems.board} sub={sub} element={false} h={short ? 72 : 96} /></View>
         </>
       ) : <PageRow page="board" big={t.menuItems.board} small={sub} right={shuffle} />}
+      <Enter dx={from * GLIDE.dx} duration={from ? GLIDE.ms : 160} layer={false} hook="content" style={{ flex: 1 }}>
       <View style={{ flex: 1, marginHorizontal: phone ? 6 : EDGE, marginBottom: phone ? 14 : 30 }} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {size.w > 0 && <ElementAt cx={size.w / 2} cy={size.h * 0.42} k={k} />}
         {size.w > 0 && th.classic?.orbs && <View pointerEvents="none" style={{ position: "absolute", left: size.w / 2 - 105, top: size.h * 0.42 - 105 }}><Orb dark size={210} /></View>}
@@ -155,6 +158,7 @@ export default function Board() {
           </View>
         )}
       </View>
+      </Enter>
     </Screen>
   )
 }
