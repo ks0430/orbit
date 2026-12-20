@@ -26,7 +26,7 @@ import { useViews } from "../lib/viewState"
 import { applyFilter, filterSessionsBy, filterTagGroupsBy, isEmpty, matches, NO_FILTER, pieces } from "../lib/views"
 import {
   dayKey, live, nextStatus, notesOnDay, parseDayKey, sessions as toSessions,
-  shownAt, sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleGroup, tracesOnDay, withAutoTags, type Note,
+  shownAt, sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleGroup, tracesOnDay, withAutoTags, type Note, type Status,
 } from "../lib/notes"
 import { CARET, type Tone } from "../lib/themes"
 import { asSheet, staysPut, stripTop, type Place } from "../lib/tray"
@@ -232,7 +232,7 @@ export default function Timeline() {
     })
 
   // ---- writing ----
-  const send = (extra: string[] = []) => {
+  const send = (extra: string[] = [], more: { status?: Status; star?: boolean } = {}) => {
     const files = att.files()
     const body = withAutoTags(tidyDraft(draft), editing ? [] : extra).trimStart()
     if (!draft.trim() && !files.length) return // a note may be files alone
@@ -247,7 +247,8 @@ export default function Timeline() {
     }
     // on a day to come the note is written for that day, and the page stays there
     const ahead = scope === "day" && date > today
-    s.add(body, files, ahead ? date : undefined)
+    // the filter shows To do (or Important only): the new note is one, so it stays in sight
+    s.add(body, files, ahead ? date : undefined, more)
     att.clear()
     setDraft("")
     if (ahead) return
@@ -726,7 +727,7 @@ export default function Timeline() {
         <Enter key="compose" duration={160} layer={false}>
           <View ref={compose} {...({ dataSet: { compose: planDay ? "plan" : "now" } } as object)}>
             <Reworded words={editing ? null : planWords}>
-              <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={vs.current ? filter.tags.slice(0, 1) : filter.tags} editing={!!editing} onCancelEdit={cancelEdit} onUndo={undoBelow && s.undo ? () => back() : undefined} attach={att} />
+              <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={vs.current ? filter.tags.slice(0, 1) : filter.tags} autoStatus={filter.statuses.length === 1 && filter.statuses[0] !== "none" ? (filter.statuses[0] as Status) : undefined} autoStar={filter.star} editing={!!editing} onCancelEdit={cancelEdit} onUndo={undoBelow && s.undo ? () => back() : undefined} attach={att} />
             </Reworded>
           </View>
         </Enter>
