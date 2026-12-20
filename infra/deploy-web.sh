@@ -11,7 +11,10 @@ WHERE=${1:-live}
 case "$WHERE" in live) F=infra.json ;; preview) F=infra.preview.json ;; *) echo "usage: $0 [preview]" >&2; exit 2 ;; esac
 j() { python3 -c "import json;print(json.load(open('$F'))['$1'])"; }
 BUCKET=$(j bucket); DIST=$(j distribution)
+# the build's short commit and time: shown in Settings > Version; /version.json tells an open page a newer one is live
+export EXPO_PUBLIC_BUILD_HASH=$(git rev-parse --short HEAD) EXPO_PUBLIC_BUILD_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 rm -rf dist && npx expo export -p web
+printf '{"build":"%s","at":"%s"}\n' "$EXPO_PUBLIC_BUILD_HASH" "$EXPO_PUBLIC_BUILD_AT" > dist/version.json
 if [ "$WHERE" = preview ]; then
   LABEL="Preview · $(git rev-parse --abbrev-ref HEAD) · $(git rev-parse --short HEAD)"
   python3 - "$LABEL" <<'PY'
