@@ -422,7 +422,8 @@ export default function Timeline() {
   const tight = phone || winW < 860 // the bar has little room: the short forms
   const big = dates.dayMonth(lang, date)
   const sub = view === "sessions" && daySessions.length ? `${t.nSessions(daySessions.length)} · ${t.nNotes(dayNotes.length)}` : view === "tags" && dayTags.some((g) => g.tag) ? t.tags(dayTags.filter((g) => g.tag).length) : dates.daySmall(lang, date, isToday)
-  const bar = dateless(scope) ? "" : scope === "day" ? (tight ? dates.dayBar(lang, date, isToday) : dates.dayFull(lang, date, isToday))
+  // the smallest phones (iPhone SE, 320 wide): "21 Dec" without the weekday, so ‹ › and the icons keep clear of it
+  const bar = dateless(scope) ? "" : scope === "day" ? (tight ? (winW < 350 && !isToday ? dates.dayMonth(lang, date) : dates.dayBar(lang, date, isToday)) : dates.dayFull(lang, date, isToday))
     : scope === "week" ? dates.range(lang, weekDays(date)[0], weekDays(date)[6])
     : tight ? dates.monthYearShort(lang, monthAt) : dates.monthYear(lang, monthAt)
   const narrowed = !isEmpty(filter)

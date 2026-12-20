@@ -111,9 +111,10 @@ function PlainBar({ label, back, title, onTitle, titleLabel, steps, right, plain
   const { barH, w: winW } = useDims()
   const [menu, setMenu] = useState(false)
   const [labelW, setLabelW] = useState(0) // a saved view's name can be long: the centre title keeps clear of it
+  const narrow = winW - Math.max(104, EDGE + labelW + 10) - Math.max(104, 23 + 35 * icons) < 170
   const word = (
     <Pressable onPress={onTitle} disabled={!onTitle} accessibilityRole={onTitle ? "button" : undefined} accessibilityLabel={titleLabel} hitSlop={{ top: 12, bottom: 12 }}
-      style={({ pressed }) => [{ maxWidth: "100%", height: steps ? 44 : undefined, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+      style={({ pressed }) => [{ maxWidth: "100%", flexShrink: 1, minWidth: 0, height: steps ? 44 : undefined, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
       <Text numberOfLines={1} style={font(500, 14, { color: th.ink })}>{title}</Text>
     </Pressable>
   )
@@ -122,7 +123,7 @@ function PlainBar({ label, back, title, onTitle, titleLabel, steps, right, plain
       <View style={{ height: barH, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: EDGE, paddingRight: EDGE - 8.5 }}>
         {title != null && title !== "" && (
           <View pointerEvents="box-none" style={{ position: "absolute", left: Math.max(104, EDGE + labelW + 10), right: Math.max(104, 23 + 35 * icons), top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
-            {steps ? <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%" }}><Arrows steps={steps} size={18} box={{ h: 44 }} pad={[11, 11]} color={th.sub}>{word}</Arrows></View> : word}
+            {steps ? <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%" }}><Arrows steps={steps} size={18} box={{ h: 44 }} pad={narrow ? [3, 3] : [11, 11]} color={th.sub}>{word}</Arrows></View> : word}
           </View>
         )}
         {plain ?? (back ? (

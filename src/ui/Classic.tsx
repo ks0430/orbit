@@ -108,9 +108,11 @@ export function ClassicBar({ label, back, title, onTitle, titleLabel, steps, rig
   const [menu, setMenu] = useState(false)
   const [labelW, setLabelW] = useState(0) // a saved view's name can be long: the centre title keeps clear of it
   const winW = useWindowDimensions().width
+  // small phones (iPhone SE): the space between the title and the icons is too small for roomy arrows
+  const narrow = winW - Math.max(84, 10 + labelW + 6) - Math.max(84, 10 + 36 * icons) < 160
   const word = (
     <Pressable onPress={onTitle} disabled={!onTitle} accessibilityRole={onTitle ? "button" : undefined} accessibilityLabel={titleLabel}
-      style={({ pressed }) => [{ maxWidth: "100%", height: 44, flexShrink: 0, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+      style={({ pressed }) => [{ maxWidth: "100%", height: 44, flexShrink: 1, minWidth: 0, justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
       <Text numberOfLines={1} style={font(600, 15, { color: panel.ink, letterSpacing: lang === "zh" ? 0.5 : 0 })}>{title}</Text>
     </Pressable>
   )
@@ -120,7 +122,7 @@ export function ClassicBar({ label, back, title, onTitle, titleLabel, steps, rig
         <View style={{ height: CLASSIC_BAR, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10 }}>
           {!!title && (
             <View pointerEvents="box-none" style={{ position: "absolute", left: Math.max(84, 10 + labelW + 6), right: Math.max(84, 10 + 36 * icons), top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
-              {steps ? <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%" }}><Arrows steps={steps} size={15} box={{ h: 44 }} pad={[10, 10]} color={panel.sub}>{word}</Arrows></View> : word}
+              {steps ? <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%" }}><Arrows steps={steps} size={15} box={{ h: 44 }} pad={narrow ? [3, 3] : [10, 10]} color={panel.sub}>{word}</Arrows></View> : word}
             </View>
           )}
           {plain ?? (back ? (
