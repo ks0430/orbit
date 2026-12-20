@@ -52,7 +52,9 @@ export function Sheet({ open, onClose, children, typing }: { open: boolean; onCl
     <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
       <Enter duration={200} style={{ flex: 1, backgroundColor: th.dim }}>
         <Stand clear={!!typing}>
-          <Pressable style={[{ flex: 1 }, NO_RING]} onPress={onClose} accessibilityLabel={t.close} />
+          {/* a tap anywhere beside the sheet closes it: above it, and on wide screens left and right of it too */}
+          <Pressable style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }, NO_RING]} onPress={onClose} accessibilityLabel={t.close} />
+          <View pointerEvents="none" style={{ flex: 1 }} />
           <Enter dy={40} duration={260} layer={false} style={phone ? null : { width: 420, maxWidth: "92%", alignSelf: "center", marginBottom: 28 }}>
             {glass ? <Frosted radius={phone ? 30 : 28} style={[phone ? { marginHorizontal: 8, marginBottom: 8 } : null, backing(th)]}>{body}</Frosted>
               : <View style={[box, { backgroundColor: th.sheet, overflow: "hidden", boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.08)" : phone ? "0px -14px 50px rgba(16,17,20,0.10)" : "0px 14px 50px rgba(16,17,20,0.14)" }]}>{body}</View>}
