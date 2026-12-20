@@ -108,7 +108,7 @@ function Tint({ on, bubble, gone }: { on: boolean; bubble?: number; gone: () => 
 export const PICK = 6
 
 /** web: what a long press takes for something of its own inside a note (never empty) */
-const SOLID_AT = "a,button,input,textarea,[role=link],[role=button],[role=checkbox],[role=radio],[role=switch],[data-solid],[data-acts],[data-file]"
+const SOLID_AT = "a,button,input,textarea,[role=link],[role=button],[role=checkbox]:not([data-todo]),[role=radio],[role=switch],[data-solid],[data-acts],[data-file]"
 /** web: may a long press here open the note's options? Anywhere on the note, its words too, but not on a button, a
  *  link, a box to tick, a chip, or one of its pictures and files (a tap opens those) */
 function holdsAt(row: HTMLElement, target: Element | null): boolean {

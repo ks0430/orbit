@@ -5,7 +5,7 @@ import { memo, useCallback, useRef, type ReactNode } from "react"
 import { Linking, Platform, Pressable, Text, View, type TextStyle } from "react-native"
 import { isSimple, parseRich, type Block, type Span } from "../lib/rich"
 import { alpha, chipOn, linkOn, mix, onFill, tagOn, type Tone } from "../lib/themes"
-import { SOLID, useWordsSelectable } from "./hold"
+import { useWordsSelectable } from "./hold"
 import { Icon } from "./Icon"
 import { TagChip } from "./TagChip"
 import { useTagColor } from "./tagColor"
@@ -100,9 +100,11 @@ const Blocks = memo(function Blocks({ text, size, weight = 400, tone, done, tail
         const style = { flexDirection: "row" as const, marginTop, marginLeft: left }
         if (b.check === undefined || !onCheck) return <View key={i} style={style}>{row}</View>
         return (
-          <Pressable key={i} {...SOLID} style={[style, web ? ({ outlineStyle: "none", cursor: "pointer" } as object) : null]} hitSlop={{ left: 8, right: 8, top: 4, bottom: 4 }}
+          // not SOLID: a tap ticks it, but a long press on it opens the note's options like anywhere else on the note
+          // (a note of only to-dos had nowhere left to hold)
+          <Pressable key={i} {...({ dataSet: { todo: "1" } } as object)} style={[style, web ? ({ outlineStyle: "none", cursor: "pointer" } as object) : null]} hitSlop={{ left: 8, right: 8, top: 4, bottom: 4 }}
             accessibilityRole="checkbox" aria-checked={ticked} accessibilityLabel={b.spans.map((s) => s.text).join("")}
-            // a long press selects the words: without this its release would also tick the item
+            // a long press opens the options (or selects the words): without this its release would also tick the item
             delayLongPress={380} onLongPress={() => {}}
             onPress={() => { if (!(web && window.getSelection?.()?.toString())) onCheck(b.line) }}>
             {row}
