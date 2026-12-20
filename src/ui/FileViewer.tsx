@@ -61,9 +61,10 @@ export function FileViewer() {
   }, [open])
   // the one shown stays in sight in the strip
   const [first, last] = stripWindow(index, n)
-  useEffect(() => { if (open) strip.current?.scrollTo({ x: Math.max(0, (index - first) * (STRIP + 8) - (W - (v?.notes && !isPhone(W) ? PANEL : 0)) / 2 + STRIP), animated: true }) }, [open, index, W, first]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) strip.current?.scrollTo({ x: Math.max(0, (index - first) * ((isPhone(W) ? 36 : STRIP) + 8) - (W - (v?.notes && !isPhone(W) ? PANEL : 0)) / 2 + (isPhone(W) ? 36 : STRIP)), animated: true }) }, [open, index, W, first]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!v || !cur) return null
   const phone = isPhone(W)
+  const ts = phone ? 36 : STRIP // the strip of small pictures: smaller on phones, the picture keeps the room
   const note = v.notes?.[index]
   const sq = squareInStage(room.w, room.h, cur.w, cur.h)
   const save = async () => {
@@ -90,7 +91,7 @@ export function FileViewer() {
     <Modal visible animationType="fade" onRequestClose={closeViewer} statusBarTranslucent>
       <View style={{ flex: 1, flexDirection: "row", backgroundColor: PAGE }}>
       <View {...({ dataSet: { viewer: String(index + 1) } } as object)} accessibilityLabel={t.files.viewer} style={{ flex: 1, minWidth: 0, backgroundColor: PAGE, paddingTop: top, paddingBottom: note && phone ? 0 : bottom }}>
-        <View style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 6, gap: 4 }}>
+        <View style={{ height: phone ? 48 : 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 6, gap: 4 }}>
           {round("close", t.close, closeViewer, { dataSet: { viewerClose: "1" } })}
           <Text numberOfLines={1} style={[cjk(500, 14, { color: "#FFFFFF" }), { flex: 1 }]}>
             {cur.name}
@@ -107,7 +108,7 @@ export function FileViewer() {
         </View>
         {/* the picture: its small square at once, where its middle will be; the whole one over it when it has arrived.
             It zooms (ui/Zoom); fitted, a finger swipes here */}
-        <ZoomStage zm={zm} dataSet={{ viewerStage: cur.id }} roomStyle={{ marginHorizontal: phone ? 0 : 68, marginVertical: 8 }}
+        <ZoomStage zm={zm} dataSet={{ viewerStage: cur.id }} roomStyle={{ marginHorizontal: phone ? 0 : 68, marginVertical: phone ? 4 : 8 }}
           onRoom={(w, h) => setRoom((r) => (r.w === w && r.h === h ? r : { w, h }))}
           onSwipe={(dx, dy) => {
             const to = swipeTo(dx, dy)
@@ -121,13 +122,13 @@ export function FileViewer() {
           </View>
         </ZoomStage>
         {n > 1 && (
-          <View style={{ height: STRIP + 12 }}>
-            <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", gap: 8, paddingHorizontal: 16, height: STRIP + 12 }}>
+          <View style={{ height: ts + 12 }}>
+            <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", gap: 8, paddingHorizontal: 16, height: ts + 12 }}>
               {v.files.slice(first, last).map((f, k) => {
                 const i = first + k, on = i === index
                 return (
                   <Pressable key={f.id} onPress={() => showInViewer(i)} accessibilityRole="button" accessibilityLabel={t.files.picture(f.name, i + 1, n)} aria-current={on} {...({ dataSet: { viewerThumb: String(i + 1) } } as object)}
-                    style={[{ width: STRIP, height: STRIP, borderRadius: 10, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.08)", opacity: on ? 1 : 0.55 }, on && { boxShadow: "0px 0px 0px 2px #FFFFFF" }, NO_RING]}>
+                    style={[{ width: ts, height: ts, borderRadius: phone ? 8 : 10, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.08)", opacity: on ? 1 : 0.55 }, on && { boxShadow: "0px 0px 0px 2px #FFFFFF" }, NO_RING]}>
                     <Picture file={f} variant={f.thumb ? "thumb" : "full"} eager />
                   </Pressable>
                 )
@@ -155,8 +156,15 @@ function useAbout(v: Viewing, note: Note) {
 }
 
 /** "Open the note": the viewer closes, the note's day opens with the note in sight */
-function OpenNote({ v, note, flex }: { v: Viewing; note: Note; flex?: boolean }) {
+function OpenNote({ v, note, flex, small }: { v: Viewing; note: Note; flex?: boolean; small?: boolean }) {
   const { t, font } = useT()
+  // phones: a small round button beside the note's words, so the picture keeps the room
+  if (small) return (
+    <Pressable onPress={() => { closeViewer(); v.onNote?.(note) }} accessibilityRole="button" accessibilityLabel={t.gallery.openNote} hitSlop={6} {...({ dataSet: { viewerOpenNote: note.id } } as object)}
+      style={({ pressed }) => [{ width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 }, NO_RING]}>
+      <Icon name="notes" size={19} sw={1.6} color="#FFFFFF" />
+    </Pressable>
+  )
   return (
     <Pressable onPress={() => { closeViewer(); v.onNote?.(note) }} accessibilityRole="button" {...({ dataSet: { viewerOpenNote: note.id } } as object)}
       style={({ pressed }) => [{ height: 48, borderRadius: 24, backgroundColor: PAPER.ink, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, paddingHorizontal: 22, opacity: pressed ? 0.8 : 1 }, flex && { flex: 1 }, NO_RING]}>
@@ -218,25 +226,23 @@ function NotePanel({ v, note, top, bottom, download, name, onSave }: { v: Viewin
   )
 }
 
-/** phones: the note in a sheet under the picture: two lines, a tap shows all its words (and a tap again two lines) */
+/** phones: the note in one slim dark row under the picture, so the picture keeps the room: its day, time and tag, its
+ *  first line, and a small round "Open the note" button at the right. A tap on the words shows all of them (again: two lines) */
 function NoteSheet({ v, note, bottom }: { v: Viewing; note: Note; bottom: number }) {
-  const { lang } = useT()
+  const { lang, t } = useT()
   const a = useAbout(v, note)
   const H = useWindowDimensions().height
   const [all, setAll] = useState(false)
   useEffect(() => setAll(false), [note.id])
   const line = [a.stamp, a.tags[0] && `#${a.tags[0]}`].filter(Boolean).join(" · ")
   return (
-    <View {...({ dataSet: { viewerSheet: note.id } } as object)} style={{ backgroundColor: PAPER.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, paddingBottom: bottom + 16, marginTop: 8 }}>
-      <Pressable onPress={() => setAll((x) => !x)} accessibilityRole="button" aria-expanded={all} style={NO_RING}>
-        <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: "#D5D8DD", marginBottom: 10 }} />
-        <Text numberOfLines={1} style={inter(400, 12, { color: PAPER.sub })}>{line}</Text>
-        {!!a.title && <Text numberOfLines={all ? undefined : 1} style={cjk(500, 16, { color: PAPER.ink, marginTop: 6, lineHeight: 22 })}>{a.title}</Text>}
-        {!!a.rest && (all
-          ? <ScrollView style={{ maxHeight: H * 0.4, marginTop: 4 }}><Text selectable style={cjk(400, 14, { color: "#4A4F57", lineHeight: lang === "zh" ? 22 : 20 })}>{a.rest}</Text></ScrollView>
-          : <Text numberOfLines={2} style={cjk(400, 14, { color: "#4A4F57", marginTop: 4, lineHeight: lang === "zh" ? 22 : 20 })}>{a.rest}</Text>)}
+    <View {...({ dataSet: { viewerSheet: note.id } } as object)} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 18, paddingRight: 12, paddingTop: 8, paddingBottom: bottom + 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)" }}>
+      <Pressable onPress={() => setAll((x) => !x)} accessibilityRole="button" aria-expanded={all} style={[{ flex: 1, minWidth: 0 }, NO_RING]}>
+        <Text numberOfLines={1} style={inter(400, 12, { color: QUIET })}>{line}</Text>
+        {!!a.title && <Text numberOfLines={all ? undefined : 1} style={cjk(500, 15, { color: "#FFFFFF", marginTop: 2, lineHeight: 21 })}>{a.title}</Text>}
+        {!!a.rest && all && <ScrollView style={{ maxHeight: H * 0.35, marginTop: 4 }}><Text selectable style={cjk(400, 14, { color: "rgba(255,255,255,0.8)", lineHeight: lang === "zh" ? 22 : 20 })}>{a.rest}</Text></ScrollView>}
       </Pressable>
-      <View style={{ marginTop: 14 }}><OpenNote v={v} note={note} /></View>
+      <OpenNote v={v} note={note} small />
     </View>
   )
 }
