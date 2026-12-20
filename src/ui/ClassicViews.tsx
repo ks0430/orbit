@@ -73,7 +73,7 @@ function StatusPill({ status, onPress }: { status: Status; onPress?: () => void 
 /** the words, then the tags as chips: beside a short note; on a row of their own with the status, or under lists. Never
  *  flex:1 (see Body in DayViews). `strong` = the newest note. A moved note says where it came from on that row, after the
  *  status and the tags, and opens its history under it. A note's files (ui/Files) stand under its words, above that row */
-function Body({ note, h, strong, size = 15 }: { note: Note; h: RowHandlers; strong?: boolean; size?: number }) {
+function Body({ note, h, strong, size = 15, stack }: { note: Note; h: RowHandlers; strong?: boolean; size?: number; /** the tags on a row of their own under the words (Chat in the apps) */ stack?: boolean }) {
   const t = useTheme()
   const text = stripTrailingTags(note.body)
   const inText = new Set(parseTags(text).map((x) => x.toLowerCase()))
@@ -85,7 +85,9 @@ function Body({ note, h, strong, size = 15 }: { note: Note; h: RowHandlers; stro
   const chips = tags.map((x) => <TagChip key={x} tag={x} on={t} solid={strong} />)
   const from = useOrigin(note, undefined, off)
   const files = note.files?.length ? <NoteFiles note={note} inert={off} top={words ? 8 : 2} /> : null
-  if (!files && !note.status && simple && !from.label) return (
+  // beside the words in one wrapping row; not in the apps' Chat: a bubble sized to its words measured that row one line
+  // short on Android, and the next bubble covered the tags
+  if (!files && !note.status && simple && !from.label && !stack) return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 4, flexShrink: 1 }}>{words}{chips}</View>
   )
   return (
@@ -322,7 +324,7 @@ export function ClassicChat({ sessions, traces, h, empty }: { sessions: Session[
                 <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: "flex-end" }}>
                   <Pick note={n} h={h}>
                     <SwipeRow note={n} h={h} place={place} bubble={21}>
-                      <Words acts="left"><Panel smoke={n.id === last} {...box}><Body note={n} size={16} h={h} /></Panel></Words>
+                      <Words acts="left"><Panel smoke={n.id === last} {...box}><Body note={n} size={16} h={h} stack={Platform.OS !== "web"} /></Panel></Words>
                     </SwipeRow>
                   </Pick>
                 </SlideIn>
