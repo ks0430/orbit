@@ -7,11 +7,11 @@
 import { createContext, memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, View, type StyleProp, type ViewInstance, type ViewStyle } from "react-native"
 import { Gesture, GestureDetector, PointerType } from "react-native-gesture-handler"
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated"
+import Animated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated"
 import { useT } from "../lib/lang"
 import type { Note } from "../lib/notes"
 import { drag, HOLD, hintAt, LONG, PULL, pull, release, SLOP, strayed } from "../lib/swipe"
-import { alpha, statusOn } from "../lib/themes"
+import { ACCENT, alpha, statusOn } from "../lib/themes"
 import type { Place } from "../lib/tray"
 import { useDims } from "./compact"
 import { Icon } from "./Icon"
@@ -31,6 +31,11 @@ export type SwipeHandlers = TrayHandlers & {
   reader: boolean
   /** the options open with a long press on an empty part of the note, not with a swipe left */
   press: boolean
+  /** the note just opened from elsewhere (All, Week, Month, Files, a search hit, a trace): it is tinted for a moment so
+   *  the eye finds it. `at` tells two openings of the same note apart */
+  flash?: { id: string; at: number } | null
+  /** apps: the flashed note's row, once drawn (the page scrolls it into sight; the web finds it by data-note) */
+  onFlashRow?: (row: ViewInstance | null) => void
 }
 
 /** while swiping: how far down the hints sit, and whether the note was done when it began */
@@ -77,8 +82,11 @@ export function SwipeRow({ note, h, place, children, style, bubble }: { note: No
     })
   const body = (
     <View ref={me} {...({ dataSet: { note: note.id } } as object)} {...hold} onLayout={(e) => { row.current = e.nativeEvent.layout.height }} style={style}>
+      {!bubble && h.flash?.id === note.id && <Flash key={h.flash.at} onRow={() => h.onFlashRow?.(me.current)} />}
       <Picked on={mine} bubble={bubble} />
       {children}
+      {/* a bubble is opaque: its wash lies over it */}
+      {!!bubble && h.flash?.id === note.id && <Flash key={h.flash.at} bubble={bubble} onRow={() => h.onFlashRow?.(me.current)} />}
     </View>
   )
   return (
@@ -103,6 +111,20 @@ function Tint({ on, bubble, gone }: { on: boolean; bubble?: number; gone: () => 
   const st = useAnimatedStyle(() => ({ opacity: o.value }))
   const y = bubble ? PICK : 2
   return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: -PICK, right: -PICK, top: -y, bottom: -y, borderRadius: bubble ? bubble + PICK : 16, backgroundColor: alpha(th.ink, th.dark ? 0.1 : bubble ? 0.07 : 0.05) }, st]} />
+}
+/** the note just opened onto its day: a soft wash behind it (the picked note's tint, a little stronger; Classic: a light
+ *  accent wash), there from the first frame, held 1.5 s, gone over 0.8 s. A plain fade, so also under reduced motion */
+function Flash({ bubble, onRow }: { bubble?: number; onRow: () => void }) {
+  const th = useTheme()
+  const o = useSharedValue(1)
+  useEffect(() => {
+    onRow()
+    o.value = withDelay(1500, withTiming(0, { duration: 800, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.Never }, undefined), ReduceMotion.Never)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const st = useAnimatedStyle(() => ({ opacity: o.value }))
+  const wash = bubble ? alpha(ACCENT[0], 0.2) : th.classic ? alpha(ACCENT[0], th.dark ? 0.2 : 0.13) : alpha(th.ink, th.dark ? 0.14 : 0.08)
+  const at = bubble ? { left: 0, right: 0, top: 0, bottom: 0, borderRadius: bubble } : { left: -PICK, right: -PICK, top: -2, bottom: -2, borderRadius: 16 }
+  return <Animated.View pointerEvents="none" {...({ dataSet: { flash: "1" } } as object)} style={[{ position: "absolute", backgroundColor: wash }, at, st]} />
 }
 /** how far the tint reaches past the note */
 export const PICK = 6
