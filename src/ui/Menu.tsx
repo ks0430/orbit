@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { Lang } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { useStore } from "../lib/store"
+import { applyNewest, checkForNewest, versionInfo, type CheckResult } from "../lib/appVersion"
 import { alpha, sheetTone, softBox } from "../lib/themes"
 import { usePhone } from "./compact"
 import { AccentCheck, AccentDot, Icon, type IconName } from "./Icon"
@@ -45,6 +46,8 @@ function Lines({ onClose }: { onClose: () => void }) {
   const th = useTheme() // the panel's colours (OnTone)
   const { t, lang, setLang, font } = useT()
   const [account, setAccount] = useState(false)
+  const [about, setAbout] = useState(false)
+  const ver = versionInfo()
   const go = (p: string) => {
     onClose()
     if (p !== path) router.replace(p as any)
@@ -68,6 +71,7 @@ function Lines({ onClose }: { onClose: () => void }) {
       <Icon name="chev" size={13} sw={1.8} color={th.sub} />
     </View>
   )
+  if (about) return <About onBack={() => setAbout(false)} compact={c} />
   if (account) return (
     <View {...({ dataSet: { menu: "account" } } as object)}>
       <SheetTitle>{t.account}</SheetTitle>
@@ -109,6 +113,42 @@ function Lines({ onClose }: { onClose: () => void }) {
       <View {...({ dataSet: { menurow: "account" } } as object)}>
         <Row compact={c} height={H} label={t.account} left={icon("person")} right={value(how, failed)} onPress={() => setAccount(true)} />
       </View>
+      <View {...({ dataSet: { menurow: "version" } } as object)}>
+        <Row compact={c} height={H} label={t.version} left={icon("repeat")} right={value(ver.version === "web" ? ver.build : `${ver.version} · ${ver.build === "built-in" ? t.versionInfo.builtIn : ver.build}`)} onPress={() => setAbout(true)} />
+      </View>
+    </View>
+  )
+}
+
+/** Settings > Version: which version runs, and a check that fetches the newest (apps: download, then restart into it;
+ *  web: reload when a newer build is live) */
+function About({ onBack, compact: c }: { onBack: () => void; compact: boolean }) {
+  const th = useTheme()
+  const { t, font, lang } = useT()
+  const v = versionInfo()
+  const [state, setState] = useState<CheckResult | "checking" | null>(null)
+  const check = async () => { setState("checking"); setState(await checkForNewest()) }
+  const vi = t.versionInfo
+  const line = (k: string, val: string) => (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 }}>
+      <Text style={font(400, 14, { color: th.sub })}>{k}</Text>
+      <Text selectable style={font(500, 14, { color: th.ink, fontVariant: ["tabular-nums"] })}>{val}</Text>
+    </View>
+  )
+  const when = v.at ? v.at.toLocaleString(lang === "zh" ? "zh-CN" : "en-AU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null
+  const said = state === "checking" ? vi.checking : state === "latest" ? vi.latest : state === "ready" ? vi.ready : state === "unavailable" ? vi.unavailable : state === "failed" ? vi.failed : null
+  return (
+    <View {...({ dataSet: { menu: "version" } } as object)}>
+      <SheetTitle>{t.version}</SheetTitle>
+      {v.version !== "web" && line(vi.app, v.version)}
+      {line(vi.build, v.build === "built-in" ? vi.builtIn : v.build)}
+      {when && line(vi.published, when)}
+      {said && <Text {...({ dataSet: { versionstate: state } } as object)} style={font(400, 13, { color: state === "failed" ? th.danger : th.sub, marginTop: 8 })}>{said}</Text>}
+      <Divider gap={14} />
+      {state === "ready"
+        ? <Row compact={c} label={v.version === "web" ? vi.reload : vi.restart} onPress={() => { void applyNewest() }} />
+        : <Row compact={c} label={vi.check} onPress={state === "checking" ? undefined : check} />}
+      <Row compact={c} label={t.back} onPress={onBack} />
     </View>
   )
 }
