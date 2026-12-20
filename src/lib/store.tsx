@@ -8,12 +8,13 @@ import { AppState, Platform } from "react-native"
 import { config } from "./config"
 import { db } from "./db"
 import type { Row } from "./db.types"
-import { demoNotes, demoViews } from "./demo"
+import { demoDays, demoMarks, demoNotes, demoViews } from "./demo"
+import { cleanMark, crossedOn, fromServer, toggledDay, type DayMark, type DayState } from "./marks"
 import { seedDemoFiles } from "./fileIO"
 import { filesSession } from "./fileLinks"
 import { cleanFiles, sameFiles } from "./files"
 import { EMPTY, move, record, what, type Change, type What } from "./history"
-import { markDeleted, moveToDay, newId, renameTag, withStatus, type Note, type NoteFile, type Status, type TagState } from "./notes"
+import { dayKey, markDeleted, moveToDay, newId, renameTag, withStatus, type Note, type NoteFile, type Status, type TagState } from "./notes"
 import { toTomorrow as tomorrowOf } from "./alerts"
 import { onDay, statusRows, withoutPlan, withPlan, withStar, type Plan } from "./plan"
 import { prefs } from "./prefs"
@@ -33,6 +34,20 @@ type Ctx = {
   tags: Record<string, TagState>
   /** the saved views, in their order (lib/views) */
   views: View[]
+  /** the day marks (lib/marks), deleted ones left out */
+  marks: DayMark[]
+  /** the days crossed off (or back) by hand, by dayKey */
+  days: Record<string, DayState>
+  /** the days that passed are crossed off by themselves (a setting of this device, on unless turned off) */
+  crossPast: boolean
+  setCrossPast(on: boolean): void
+  /** is this day (a dayKey) crossed off? */
+  isCrossed(key: string): boolean
+  /** a mark made or changed (one step of the undo history; it syncs). Returns its undo */
+  putMark(m: DayMark): () => void
+  removeMark(id: string): () => void
+  /** a day crossed off, or back */
+  toggleCrossed(key: string): () => void
   /** a view saved, changed or (deleted: true) taken away: not a step of the undo history; it syncs like a note */
   putViews(views: View[]): void
   sync: SyncState
@@ -117,6 +132,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await db.clear("demo")
         await db.put("demo", sample.map((n) => ({ kind: "note", id: n.id, data: n, dirty: false })))
         await db.put("demo", demoViews().map((v) => ({ kind: "view", id: v.id, data: v, dirty: false })))
+        await db.put("demo", [...demoMarks().map((m): Row => ({ kind: "mark", id: m.id, data: m, dirty: false })), ...demoDays().map((d): Row => ({ kind: "day", id: d.id, data: d, dirty: false }))])
         await loadNs("demo")
         return setMode("demo")
       }
@@ -226,6 +242,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (kind === "note") changed.push({ kind, id, data: { id, ...data }, dirty: false })
           else if (kind === "tag") changed.push({ kind, id, data: { name: id, ...data }, dirty: false })
           else if (kind === "view") { const v = mergeView(local?.data as View | undefined, id, data); if (v) changed.push({ kind, id, data: v, dirty: false }) }
+          else if (kind === "mark" || kind === "day") { const x = fromServer(kind, id, data); if (x) changed.push({ kind, id, data: x, dirty: false } as Row) }
         }
         if (changed.length) {
           setRows((prev) => {
@@ -279,6 +296,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const views = useMemo(() => liveViews(Object.values(rows).filter((r) => r.kind === "view").map((r) => r.data as View)), [rows])
   const putViews = useCallback((vs: View[]) => { if (vs.length) put(vs.map((v) => ({ kind: "view", id: v.id, data: v, dirty: true }))) }, [put])
+
+  // ---- day marks ----
+  const marks = useMemo(() => Object.values(rows).filter((r) => r.kind === "mark" && !r.data.deleted).map((r) => r.data as DayMark), [rows])
+  const days = useMemo(() => {
+    const out: Record<string, DayState> = {}
+    for (const r of Object.values(rows)) if (r.kind === "day" && !r.data.deleted) out[r.id] = r.data as DayState
+    return out
+  }, [rows])
+  const [crossPast, setCross] = useState(() => prefs.peek("crossPast") !== "off")
+  useEffect(() => { prefs.get("crossPast").then((v) => setCross(v !== "off")) }, [])
+  const setCrossPast = useCallback((on: boolean) => { setCross(on); prefs.set("crossPast", on ? null : "off") }, [])
+  const todayKey = dayKey(Date.now())
+  const isCrossed = useCallback((key: string) => crossedOn(key, todayKey, days, crossPast), [todayKey, days, crossPast])
+  const putMark = useCallback((m: DayMark) => write([{ kind: "mark", id: m.id, data: cleanMark({ ...m, updated: Date.now() }), dirty: true }]), [write])
+  const removeMark = useCallback((id: string) => {
+    const m = rowsRef.current[`mark:${id}`]?.data as DayMark | undefined
+    return m && !m.deleted ? write([{ kind: "mark", id, data: { ...m, deleted: true, updated: Date.now() }, dirty: true }]) : () => {}
+  }, [write])
+  const toggleCrossed = useCallback((key: string) => {
+    const cur: Record<string, DayState> = {}
+    const r = rowsRef.current[`day:${key}`]
+    if (r && !r.data.deleted) cur[key] = r.data as DayState
+    return write([{ kind: "day", id: key, data: toggledDay(key, dayKey(Date.now()), cur, crossPast, Date.now()), dirty: true }])
+  }, [write, crossPast])
 
   const noteRow = (n: Note): Row => ({ kind: "note", id: n.id, data: n, dirty: true })
   const get = (id: string) => rowsRef.current[`note:${id}`]?.data as Note | undefined
@@ -417,7 +458,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const undo = useCallback(() => back("undo"), [back]), redo = useCallback(() => back("redo"), [back])
   const value: Ctx = {
-    mode, email: tokens?.email ?? "", via: tokens?.via, notes, tags, views, putViews, sync, lastAdded,
+    mode, email: tokens?.email ?? "", via: tokens?.via, notes, tags, views, putViews, marks, days, crossPast, setCrossPast, isCrossed, putMark, removeMark, toggleCrossed, sync, lastAdded,
     add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, setPlan, setStar, moveToToday, toTomorrow, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
   }
   return <C.Provider value={value}>{children}</C.Provider>

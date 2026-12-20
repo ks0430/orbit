@@ -3,6 +3,7 @@
  * 6 – 15 Dec 2026 (its "today" is Tue 15 Dec), and a few things planned for the days after: appointments with a time,
  * bills that repeat (with reminder alerts), two important notes. Never synced (the "demo" namespace has no account).
  */
+import type { DayMark, DayState } from "./marks"
 import type { Note, NoteFile, Status } from "./notes"
 import type { View } from "./views"
 
@@ -176,4 +177,23 @@ export function demoViews(): View[] {
     { id: "demo-trading", name: "Trading", filter: { tags: ["B点", "Risk", "scanner", "Luk访谈"], statuses: [], star: false }, span: "month", order: 0, updated: t },
     { id: "demo-todos", name: "To-dos", filter: { tags: [], statuses: ["todo", "doing"], star: false }, order: 1, updated: t },
   ]
+}
+
+/** the demo's day marks (lib/marks): the Xmas break across the year's end in the default green, Christmas and a few
+ *  one-day ones, two of them past (crossed off by themselves), one an emoji, one in a colour of its own */
+export function demoMarks(): DayMark[] {
+  const t = new Date(2026, 11, 10, 9).getTime()
+  return [
+    { id: "dm-break", name: "Xmas break", icon: "tree", from: "2026-12-24", to: "2027-01-03", updated: t },
+    { id: "dm-xmas", name: "Christmas", icon: "gift", from: "2026-12-25", yearly: true, updated: t },
+    { id: "dm-mum", name: "Mum’s birthday", icon: "cake", color: "#B9707A", from: "2026-12-12", yearly: true, updated: t },
+    { id: "dm-gym", name: "Gym", icon: "gym", from: "2026-12-08", updated: t },
+    { id: "dm-work", name: "Last work day", icon: "work", from: "2026-12-18", updated: t },
+    { id: "dm-blood", name: "Blood test", icon: "medical", color: "#5B7DB1", from: "2026-12-30", updated: t },
+    { id: "dm-nye", name: "New Year’s Eve", icon: "🥂", from: "2026-12-31", updated: t },
+  ]
+}
+/** days crossed off (or back) by hand: none to start with, the past ones are crossed by themselves */
+export function demoDays(): DayState[] {
+  return []
 }

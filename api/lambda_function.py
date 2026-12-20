@@ -20,6 +20,11 @@ Storage: DynamoDB table `orbit` (on demand), partition key `pk`, sort key `sk`.
   pk="user#<sub>"  sk="tag#<name>"  state ("keep" | "archived"), merged_into, color ("#RRGGBB", optional), updated, deleted
   pk="user#<sub>"  sk="view#<id>"   a saved view: name, filter {tags: [names], statuses: ["todo" | "doing" | "done" | "none"],
                                     star: bool}, span ("day" | "week" | "month" | "all", optional), order, updated, deleted
+  pk="user#<sub>"  sk="mark#<id>"   a day mark (an icon and a short name on a calendar day): name, icon (a line icon's key or
+                                    one emoji), color ("#RRGGBB", optional), from (day "YYYY-MM-DD"), to (its last day, optional:
+                                    several days), yearly (true only: it comes back every year), updated, deleted
+  pk="user#<sub>"  sk="day#<YYYY-MM-DD>"   a day crossed off by hand: crossed (true, or false = not crossed though it has
+                                    passed; absent = as the app's own setting says), updated, deleted
   pk="user#<sub>"  sk="profile"     email, first_seen
   pk="user#<sub>"  sk="settings"    emailAlerts (bool, absent = on), tz (IANA time zone), lang ("en" | "zh"), updated
   pk="user#<sub>"  sk="sent#<note id>#<ms>"   an alert email that went out (api/alerts.py), so it goes once
@@ -79,7 +84,12 @@ NOTE_FIELDS = {"body", "created", "updated", "deleted", "status", "at", "log", "
 ALERTS = {"day", "1h", "1d", "1w"}
 TAG_FIELDS = {"state", "merged_into", "color", "updated", "deleted"}
 VIEW_FIELDS = {"name", "filter", "span", "order", "updated", "deleted"}
-KINDS = ("note", "tag", "view")
+MARK_FIELDS = {"name", "icon", "color", "from", "to", "yearly", "updated", "deleted"}
+DAY_FIELDS = {"crossed", "updated", "deleted"}
+KINDS = ("note", "tag", "view", "mark", "day")
+MAX_MARK_NAME = 60
+MAX_ICON = 16  # a line icon's key, or one emoji (a flag or a family is several code points)
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 SPANS = {"day", "week", "month", "all"}
 VIEW_STATUSES = ("todo", "doing", "done", "none")
 MAX_VIEW_NAME = 60
@@ -238,9 +248,53 @@ def _clean_view(c):
     return out
 
 
+def _hex(v):
+    return isinstance(v, str) and len(v) == 7 and v[0] == "#" and all(ch in "0123456789abcdefABCDEF" for ch in v[1:])
+
+
+def _day(v):
+    """a day as "YYYY-MM-DD", or None"""
+    return v if isinstance(v, str) and _DAY.fullmatch(v) else None
+
+
+def _plain(v, most):
+    """words without control or invisible characters, trimmed, at most `most` characters"""
+    s = v if isinstance(v, str) else ""
+    s = "".join(ch for ch in s if unicodedata.category(ch)[0] != "C" or ch == "\u200d" or ch == "\ufe0f")
+    return s.strip()[:most]
+
+
+def _clean_mark(c):
+    out = {"name": _plain(c.get("name"), MAX_MARK_NAME), "icon": _plain(c.get("icon"), MAX_ICON)}
+    if _hex(c.get("color")):
+        out["color"] = c["color"]
+    start, end = _day(c.get("from")), _day(c.get("to"))
+    out["from"] = start or ""
+    if start and end and end > start:
+        out["to"] = end
+    if c.get("yearly") is True:
+        out["yearly"] = True
+    out["updated"] = int(c.get("updated") or 0)
+    out["deleted"] = bool(c.get("deleted", False))
+    return out
+
+
+def _clean_day(c):
+    out = {}
+    if isinstance(c.get("crossed"), bool):
+        out["crossed"] = c["crossed"]
+    out["updated"] = int(c.get("updated") or 0)
+    out["deleted"] = bool(c.get("deleted", False))
+    return out
+
+
 def _clean(kind, c):
     if kind == "view":
         return _clean_view(c)
+    if kind == "mark":
+        return _clean_mark(c)
+    if kind == "day":
+        return _clean_day(c)
     fields = NOTE_FIELDS if kind == "note" else TAG_FIELDS
     out = {k: v for k, v in c.items() if k in fields}
     if kind == "note":
@@ -266,8 +320,7 @@ def _clean(kind, c):
         if isinstance(alert, str) and alert in ALERTS and at is not None:  # an alert rings on the note's day
             out["alert"] = alert
     else:
-        color = out.get("color")
-        if not (isinstance(color, str) and len(color) == 7 and color[0] == "#" and all(ch in "0123456789abcdefABCDEF" for ch in color[1:])):
+        if not _hex(out.get("color")):
             out.pop("color", None)
     out["updated"] = int(out.get("updated") or 0)
     out["deleted"] = bool(out.get("deleted", False))
@@ -468,7 +521,11 @@ def sync(pk, body):
         kind, id_ = c.get("kind"), str(c.get("id", ""))
         if kind not in KINDS or not id_ or len(id_) > 200:
             continue
+        if kind == "day" and not _day(id_):  # a day is known by its date
+            continue
         item = _clean(kind, c)
+        if kind == "mark" and not item["from"] and not item["deleted"]:  # a mark stands on a day
+            continue
         item["updated"] = min(item["updated"], now + 60000)  # no notes from the far future
         if _put_newer(pk, f"{kind}#{id_}", item):
             accepted += 1

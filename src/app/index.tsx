@@ -8,7 +8,7 @@
  *  In Day a swipe belongs to the note under it (ui/NoteRow); in Week and Month it changes the date. */
 import * as Clipboard from "expo-clipboard"
 import { router, useLocalSearchParams } from "expo-router"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type ViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, runOnJS } from "react-native-reanimated"
@@ -39,7 +39,8 @@ import { FilesView, type FilesHandle } from "../ui/FilesView"
 import { Enter } from "../ui/Enter"
 import { Backdrop } from "../ui/Backdrop"
 import { Calendar } from "../ui/Calendar"
-import { MonthView, WeekView, type MonthHandle } from "../ui/CalendarViews"
+import { DayMarksRow, MonthView, WeekView, type MonthHandle } from "../ui/CalendarViews"
+import { MarkSheet, type MarkAt } from "../ui/MarkSheet"
 import { ASIDE, useDims } from "../ui/compact"
 import { Composer } from "../ui/Composer"
 import { bubbleMax, DayChat, DayList, DaySessions, DayTags, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
@@ -100,6 +101,7 @@ export default function Timeline() {
   const [popTop, setPopTop] = useState<number | null>(null)
   const [textOf, setTextOf] = useState<Note | null>(null) // "Select text": this note's words on a page of their own
   const [planning, setPlanning] = useState<string | null>(null) // "Date & repeat": the note whose sheet is open
+  const [markAt, setMarkAt] = useState<MarkAt | null>(null) // a day's marks sheet (lib/marks): the day, and the mark to change
   const tray = picked?.place.key ?? null
   const press = useTrayOpen() === "press" // they open with a long press on an empty part of the note, not a swipe left
   const [search, setSearch] = useState<string | null>(null)
@@ -518,8 +520,21 @@ export default function Timeline() {
         if (scope === "month") monthCtl.current?.toDay(d)
       }} />
   ) : null
+  const onMark = useCallback((d: number, id?: string) => { Keyboard.dismiss(); setTray(null); setMarkAt({ day: d, id }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // the date's menu: the calendar, then a mark for the day shown (Day; elsewhere the day the page stands on)
+  const dateMenuBody = dateMenu ? (
+    <>
+      {calendar}
+      <Pressable onPress={() => { setDateMenu(false); onMark(date) }} accessibilityRole="button" {...({ dataSet: { datemark: dayKey(date) } } as object)}
+        style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 9, minHeight: 42, marginTop: 4, borderTopWidth: 1, borderTopColor: th.hair, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+        <Icon name="plus" size={14} sw={1.7} color={th.sub} />
+        <Text style={(lang === "zh" ? cjk : inter)(500, 14, { color: th.ink })}>{t.marks.markFor(dates.dayBar(lang, date, dayKey(date) === dayKey(today)))}</Text>
+      </Pressable>
+    </>
+  ) : null
+  const dayMarks = scope === "day" && s.marks.length > 0 ? <DayMarksRow marks={s.marks} day={date} crossed={s.isCrossed(dayKey(date))} onMark={onMark} plus={false} /> : null
   // web: ← and → like ‹ and ›, unless the keys have something else to do
-  const idle = search == null && !selected && !tray && !dateMenu && !vs.panel && !viewMenu && !menu && !planning
+  const idle = search == null && !selected && !tray && !dateMenu && !vs.panel && !viewMenu && !menu && !planning && !markAt
   const step = useRef(move)
   step.current = move
   useEffect(() => {
@@ -650,8 +665,8 @@ export default function Timeline() {
           {away && <View style={{ marginLeft: 8, marginRight: classic ? 0 : 12 }}><TodayButton onPress={goToday} /></View>}
         </View>
       )}
-      {phone ? <Drop open={dateMenu} onClose={() => setDateMenu(false)} top={top + (classic ? CLASSIC_BAR + 4 : barH)}>{calendar}</Drop>
-        : <Popover open={dateMenu} onClose={() => setDateMenu(false)} width={336} pad={16} light origin="top left" at={{ top: top + 62, left: Math.max(8, Math.min(winW - 344, columnLeft(winW) + (classic ? 18 : EDGE) + dateX - 10)) }}>{calendar}</Popover>}
+      {phone ? <Drop open={dateMenu} onClose={() => setDateMenu(false)} top={top + (classic ? CLASSIC_BAR + 4 : barH)}>{dateMenuBody}</Drop>
+        : <Popover open={dateMenu} onClose={() => setDateMenu(false)} width={336} pad={16} light origin="top left" at={{ top: top + 62, left: Math.max(8, Math.min(winW - 344, columnLeft(winW) + (classic ? 18 : EDGE) + dateX - 10)) }}>{dateMenuBody}</Popover>}
       {!phone && <Menu open={menu} onClose={() => setMenu(false)} />}
       <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={pickView} right={layoutRight}
         items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: view === k }))} />
@@ -660,6 +675,7 @@ export default function Timeline() {
       <FileViewer />
       {sheet && <NoteSheet at={pickedAt} h={h} onClose={() => setTray(null)} />}
       {planSheet}
+      <MarkSheet at={markAt} onClose={() => setMarkAt(null)} onOpen={setMarkAt} />
 
       <GestureDetector gesture={swipe} touchAction="pan-y">
         <View ref={area} style={{ flex: 1 }} onLayout={(e) => {
@@ -672,7 +688,7 @@ export default function Timeline() {
           {/* Month scrolls by itself, month after month: it stands in the page's own scroller's place */}
           {scope === "month" ? (
             <Enter key="month" duration={160} layer={false} style={{ flex: 1 }}>
-              <MonthView ctl={monthCtl} byDay={byDay} ghosts={ghosts} date={date} today={today} onDay={openDay} onAdd={addOn} onMonth={setMonthAt} empty={viewName ? t.saved.emptyDay(viewName) : narrowed ? noMatch : t.emptyDay}
+              <MonthView ctl={monthCtl} byDay={byDay} ghosts={ghosts} date={date} today={today} onDay={openDay} onAdd={addOn} marks={s.marks} crossed={s.isCrossed} onMark={onMark} onMonth={setMonthAt} empty={viewName ? t.saved.emptyDay(viewName) : narrowed ? noMatch : t.emptyDay}
                 pad={{ x: padX, top: padTop, bottom: padBottom }} onPick={(d) => { setDir(0); setWantSession(null); setDate(d) }} />
             </Enter>
           ) : (
@@ -706,8 +722,9 @@ export default function Timeline() {
                 {/* switching view / day unmounts every row at once: skip their per-row exit fades (they are only meant
                     for deleting a note) — on iOS a mass of exit animations here crashed Expo Go */}
                 <LayoutAnimationConfig skipExiting>
+                {dayMarks}
                 {day && notesView}
-                {scope === "week" && <WeekView byDay={byDay} ghosts={ghosts} date={date} today={today} room={areaH - padTop - padBottom} onDay={openDay} onAdd={addOn} />}
+                {scope === "week" && <WeekView byDay={byDay} ghosts={ghosts} date={date} today={today} room={areaH - padTop - padBottom} onDay={openDay} onAdd={addOn} marks={s.marks} crossed={s.isCrossed} onMark={onMark} />}
                 {scope === "all" && <AllView notes={filtered} today={today} h={h} onDay={openDay} onMonth={openMonth} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
                 {scope === "files" && <FilesView ctl={filesCtl} notes={filtered} today={today} onDay={openDay} view={viewName} narrowed={narrowed} onShowAll={() => vs.setFilter(NO_FILTER)} />}
                 </LayoutAnimationConfig>

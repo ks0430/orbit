@@ -19,42 +19,53 @@ import { cjk, inter, NO_RING } from "./theme"
 export function ColourSwatches({ tag, onPicked, size = 24 }: { tag: string; onPicked?: () => void; size?: number }) {
   const s = useStore()
   const { t } = useT()
+  const tone = useSheetTone()
+  const current = useTagColor()(tag)
+  const items: { c: string | undefined; name: string }[] = [{ c: undefined, name: t.colourDefault }, ...TAG_COLORS.map((c, i) => ({ c, name: t.colourNames[i] }))]
+  return (
+    <Swatches items={items} current={current} size={size} label={(name) => t.colourFor(tag, name)} onPick={(c) => { s.setTagColor(tag, c); onPicked?.() }}
+      preview={(hex) => <TagChip tag={tag} on={tone} size={13.5} colour={hex} maxWidth={100} />} />
+  )
+}
+
+/** a row of colours to pick one from (`c` undefined = the default one, drawn as `fallback` or a grey "#"), a custom one
+ *  when the current colour is none of them, and "+" for any other (CustomColour). Tags and day marks pick with it */
+export function Swatches({ items, current, onPick, size = 24, label, preview, fallback }: {
+  items: { c: string | undefined; name: string }[]; current: string | undefined; onPick: (c: string | undefined) => void; size?: number
+  label: (name: string) => string; preview?: (hex: string) => ReactNode; /** what the default looks like (else a grey "#") */ fallback?: string
+}) {
+  const { t } = useT()
   const th = useTheme()
   const tone = useSheetTone()
   const winW = useWindowDimensions().width
-  const current = useTagColor()(tag)
   const [custom, setCustom] = useState(false)
-  const isCustom = !!current && !TAG_COLORS.some((c) => c.toLowerCase() === current.toLowerCase())
-  const items: { c: string | undefined; name: string }[] = [
-    { c: undefined, name: t.colourDefault }, ...TAG_COLORS.map((c, i) => ({ c, name: t.colourNames[i] })),
-    ...(isCustom ? [{ c: current, name: t.colourCustom }] : []),
-  ]
+  const isCustom = !!current && !items.some((x) => (x.c ?? "").toLowerCase() === current.toLowerCase())
+  const all = [...items, ...(isCustom ? [{ c: current, name: t.colourCustom }] : [])]
   return (
     <View style={{ flexShrink: 1 }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: winW < 380 ? 8 : 10, rowGap: 10 }}>
-        {items.map(({ c, name }) => {
+        {all.map(({ c, name }) => {
           const on = (c ?? "").toLowerCase() === (current ?? "").toLowerCase()
           const inner = on ? size - 10 : size - 6
           return (
-            <Pressable key={c ?? "default"} onPress={() => { s.setTagColor(tag, c); setCustom(false); onPicked?.() }} hitSlop={4}
-              accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t.colourFor(tag, name)}
+            <Pressable key={c ?? "default"} onPress={() => { onPick(c); setCustom(false) }} hitSlop={4}
+              accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label(name)} {...({ dataSet: { swatch: c ?? "default" } } as object)}
               style={[{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", borderWidth: on ? 1.5 : 0, borderColor: th.ink }, NO_RING]}>
-              <View style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: c ?? tone.sub, alignItems: "center", justifyContent: "center" }}>
-                {!c && <Text style={inter(600, inner * 0.62, { color: tone.bg, lineHeight: inner })}>#</Text>}
+              <View style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: c ?? fallback ?? tone.sub, alignItems: "center", justifyContent: "center" }}>
+                {!c && !fallback && <Text style={inter(600, inner * 0.62, { color: tone.bg, lineHeight: inner })}>#</Text>}
               </View>
             </Pressable>
           )
         })}
-        <Pressable onPress={() => setCustom((x) => !x)} hitSlop={4} accessibilityRole="button" accessibilityState={{ expanded: custom }} accessibilityLabel={t.colourMore}
+        <Pressable onPress={() => setCustom((x) => !x)} hitSlop={4} accessibilityRole="button" accessibilityState={{ expanded: custom }} accessibilityLabel={t.colourMore} {...({ dataSet: { swatch: "more" } } as object)}
           style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderStyle: "dashed", borderColor: custom ? th.ink : tone.sub,
             alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
           <Icon name="plus" size={size * 0.55} color={custom ? th.ink : tone.sub} />
         </Pressable>
       </View>
       {custom && (
-        <CustomColour initial={current ?? TAG_COLORS[0]} onCancel={() => setCustom(false)}
-          preview={(hex) => <TagChip tag={tag} on={tone} size={13.5} colour={hex} maxWidth={100} />}
-          onSave={(hex) => { s.setTagColor(tag, hex); setCustom(false); onPicked?.() }} />
+        <CustomColour initial={current ?? items.find((x) => x.c)?.c ?? TAG_COLORS[0]} onCancel={() => setCustom(false)} preview={preview}
+          onSave={(hex) => { onPick(hex); setCustom(false) }} />
       )}
     </View>
   )

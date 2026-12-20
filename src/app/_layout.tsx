@@ -51,6 +51,10 @@ function useWebHead() {
       "[data-acts]{opacity:0;transform:scale(0);transition:opacity .14s ease .45s,transform 0s .6s}",
       "[data-scroller]:has([data-note]:hover) [data-note]:not(:hover) [data-acts]{transition:opacity .1s ease .12s,transform 0s .22s}",
       "[data-acts]:has(:focus-visible){opacity:1;transform:none;transition:none}",
+      // a day's "Mark" (ui/CalendarViews): only under the mouse
+      "[data-markhover]{opacity:0;pointer-events:none;transition:opacity .12s ease}",
+      "[data-markhover]:focus-visible{opacity:1;pointer-events:auto}",
+      "@media (hover:hover) and (pointer:fine){[data-cell]:hover [data-markhover],[data-col]:hover [data-markhover]{opacity:1;pointer-events:auto}[data-cell]:hover [data-markhead]{padding-right:54px}}",
       "@media (hover:hover) and (pointer:fine){[data-note]:hover [data-acts]{opacity:1;transform:none;transition:opacity .14s ease .04s}}",
       // a note being dragged to the left with the mouse
       "[data-dragging],[data-dragging] *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}",

@@ -47,7 +47,7 @@ class SyncViews(unittest.TestCase):
     def test_a_view_comes_back_to_another_device(self):
         res = self.sync([VIEW])
         self.assertEqual(res["accepted"], 1)
-        self.assertEqual(res["kinds"], ["note", "tag", "view"])
+        self.assertEqual(res["kinds"][:3], ["note", "tag", "view"])
         back = {r["id"]: r for r in self.sync([])["changes"]}["v1"]
         self.assertEqual((back["kind"], back["name"], back["span"], back["filter"]["tags"]), ("view", "Trading", "month", ["B点", "Risk"]))
 

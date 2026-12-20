@@ -9,8 +9,8 @@ import type { Repeat } from "./notes"
 
 export type Lang = "en" | "zh"
 
-const WHAT_EN: Record<What, string> = { add: "new note", delete: "delete", restore: "restore", edit: "edit", status: "status", move: "move", tag: "tag change", plan: "date & repeat", star: "important" }
-const WHAT_ZH: Record<What, string> = { add: "新笔记", delete: "删除", restore: "恢复", edit: "修改", status: "状态", move: "移动", tag: "标签设置", plan: "日期与重复", star: "重要" }
+const WHAT_EN: Record<What, string> = { add: "new note", delete: "delete", restore: "restore", edit: "edit", status: "status", move: "move", tag: "tag change", plan: "date & repeat", star: "important", mark: "day mark" }
+const WHAT_ZH: Record<What, string> = { add: "新笔记", delete: "删除", restore: "恢复", edit: "修改", status: "状态", move: "移动", tag: "标签设置", plan: "日期与重复", star: "重要", mark: "日期标记" }
 
 /** zh* (zh-CN, zh-Hans, zh-TW…) → "zh", anything else → "en" (first preferred language wins) */
 export function detectLang(locales: readonly (string | undefined | null)[]): Lang {
@@ -190,6 +190,16 @@ const en = {
     unit: (u: "day" | "week" | "month", n: number) => (n === 1 ? u : `${u}s`),
     less: "Fewer", more: "More",
     setFor: (day: string) => `Set for ${day}`, removed: "Date and repeat removed", nextOn: (day: string) => `Done. Next one: ${day}`,
+  },
+  // day marks (lib/marks): an icon and a name on a calendar day, crossing days off
+  marks: {
+    markDay: "Mark this day", markFor: (day: string) => `Mark ${day}`, hover: "Mark", newMark: "New mark", add: "Add a mark",
+    icons: "Icons", emoji: "Emoji", typeEmoji: "Or type any emoji", name: "Name", namePlaceholder: "e.g. Christmas",
+    colour: "Colour", until: "Until", sameDay: "Same day", everyYear: "Every year",
+    crossOff: "Cross off", uncross: "Take back the cross-off", remove: "Remove", crossPast: "Cross off the days that passed",
+    when: (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 0 ? `in ${n} days` : `${-n} days ago`),
+    to: (day: string) => `to ${day}`, saved: "Mark saved", removed: "Mark removed", crossed: "Crossed off", uncrossed: "No longer crossed off",
+    crossedOff: "crossed off", edit: (name: string) => `Change the mark ${name}`, defaultGreen: "Green (the first one)",
   },
   // reminder alerts (lib/alerts): the sheet's ALERT row, the phone's notification, the email switch
   alert: {
@@ -537,6 +547,15 @@ const zh: Strings = {
     unit: (u) => (u === "day" ? "天" : u === "week" ? "周" : "个月"),
     less: "减少", more: "增加",
     setFor: (day) => `已定在 ${day}`, removed: "已移除日期与重复", nextOn: (day) => `已完成。下一次：${day}`,
+  },
+  marks: {
+    markDay: "标记这一天", markFor: (day) => `标记 ${day}`, hover: "标记", newMark: "新标记", add: "加一个标记",
+    icons: "图标", emoji: "表情", typeEmoji: "或输入任意表情", name: "名称", namePlaceholder: "例如：圣诞节",
+    colour: "颜色", until: "直到", sameDay: "当天", everyYear: "每年",
+    crossOff: "划掉", uncross: "取消划掉", remove: "移除", crossPast: "自动划掉已过去的日子",
+    when: (n) => (n === 0 ? "今天" : n === 1 ? "明天" : n === -1 ? "昨天" : n > 0 ? `${n} 天后` : `${-n} 天前`),
+    to: (day) => `至 ${day}`, saved: "已保存标记", removed: "已移除标记", crossed: "已划掉", uncrossed: "已取消划掉",
+    crossedOff: "已划掉", edit: (name) => `修改标记 ${name}`, defaultGreen: "绿色（默认）",
   },
   alert: {
     label: "提醒", none: "不提醒", day: "当天", "1h": "提前 1 小时", "1d": "提前 1 天", "1w": "提前 1 周",

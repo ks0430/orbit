@@ -1,14 +1,15 @@
 /** undo and redo for everything the user changes (pure): each change is one step, a list of rows before and after it.
  *  Kept for as long as the app is open; changes that arrive from other devices are not steps. */
 import type { Row } from "./db.types"
+import type { DayMark, DayState } from "./marks"
 import { shownAt, type Note, type TagState } from "./notes"
 
-export type Data = Note | TagState
+export type Data = Note | TagState | DayMark | DayState
 /** `before` undefined = the row did not exist yet */
 export type Change = { kind: Row["kind"]; id: string; before?: Data; after: Data }
 export type Step = { id: number; changes: Change[] }
 export type History = { past: Step[]; future: Step[] }
-export type What = "add" | "delete" | "restore" | "edit" | "status" | "move" | "tag" | "plan" | "star"
+export type What = "add" | "delete" | "restore" | "edit" | "status" | "move" | "tag" | "plan" | "star" | "mark"
 
 export const EMPTY: History = { past: [], future: [] }
 export const MAX_STEPS = 100
@@ -16,7 +17,7 @@ export const MAX_STEPS = 100
 /** the same content, whenever it was written. Where a note stands (`at`), how long its log is and which files it has
  *  are content too: moving a note to today or taking a file off changes neither its words nor its status */
 export function same(a: Data | undefined, b: Data | undefined): boolean {
-  const key = (d: any) => JSON.stringify(!d || d.deleted ? null : [d.body, d.status, d.state, d.color, d.merged_into, d.at, d.log?.length || null, d.files?.map((f: { id: string }) => f.id).join() || null, d.timed, d.repeat, d.star].map((x) => x ?? null))
+  const key = (d: any) => JSON.stringify(!d || d.deleted ? null : [d.body, d.status, d.state, d.color, d.merged_into, d.at, d.log?.length || null, d.files?.map((f: { id: string }) => f.id).join() || null, d.timed, d.repeat, d.star, d.name, d.icon, d.from, d.to, d.yearly, d.crossed].map((x) => x ?? null))
   return key(a) === key(b)
 }
 
@@ -58,6 +59,7 @@ export function move(h: History, dir: "undo" | "redo", now: (kind: Row["kind"], 
 export function what(step: Step): What {
   const c = step.changes[0], a = c.before as Note | undefined, b = c.after as Note
   if (c.kind === "tag") return "tag"
+  if (c.kind === "mark" || c.kind === "day") return "mark"
   if (b.deleted) return "delete"
   if (!a) return "add"
   if (a.deleted) return "restore"
