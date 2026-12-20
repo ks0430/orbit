@@ -94,6 +94,18 @@ export default function Timeline() {
   const [wantSession, setWantSession] = useState<string | null>(params.session ?? null)
   // a note picked in Week or Month: its day opens with that note in sight (`landAt` while the day is landing)
   const wantNote = useRef<string | null>(null), landAt = useRef<string | null>(null)
+  // that note is tinted for a moment when its day opens (ui/NoteRow: Flash); apps: its row, to scroll it into sight
+  const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
+  const flashRow = useRef<ViewInstance | null>(null)
+  const [seek, setSeek] = useState(0) // a note asked for: the page lands again (also when its day is the one on the page)
+  useEffect(() => { if (!flash) return; const k = setTimeout(() => setFlash(null), 2600); return () => clearTimeout(k) }, [flash])
+  /** the note `id` is to be found on the day that opens next: in sight, and tinted */
+  const findNote = (id: string | null) => {
+    wantNote.current = id
+    flashRow.current = null
+    setFlash(id ? { id, at: Date.now() } : null)
+    if (id) setSeek((k) => k + 1)
+  }
   const [draft, setDraft] = useState("")
   const [editing, setEditing] = useState<Note | null>(null)
   const att = useAttachments() // the files chosen for the note being written (or edited)
@@ -151,6 +163,16 @@ export default function Timeline() {
       atBottom.current = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 48
       return
     }
+    // apps: the same, measured on the screen (the row tells where it is once it is drawn)
+    const row = flashRow.current, box = area.current
+    if (!web && landAt.current && row && box) {
+      row.measureInWindow((_x, y, _w, rh) => box.measureInWindow((_bx, by, _bw, bh) => {
+        const to = Math.max(0, at.current.y + y - by - padTop - Math.max(16, Math.min(140, (bh - padTop - rh) / 3)))
+        scroll.current?.scrollTo({ y: to, animated: false })
+        atBottom.current = false
+      }))
+      return
+    }
     if (toEnd) scroll.current?.scrollToEnd({ animated: false })
     else scroll.current?.scrollTo({ y: 0, animated: false })
   }
@@ -163,7 +185,7 @@ export default function Timeline() {
     land()
     const raf = requestAnimationFrame(land)
     return () => cancelAnimationFrame(raf)
-  }, [shown, view, scope, search == null]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, view, scope, search == null, seek]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (Platform.OS !== "web") return
     const stop = () => { landUntil.current = 0 }
@@ -404,6 +426,7 @@ export default function Timeline() {
       const to = startOfDay(x.to)
       Keyboard.dismiss()
       setDir(to > date ? 1 : -1)
+      findNote(x.note.id)
       setWantSession(toSessions(notesOnDay(all, to)).find((ss) => ss.notes.some((n) => n.id === x.note.id))?.id ?? null)
       setDate(to)
     },
@@ -413,6 +436,12 @@ export default function Timeline() {
     onPlan: (n) => { setTray(null); setPlanning(n.id) },
     onStar: (n) => s.setStar(n.id, !n.star),
     onCopy: (n) => { setTray(null); rememberCopy(n.body); Clipboard.setStringAsync(unmark(n.body)); toast(t.copied) },
+    flash,
+    onFlashRow: (row) => {
+      if (web || !row || flash?.id !== landAt.current) return
+      flashRow.current = row
+      if (Date.now() < landUntil.current) land()
+    },
   }
   // the rows get one lasting set of handlers, so typing in the composer does not draw every note again
   const act = useRef(handlers)
@@ -421,7 +450,7 @@ export default function Timeline() {
     const out: any = {}
     for (const k of Object.keys(act.current) as (keyof RowHandlers)[]) out[k] = typeof act.current[k] === "function" ? (...a: unknown[]) => (act.current[k] as any)(...a) : act.current[k]
     return out as RowHandlers
-  }, [s.lastAdded, selSet, tray, reader, press, recentTags])
+  }, [s.lastAdded, selSet, tray, reader, press, recentTags, flash])
 
   // ---- the date (phones, Day: the big title block, later the bar; otherwise the bar) ----
   const isToday = dayKey(date) === dayKey(today)
@@ -507,7 +536,7 @@ export default function Timeline() {
   const openDay = (day: number, note?: Note) => {
     Keyboard.dismiss()
     setDir(0)
-    wantNote.current = note?.id ?? null
+    findNote(note?.id ?? null)
     setWantSession(note ? toSessions(notesOnDay(all, day)).find((ss) => ss.notes.some((n) => n.id === note.id))?.id ?? null : null)
     setScope("day")
     setDate(day)
@@ -631,7 +660,7 @@ export default function Timeline() {
   if (search != null) return (
     <Screen balls="list">
       <SearchPanel q={search} setQ={setSearch} results={results} within={viewName ? t.saved.inView(viewName) : narrowed ? t.saved.filtered : undefined} onClose={() => setSearch(null)} textW={textW ?? (aside && th.element ? colW - ASIDE : phone ? undefined : 720)}
-        onPick={(n) => { setSearch(null); setDir(0); setScope("day"); setDate(startOfDay(shownAt(n))); setView("list") }} />
+        onPick={(n) => { setSearch(null); setDir(0); findNote(n.id); setScope("day"); setDate(startOfDay(shownAt(n))); setView("list") }} />
     </Screen>
   )
 
