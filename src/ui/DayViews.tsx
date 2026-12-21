@@ -10,11 +10,12 @@ import { STATUS_PHASE } from "../lib/moon"
 import { anyTime, hhmm, parseTags, stripTrailingTags, tracesBySession, withTraces, type Note, type Session, type Status, type TagGroup, type Trace } from "../lib/notes"
 import { clock } from "../lib/plan"
 import { plain } from "../lib/rich"
+import { contrast } from "../lib/colour"
 import { mix, statusOn, type Tone } from "../lib/themes"
 import type { Place } from "../lib/tray"
 import { useDims } from "./compact"
 import { NoteFiles } from "./Files"
-import { Glass, Surface } from "./Glass"
+import { BUBBLE_DATA, Glass, Surface } from "./Glass"
 import { Icon, Phase } from "./Icon"
 import { TraceLine, TracePress, TraceWords, useOrigin } from "./Moved"
 import { QUIET, SOLID, useWordsSelectable } from "./hold"
@@ -479,8 +480,6 @@ export const bubbleMax = (winW: number, phone: boolean, pad: number): number => 
   const col = Math.min(winW, COLUMN_MAX) - 2 * pad
   return Math.round(phone ? col * 0.88 : Math.min(col * 0.8, col - 122))
 }
-/** opaque bubbles; the newest one in the inverse colour with a thin line of the page around it, so it never merges with
- *  a dark element behind it */
 /** what is in a bubble: the words, then the status and (a moved note) where it came from, on one quiet line */
 function Said({ note: n, tone, h }: { note: Note; tone: Tone; h: RowHandlers }) {
   const from = useOrigin(n, tone, !!h.selected)
@@ -507,8 +506,12 @@ export function DayChat({ sessions, traces, h, empty }: { sessions: Session[]; t
   const photo = t.bgMode === "photo"
   const trace = (x: Trace) => <Animated.View key={x.key} exiting={OUT}><TraceLine trace={x} onPress={h.onTrace} off={!!h.selected} tone={photo ? t.softTone : undefined} soft={photo ? t.soft : undefined} /></Animated.View>
   if (!sessions.length) return traces.length ? <View>{traces.map(trace)}</View> : <EmptyText text={empty} />
-  const last = sessions[sessions.length - 1].notes.at(-1)!.id
   const max = bubbleMax(winW, phone, phone ? 20 : EDGE)
+  // all bubbles alike (look.bubble: auto = soft grey on a dark page, dark on a light one), with a thin line of the page
+  // around each, so a dark one never merges with a dark element behind it
+  const tone = t.bubble
+  // a bubble colour of one's own close to the page's: a hairline keeps it a bubble
+  const edge = contrast(tone.bg, t.page) < 1.15 ? `0px 0px 0px 1px ${t.ring}` : t.bgMode === "photo" ? undefined : `0px 0px 0px 3px ${t.page}`
   const left = tracesBySession(sessions, traces)
   return (
     <View>
@@ -519,16 +522,14 @@ export function DayChat({ sessions, traces, h, empty }: { sessions: Session[]; t
           </View>
           {withTraces(s.notes, left.get(s.id) ?? NONE).map(({ note: n, trace: x }) => {
             if (!n) return trace(x!)
-            const newest = n.id === last
-            const tone = newest ? t.inverse : t.softTone
             const box = { maxWidth: max, paddingVertical: 11, paddingHorizontal: 16, borderRadius: 20 } as const
             const inside = <Said note={n} tone={tone} h={h} />
             return (
               <Animated.View key={n.id} exiting={OUT}>
                 <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: phone ? 6 : 4, alignItems: "flex-end" }}>
                   <NoteRow note={n} h={h}>
-                    <SwipeRow note={n} h={h} place={{ key: n.id }} bubble={20}><Words acts="left">{t.surface === "glass" ? <Glass dark={newest !== t.dark} radius={20} style={box}>{inside}</Glass>
-                      : <View style={[box, { backgroundColor: tone.bg, boxShadow: t.bgMode === "photo" ? undefined : `0px 0px 0px 3px ${t.page}` }]}>{inside}</View>}</Words></SwipeRow>
+                    <SwipeRow note={n} h={h} place={{ key: n.id }} bubble={20}><Words acts="left">{t.surface === "glass" ? <Glass dark={tone.dark} fill={tone.bg} data={BUBBLE_DATA} radius={20} style={box}>{inside}</Glass>
+                      : <View {...({ dataSet: BUBBLE_DATA } as object)} style={[box, { backgroundColor: tone.bg, boxShadow: edge }]}>{inside}</View>}</Words></SwipeRow>
                   </NoteRow>
                 </SlideIn>
               </Animated.View>

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { rgb, toHex, contrast } from "./colour"
+import { rgb, toHex, contrast, luminance } from "./colour"
 import { excerpt, highlight } from "./highlight"
 import { phasePath } from "./moon"
-import { BOX_DARK, BOX_LIGHT, BOX_PRESETS, calendarOn, chipOn, DEFAULT_LOOK, inkOn, onFill, onSurface, parseLook, PRESETS, resolveTheme, sheetTone, softBox, statusOn, statusPill, subOn, linkOn, tagOn, THEME_IDS, type Look } from "./themes"
+import { BOX_DARK, BOX_LIGHT, BOX_PRESETS, BUBBLE_PRESETS, calendarOn, chipOn, DEFAULT_LOOK, inkOn, onFill, onSurface, parseLook, PRESETS, resolveTheme, sheetTone, softBox, statusOn, statusPill, subOn, linkOn, tagOn, THEME_IDS, type Look } from "./themes"
 
 /** how a see-through fill looks on a surface */
 const over = (fill: string, bg: string) => {
@@ -222,6 +222,54 @@ describe("the calendar's colours", () => {
       // pale is paler than a day's own number, and today's tint is only a breath
       expect(contrast(c.faint, on.bg), name).toBeLessThan(contrast(c.num, on.bg))
       expect(contrast(c.seen, on.bg), name).toBeLessThan(1.3)
+    }
+  })
+})
+
+describe("chat bubbles (EV0-99)", () => {
+  const PAGES: Partial<Look>[] = [{}, { bg: "colour", colour: "#23262E" }, { bg: "colour", colour: "#F3EFE7" }, { bg: "colour", colour: "#808890" }, { bg: "photo", photo: { avg: "#30343C", blur: 0, dim: 0.45 } }]
+  it("keeps the bubble colour of a look; old or broken looks are auto", () => {
+    expect(DEFAULT_LOOK.bubble).toBe("auto")
+    for (const old of ['{"theme":"moon"}', '{"bubble":"red"}', '{"bubble":"#FFF"}', '{"bubble":7}', '{"bubble":null}', '{"bubble":"auto"}']) expect(parseLook(old).bubble, old).toBe("auto")
+    expect(parseLook('{"bubble":"#dce6ff"}').bubble).toBe("#DCE6FF")
+    const l: Look = { ...DEFAULT_LOOK, theme: "classic", box: "#FFFFFF", bubble: "#3A3D45" }
+    expect(parseLook(JSON.stringify(l))).toEqual(l)
+  })
+  it("auto: soft grey on a dark page, dark on a light one, in every theme", () => {
+    for (const theme of THEME_IDS) for (const page of PAGES) {
+      const t = resolveTheme({ ...DEFAULT_LOOK, theme, ...page }), name = `${theme} ${JSON.stringify(page)}`
+      expect(t.bubble.dark, name).toBe(true) // light words on every auto bubble
+      if (!t.dark) expect(luminance(t.bubble.bg), name).toBeLessThan(0.05) // dark on a light page
+      else expect(luminance(t.bubble.bg), name).toBeGreaterThan(luminance(t.page)) // a step lighter than a dark page
+    }
+  })
+  it("auto in Classic does not follow the boxes' colour", () => {
+    for (const box of ["auto", ...BOX_PRESETS]) for (const page of PAGES) {
+      const base = resolveTheme({ ...DEFAULT_LOOK, theme: "classic", ...page }), t = resolveTheme({ ...DEFAULT_LOOK, theme: "classic", ...page, box })
+      expect(t.bubble, `${box} ${JSON.stringify(page)}`).toEqual(base.bubble)
+    }
+  })
+  it("every bubble colour (presets, odd ones) on every look: everything in it reads well", () => {
+    for (const theme of THEME_IDS) for (const page of PAGES) for (const bubble of ["auto", ...BUBBLE_PRESETS, "#FF0000", "#767676", "#FFE800", "#3355AA", "#000000", "#FFFFFF"]) {
+      const t = resolveTheme({ ...DEFAULT_LOOK, theme, ...page, bubble }), b = t.bubble, name = `${theme} ${JSON.stringify(page)} ${bubble}`
+      if (bubble !== "auto") expect([b.bg, b.own], name).toEqual([bubble, true])
+      expect(contrast(b.ink, b.bg), name).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(b.sub, b.bg), name).toBeGreaterThanOrEqual(4.5)
+      const on = onSurface(t, b)
+      expect(on.ink, name).toBe(b.ink)
+      for (const s of ["todo", "doing", "done"] as const) {
+        const w = statusOn(s, { ...b, classic: t.classic }).word
+        expect(contrast(w, b.bg), `${name} ${s} word`).toBeGreaterThanOrEqual(4.5)
+        if (!t.classic) continue // the pill is Classic's
+        const p = statusPill(s, { ...b, classic: t.classic })
+        expect(contrast(p.word, p.seen), `${name} ${s}`).toBeGreaterThanOrEqual(4.3)
+      }
+      for (const c of [undefined, "#E0962F", "#4A86F7"]) {
+        const ch = chipOn(c, b)
+        expect(contrast(ch.text, over(ch.fill, b.bg)), `${name} chip ${c}`).toBeGreaterThanOrEqual(4.3)
+      }
+      expect(contrast(linkOn(b), b.bg), name).toBeGreaterThanOrEqual(4.5)
+      if (bubble !== "auto") expect(onFill(t.classic, b), name).toBe(true)
     }
   })
 })

@@ -11,7 +11,7 @@ import { useT } from "../lib/lang"
 import { PHOTO_OK, removePhoto, savePhoto } from "../lib/photo"
 import { RICH_OK, setRichEditor, useRichEditor } from "../lib/richPref"
 import { setTrayOpen, TRAY_OPENS, useTrayOpen } from "../lib/trayPref"
-import { BOX_PRESETS, CHEMISTRY, ELEMENTS, PRESETS, SPACE, TILE, type BgMode, type ThemeId } from "../lib/themes"
+import { BOX_PRESETS, BUBBLE_PRESETS, CHEMISTRY, ELEMENTS, PRESETS, SPACE, TILE, type BgMode, type ThemeId } from "../lib/themes"
 import { Backdrop } from "../ui/Backdrop"
 import { ASIDE, useDims } from "../ui/compact"
 import { ElementPicture, warmElement } from "../ui/Element"
@@ -89,6 +89,22 @@ function Slider({ label, value, max, onChange }: { label: string; value: number;
   )
 }
 
+/** a small chat in the bubbles' colour, right under their swatches: what a pick looks like at once */
+function BubbleSample() {
+  const { t } = useT()
+  const { theme } = useLook(), b = theme.bubble
+  const words = t.bubbles.sample
+  return (
+    <View {...({ dataSet: { bubblesample: "1" } } as object)} style={{ marginTop: 16, alignItems: "flex-end", gap: 6 }}>
+      {words.map((w, i) => (
+        <View key={i} style={{ maxWidth: "80%", paddingVertical: 8, paddingHorizontal: 14, borderRadius: 17, backgroundColor: b.bg, boxShadow: theme.classic ? "0px 3px 10px rgba(28,31,36,0.10)" : undefined }}>
+          <Text style={cjk(400, 14.5, { color: b.ink })}>{w}{i === words.length - 1 && <Text style={{ color: b.sub }}>{"  09:41"}</Text>}</Text>
+        </View>
+      ))}
+    </View>
+  )
+}
+
 export default function Appearance() {
   const { t, font, lang } = useT()
   const { look, setLook, reloadPhoto, photoUrl } = useLook(), th = useOnBox() // Classic: the settings stand on a box
@@ -96,6 +112,8 @@ export default function Appearance() {
   const { w, phone, short, aside } = useDims()
   const bottom = useSafeAreaInsets().bottom
   const [tab, setTab] = useState<BgMode>(look.bg)
+  const ownBubble = look.bubble !== "auto" && !BUBBLE_PRESETS.includes(look.bubble)
+  const [mixing, setMixing] = useState(ownBubble) // the bubbles' own colour picker is open
   useState(() => pageFrom("appearance")) // not in the title row: the page opened after it fades in where it stands
   const rich = useRichEditor()
   const trayOpen = useTrayOpen()
@@ -197,6 +215,25 @@ export default function Appearance() {
           })}
         </View>
       </>}
+      {/* every look: the chat bubbles' colour (all alike). Auto = soft grey on a dark page, dark on a light one */}
+      <View style={{ height: 24 }} />
+      {label(t.bubbles.title)}
+      <View {...({ dataSet: { bubbles: "1" } } as object)} accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: phone ? 9 : 12 }}>
+        {["auto", ...BUBBLE_PRESETS, "+"].map((c) => {
+          const auto = c === "auto", more = c === "+", on = more ? mixing || ownBubble : look.bubble === c && !mixing
+          const ring = on ? `0px 0px 0px 2px ${th.page}, 0px 0px 0px 3.5px ${th.ink}` : `0px 0px 0px 1px ${th.ring}`
+          return <Pressable key={c} {...({ dataSet: { bubble: c } } as object)} onPress={() => { setMixing(more); if (!more) setLook({ bubble: c }) }} accessibilityRole="radio" accessibilityState={{ checked: on }}
+            accessibilityLabel={auto ? t.bubbles.autoLabel : more ? t.colourMore : t.bubbles.colour(c)}
+            style={[{ minWidth: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", paddingHorizontal: auto ? 13 : 0, backgroundColor: auto || more ? undefined : c, boxShadow: ring }, NO_RING]}>
+            {auto && <Text style={font(on ? 600 : 400, 13, { color: on ? th.ink : th.sub })}>{t.boxes.auto}</Text>}
+            {more && <Text style={font(400, 17, { color: on ? th.ink : th.sub, lineHeight: 20 })}>+</Text>}
+          </Pressable>
+        })}
+      </View>
+      {(mixing || ownBubble) && (
+        <CustomColour initial={look.bubble === "auto" ? th.bubble.bg : look.bubble} strip={[42, 80]} steps={[[50, 96], [45, 90], [38, 80], [25, 34], [20, 24], [18, 15]]} onLive={(c) => setLook({ bubble: c })} />
+      )}
+      <BubbleSample />
       {look.theme !== "classic-grey" && <>
         <Divider gap={20} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 34 }}>

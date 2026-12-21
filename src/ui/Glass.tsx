@@ -25,8 +25,8 @@ const G135 = { start: { x: 0, y: 0 }, end: { x: 1, y: 1 } }
 
 /** a box colour of the user's choice as frosted glass: the same soft fall from top to bottom, and as see-through, as the
  *  white and the smoky glass (whose colours are the middle of their two stops) */
-function frost(c: string, dark: boolean, dense: boolean) {
-  const d = dark ? 8 : 4, [a0, a1] = LIVE_BLUR ? (dark ? [0.96, 0.94] : [0.86, 0.74]) : dark || dense ? [0.995, 0.99] : [0.96, 0.92]
+function frost(c: string, dark: boolean, dense: boolean, even = false) {
+  const d = even ? 0 : dark ? 8 : 4, [a0, a1] = even ? [0.995, 0.99] : LIVE_BLUR ? (dark ? [0.96, 0.94] : [0.86, 0.74]) : dark || dense ? [0.995, 0.99] : [0.96, 0.92]
   const at = (k: number, a: number) => `rgba(${rgb(c).map((v) => Math.max(0, Math.min(255, v + k))).join(",")},${a})`
   return [at(d, a0), at(-d, a1)] as const
 }
@@ -35,22 +35,35 @@ function frost(c: string, dark: boolean, dense: boolean) {
 const FLAT_DARK = "#24272E"
 /** Clear Glass's frosted panel (Classic Grey: a solid one): blur + white gradient + soft shadow + faint top highlight; `dark` = smoky glass.
  *  Classic with a box colour chosen: the glass that is as dark as the boxes is a box, and has that colour */
-export function Glass({ dark, radius = 30, style, children, shadow = true }: {
+export function Glass({ dark, radius = 30, style, children, shadow = true, fill: own, data }: {
   dark?: boolean; radius?: number; style?: StyleProp<ViewStyle>; children?: ReactNode; shadow?: boolean
+  /** web data-* attributes (checks find the chat bubbles by them) */
+  data?: Record<string, string>
+  /** a colour of its own (a chat bubble, look.bubble): solid and even, so it is one colour and
+   *  what is on it reads as well everywhere; null = the stock white / smoky glass, whatever the boxes' colour */
+  fill?: string | null
 }) {
   const c = useTheme().classic
-  const fill = c?.fill && !!dark === c.panel.dark ? c.fill : null
-  if (c?.flat) return <View style={[{ borderRadius: radius }, shadow && { boxShadow: dark ? "0px 6px 18px rgba(28,31,36,0.14)" : "0px 3px 12px rgba(28,31,36,0.05)" }, style, { backgroundColor: fill ?? (dark ? FLAT_DARK : "#FFFFFF") }]}>{children}</View>
+  const fill = own !== undefined ? own : c?.fill && !!dark === c.panel.dark ? c.fill : null
+  const ds = data ? ({ dataSet: data } as object) : null
+  if (c?.flat) return <View {...ds} style={[{ borderRadius: radius }, shadow && { boxShadow: dark ? "0px 6px 18px rgba(28,31,36,0.14)" : "0px 3px 12px rgba(28,31,36,0.05)" }, style, { backgroundColor: fill ?? (dark ? FLAT_DARK : "#FFFFFF") }]}>{children}</View>
   return (
-    <View style={[{ borderRadius: radius, zIndex: 0 }, shadow && { boxShadow: dark ? DK_SHADOW : G_SHADOW }, style]}>
+    <View {...ds} style={[{ borderRadius: radius, zIndex: 0 }, shadow && { boxShadow: dark ? DK_SHADOW : G_SHADOW }, style]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden", zIndex: -1 }]}>
         {LIVE_BLUR && <BlurView intensity={dark ? 30 : 45} tint={dark ? "dark" : "light"} style={StyleSheet.absoluteFill} />}
-        <LinearGradient colors={fill ? frost(fill, !!dark, c!.dense) : LIVE_BLUR ? (dark ? DARK : LIGHT) : dark ? DARK_SOLID : c?.dense ? LIGHT_DENSE : LIGHT_SOLID} {...(dark ? G135 : G160)} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={fill ? frost(fill, !!dark, !!c?.dense, own != null) : LIVE_BLUR ? (dark ? DARK : LIGHT) : dark ? DARK_SOLID : c?.dense ? LIGHT_DENSE : LIGHT_SOLID} {...(dark ? G135 : G160)} style={StyleSheet.absoluteFill} />
         <View style={{ position: "absolute", top: 0, left: radius * 0.5, right: radius * 0.5, height: 1, backgroundColor: dark ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.7)" }} />
       </View>
       {children}
     </View>
   )
+}
+
+export const BUBBLE_DATA = { chatbubble: "1" }
+/** a chat bubble: every one alike, in the colour of look.bubble (theme.bubble), and what is in it in the bubble's colours */
+export function Bubble({ children, ...box }: { radius?: number; style?: StyleProp<ViewStyle>; children?: ReactNode }) {
+  const { bubble } = useTheme()
+  return <Glass dark={bubble.dark} fill={bubble.bg} data={BUBBLE_DATA} {...box}><OnTone tone={bubble}>{children}</OnTone></Glass>
 }
 
 /** Classic's panel: white glass (smoky on a dark page, or with `smoke`), and what is on it in the panel's own colours */

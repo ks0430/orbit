@@ -12,7 +12,7 @@ import type { Place } from "../lib/tray"
 import { usePhone } from "./compact"
 import { bubbleMax, NewRow, OUT, range, Reveal, sessionTime, SlideIn, type RowHandlers } from "./DayViews"
 import { NoteFiles } from "./Files"
-import { DarkVeil, Glass, Panel } from "./Glass"
+import { Bubble, DarkVeil, Glass, Panel } from "./Glass"
 import { Icon } from "./Icon"
 import { TraceLine, TracePress, TraceWords, useOrigin } from "./Moved"
 import { QUIET, SOLID } from "./hold"
@@ -304,7 +304,7 @@ export function ClassicTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHa
 }
 
 // ---- Chat ----
-/** white glass bubbles, the newest one smoky */
+/** glass bubbles, all in one colour (look.bubble: auto = soft grey on a dark page, smoky on a light one) */
 export function ClassicChat({ sessions, traces, h, empty }: { sessions: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
   const winW = useWindowDimensions().width
   const t = useTheme()
@@ -312,7 +312,6 @@ export function ClassicChat({ sessions, traces, h, empty }: { sessions: Session[
   const phone = usePhone()
   const trace = (x: Trace) => <Animated.View key={x.key} exiting={OUT}><TraceLine trace={x} onPress={h.onTrace} off={!!h.selected} /></Animated.View>
   if (!sessions.length) return traces.length ? <View style={{ paddingTop: 8 }}>{traces.map(trace)}</View> : <ClassicEmpty text={empty} />
-  const last = sessions[sessions.length - 1].notes.at(-1)!.id
   const max = bubbleMax(winW, phone, phone ? 14 : 20)
   const left = tracesBySession(sessions, traces)
   return (
@@ -329,7 +328,7 @@ export function ClassicChat({ sessions, traces, h, empty }: { sessions: Session[
                 <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: 7, alignItems: "flex-end" }}>
                   <Pick note={n} h={h}>
                     <SwipeRow note={n} h={h} place={place} bubble={21}>
-                      <Words acts="left"><Panel smoke={n.id === last} {...box}><Body note={n} size={16} h={h} stack={Platform.OS !== "web"} /></Panel></Words>
+                      <Words acts="left"><Bubble {...box}><Body note={n} size={16} h={h} stack={Platform.OS !== "web"} /></Bubble></Words>
                     </SwipeRow>
                   </Pick>
                 </SlideIn>

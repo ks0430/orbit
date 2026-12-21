@@ -12,7 +12,8 @@ import { hasFileStore, link, useFileLink, type Variant } from "../lib/fileLinks"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { fallbackTitle, shownAt, type Note } from "../lib/notes"
-import { alpha, softBox, type Tone } from "../lib/themes"
+import { contrast } from "../lib/colour"
+import { alpha, mix, softBox, subOn, type Tone } from "../lib/themes"
 import { openViewer } from "../lib/viewing"
 import { useDims } from "./compact"
 import { SOLID } from "./hold"
@@ -65,8 +66,12 @@ export function Ring({ p, size = 26, color = "#1C1F24", track = "rgba(28,31,36,0
 function useChip(tone?: Tone) {
   const th = useTheme(), on = tone ?? th
   const soft = softBox(on)
+  // the quiet "PDF · 212 KB": the surface's grey where it reads on the chip's box (with a margin: glass is a touch
+  // lighter at its top than `bg` says), else a firmer one
+  const seen = soft.fill ? mix(on.bg, on.ink, on.dark ? 0.11 : 0.07) : on.bg
   return {
     on,
+    sub: contrast(on.sub, seen) >= 4.8 ? on.sub : subOn(seen, on.ink, 4.8),
     box: soft.fill ? { backgroundColor: soft.fill } : { borderWidth: 1, borderColor: alpha(on.ink, 0.28) },
     hold: alpha(on.ink, on.dark ? 0.1 : 0.06),
     icon: on.dark ? alpha(on.ink, 0.12) : "rgba(255,255,255,0.92)",
@@ -81,7 +86,7 @@ function ChipBody({ file, tone, wide, right }: { file: Pick<NoteFile, "name" | "
       <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: c.icon, alignItems: "center", justifyContent: "center" }}><Icon name="file" size={15} sw={1.5} color={c.on.sub} /></View>
       <View style={{ flexShrink: 1, minWidth: 0 }}>
         <Text numberOfLines={1} selectable={false} style={cjk(500, wide ? 12.5 : 13, { color: c.on.ink, lineHeight: 17 })}>{file.name}</Text>
-        <Text numberOfLines={1} selectable={false} style={inter(400, 11, { color: c.on.sub, lineHeight: 14 })}>{fileLine(file)}</Text>
+        <Text numberOfLines={1} selectable={false} style={inter(400, 11, { color: c.sub, lineHeight: 14 })}>{fileLine(file)}</Text>
       </View>
       {right}
     </>
@@ -223,7 +228,7 @@ export function WaitingFiles({ items, onRemove, onRetry, tone, note }: { items: 
                       </View>
                       <View style={{ flexShrink: 1, minWidth: 0 }}>
                         <Text numberOfLines={1} selectable={false} style={cjk(500, phone ? 13 : 12.5, { color: c.on.ink, lineHeight: 17 })}>{w.name}</Text>
-                        <Text numberOfLines={1} selectable={false} style={inter(400, 11, { color: c.on.sub, lineHeight: 14 })}>{fileLine(w)}</Text>
+                        <Text numberOfLines={1} selectable={false} style={inter(400, 11, { color: c.sub, lineHeight: 14 })}>{fileLine(w)}</Text>
                       </View>
                     </>
                   )}
