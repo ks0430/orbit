@@ -167,22 +167,25 @@ function DeleteAccount({ onBack, onDone, compact: c }: { onBack: () => void; onD
   const { t, font } = useT()
   const d = t.deleteAccount
   const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false) // said here, not in a toast: the sheet would stand over it
   const go = async () => {
     if (busy) return
     setBusy(true)
+    setFailed(false)
     const ok = await s.deleteAccount()
     setBusy(false)
     if (ok) { onDone(); toast(d.done); return }
-    toast(d.failed, () => { void go() }, d.retry)
+    setFailed(true)
   }
   return (
     <View {...({ dataSet: { menu: "delete-account" } } as object)}>
       <SheetTitle>{d.title}</SheetTitle>
       {!!s.email && <Text style={cjk(500, 15, { color: th.ink, lineHeight: 22 })}>{s.email}</Text>}
       <Text style={cjk(400, 14, { color: th.sub, lineHeight: 21, marginTop: 6 })}>{d.body}</Text>
+      {failed && <Text {...({ dataSet: { deletefailed: "1" } } as object)} style={font(400, 13, { color: th.danger, marginTop: 8 })}>{d.failed}</Text>}
       <Divider gap={14} />
       <View {...({ dataSet: { menurow: "delete-confirm" } } as object)}>
-        <Row compact={c} label={busy ? d.deleting : d.confirm} onPress={busy ? undefined : go} danger
+        <Row compact={c} label={busy ? d.deleting : failed ? d.retry : d.confirm} onPress={busy ? undefined : go} danger
           right={busy ? undefined : <Icon name="trash" size={16} sw={1.7} color={th.danger} />} />
       </View>
       <Row compact={c} label={t.cancel} onPress={busy ? undefined : onBack} />

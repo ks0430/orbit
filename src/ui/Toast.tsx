@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react"
 import { Pressable, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
@@ -17,17 +17,25 @@ export const useToast = () => useContext(Ctx)
 /** one flat pill in the inverse colour near the bottom (Classic: smoky glass, or what stands out from the boxes the user
  *  chose); "Undo" for a few seconds after a delete / edit / merge.
  *  While a note's options are open (ui/NoteTray) it stands above that strip */
+// what is shown is kept out here, so a toast lives on when the app's frame is built anew (signing out on the web does
+// that: "Account deleted" is shown as the sign-in page comes up)
+let live: Toast | null = null
+let liveTimer: ReturnType<typeof setTimeout> | null = null
+const subs = new Set<(t: Toast | null) => void>()
+const publish = (t: Toast | null) => { live = t; subs.forEach((f) => f(t)) }
+
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [t, setT] = useState<Toast | null>(null)
+  const [t, setLocal] = useState<Toast | null>(() => live)
+  useEffect(() => { subs.add(setLocal); setLocal(live); return () => { subs.delete(setLocal) } }, [])
+  const setT = publish
   const { t: tr, font } = useT()
   const { inverse: inv, page, classic } = useTheme()
   const bottom = useSafeAreaInsets().bottom
   const lift = useTrayUp() ? TRAY_H + TRAY_GAP : 0 // a note's options are open: the toast stands above the strip, not on it
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const show = useCallback((label: string, undo?: () => void, word?: string) => {
-    if (timer.current) clearTimeout(timer.current)
-    setT({ label, undo, word, id: Date.now() })
-    timer.current = setTimeout(() => setT(null), word ? 3200 : undo ? 6000 : 2200) // after an undo: short, it stands over the note that came back
+    if (liveTimer) clearTimeout(liveTimer)
+    publish({ label, undo, word, id: Date.now() })
+    liveTimer = setTimeout(() => publish(null), word ? 3200 : undo ? 6000 : 2200) // after an undo: short, it stands over the note that came back
   }, [])
   return (
     <Ctx.Provider value={show}>
