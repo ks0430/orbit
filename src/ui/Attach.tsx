@@ -18,6 +18,8 @@ import { OnTone, useTheme } from "./ThemeProvider"
 import { useToast } from "./Toast"
 
 const web = Platform.OS === "web"
+/** apps: ms between the sheet closing and the chooser opening, so iOS has taken the sheet away first */
+const PICK_AFTER = 450
 const offline = () => web && typeof navigator !== "undefined" && navigator.onLine === false
 
 type Item = Waiting & { src?: Chosen; fault?: FileFault }
@@ -152,8 +154,9 @@ function Lines({ onClose, onPick }: { onClose: () => void; onPick: (kind: PickKi
     <View {...({ dataSet: { attachsheet: "1" } } as object)} accessibilityLabel={t.files.sheetTitle}>
       <Text style={font(500, 16, { color: th.ink, paddingBottom: 6 })}>{t.files.sheetTitle}</Text>
       {rows.map(([kind, icon, title, sub]) => (
-        // the chooser must open inside the tap itself: a phone's browser lets nothing else open one
-        <Row key={kind} height={56} onPress={() => { onPick(kind); onClose() }}
+        // web: the chooser must open inside the tap itself (a phone's browser lets nothing else open one). Apps: the
+        // sheet goes first: a chooser opened over it went away with it on iOS, so nothing seemed to happen (EV0-113)
+        <Row key={kind} height={56} onPress={() => { if (web) { onPick(kind); onClose() } else { onClose(); setTimeout(() => onPick(kind), PICK_AFTER) } }}
           left={<View style={{ width: 36 }}><Icon name={icon} size={20} sw={1.5} color={th.ink} /></View>}
           label={(
             <View {...({ dataSet: { attachRow: kind } } as object)} style={{ flexShrink: 1 }}>
