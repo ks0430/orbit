@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native"
+import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native"
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
@@ -354,7 +354,9 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const openAttach = () => {
     if (hasFileStore() && typeof navigator !== "undefined" && navigator.onLine === false) return toast(tr.files.offline)
     if (!compact) return pickFiles("file", addFiles)
-    ;(document.activeElement as HTMLElement | null)?.blur?.() // the keyboard goes, the sheet has the screen
+    // the keyboard goes, the sheet has the screen (`document` is web only: touching it in the apps crashed them, EV0-113)
+    if (isWeb) (document.activeElement as HTMLElement | null)?.blur?.()
+    else Keyboard.dismiss()
     setAttachMenu(true)
   }
   /** `out` = how far it hangs into the box's own padding at the left */
