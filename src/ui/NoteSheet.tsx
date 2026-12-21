@@ -1,6 +1,6 @@
 /** a note's options on phones and in the apps: a sheet from the bottom with a line for each (ui/Sheet). First the status
- *  (To do / Doing / Done, with their words), then Edit · Copy · Select text · Select notes · Move to today (earlier
- *  days) · Delete, then the tags, on as many lines as they need. What they offer and do is the strip's (ui/NoteTray:
+ *  (To do / Doing / Done, with their words), then the tags, on as many lines as they need (Evelyn: tags
+ *  before the actions), then Edit · Copy · Select text · Select notes · Move to today (earlier days) · Delete. What they offer and do is the strip's (ui/NoteTray:
  *  useOptions), which wide screens keep. The picked note stays tinted behind it (NoteRow). */
 import { Platform, Pressable, Text, View } from "react-native"
 import { useT } from "../lib/lang"
@@ -50,14 +50,9 @@ function Lines({ note: saved, place, h }: { note: Note; place: Place; h: TrayHan
             )
           })}
         </View>
-        {o.acts.map((a) => (
-          <Row key={a.label} height={50} label={a.label} danger={a.danger} onPress={a.go}
-            left={<View style={{ width: 36 }}><Icon name={a.icon} size={20} sw={1.5} color={a.danger ? th.danger : th.ink} /></View>} />
-        ))}
       </View>
-      <Divider gap={10} />
       {/* taller than they look, so the tags are easy to hit */}
-      <View accessibilityLabel={t.tagsLabel} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: -6 }}>
+      <View accessibilityLabel={t.tagsLabel} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: -2 }}>
         {o.tags.map((x) => {
           const on = o.tagged(x)
           return (
@@ -68,6 +63,13 @@ function Lines({ note: saved, place, h }: { note: Note; place: Place; h: TrayHan
           )
         })}
         <NewTag o={o} big />
+      </View>
+      <Divider gap={10} />
+      <View style={NO_SELECT}>
+        {o.acts.map((a) => (
+          <Row key={a.label} height={50} label={a.label} danger={a.danger} onPress={a.go}
+            left={<View style={{ width: 36 }}><Icon name={a.icon} size={20} sw={1.5} color={a.danger ? th.danger : th.ink} /></View>} />
+        ))}
       </View>
     </View>
   )
