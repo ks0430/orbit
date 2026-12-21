@@ -12,8 +12,8 @@
  *  Month: it scrolls up and down, a swipe to the side would fight it). */
 import * as Clipboard from "expo-clipboard"
 import { router, useLocalSearchParams } from "expo-router"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type ViewInstance } from "react-native"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react"
+import { AccessibilityInfo, AppState, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type ViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, runOnJS } from "react-native-reanimated"
 import { dateless, isSpan, SPANS, monthStart, notesByDay, sameSpan, spanKey, weekDays, type Span } from "../lib/calendar"
@@ -111,7 +111,8 @@ export default function Timeline() {
     setFlash(id ? { id, at: Date.now() } : null)
     if (id) setSeek((k) => k + 1)
   }
-  const [draft, setDraft] = useState("")
+  // the words in the writing box: not the page's state, so a letter typed draws the writing box only (EV0-111)
+  const draft = useDraft()
   const [editing, setEditing] = useState<Note | null>(null)
   const att = useAttachments() // the files chosen for the note being written (or edited)
   const addTo = useAddToNote() // "Add file" on a note that is there already
@@ -200,9 +201,8 @@ export default function Timeline() {
     return () => { for (const e of on) window.removeEventListener(e, stop, { capture: true }) }
   }, [])
 
-  // the draft survives closing the app
-  useEffect(() => { prefs.get("draft").then((d) => d && setDraft(d)) }, [])
-  useEffect(() => { if (!editing) prefs.set("draft", draft || null) }, [draft, editing])
+  // the draft survives closing the app (saved by LiveComposer)
+  useEffect(() => { prefs.get("draft").then((d) => d && !draft.get() && draft.set(d)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // the saved view; Tags used to be a Time | Tags switch inside Sessions ("sessionsMode"): migrate it once
   useEffect(() => {
     Promise.all([prefs.get("dayView"), prefs.get("sessionsMode")]).then(([v, mode]) => {
@@ -267,14 +267,15 @@ export default function Timeline() {
   // ---- writing ----
   const send = (extra: string[] = [], more: { status?: Status; star?: boolean } = {}) => {
     const files = att.files()
-    const body = withAutoTags(tidyDraft(draft), editing ? [] : extra).trimStart()
-    if (!draft.trim() && !files.length) return // a note may be files alone
+    const words = draft.get()
+    const body = withAutoTags(tidyDraft(words), editing ? [] : extra).trimStart()
+    if (!words.trim() && !files.length) return // a note may be files alone
     if (editing) {
       const undo = s.edit(editing.id, body, files)
       att.restore()
       setEditing(null)
-      setDraft("")
-      prefs.get("draftBeforeEdit").then((d) => { setDraft(d ?? ""); prefs.set("draftBeforeEdit", null) })
+      draft.set("")
+      prefs.get("draftBeforeEdit").then((d) => { draft.set(d ?? ""); prefs.set("draftBeforeEdit", null) })
       toast(t.noteEdited, undo)
       return
     }
@@ -283,7 +284,7 @@ export default function Timeline() {
     // the filter shows To do (or Important only): the new note is one, so it stays in sight
     s.add(body, files, ahead ? date : undefined, more)
     att.clear()
-    setDraft("")
+    draft.set("")
     if (ahead) return
     if (scope !== "day" || dayKey(date) !== dayKey(today)) {
       setScope("day")
@@ -295,15 +296,15 @@ export default function Timeline() {
   }
   const startEdit = (n: Note) => {
     setTray(null)
-    prefs.set("draftBeforeEdit", draft || null)
+    prefs.set("draftBeforeEdit", draft.get() || null)
     setEditing(n)
-    setDraft(n.body)
+    draft.set(n.body)
     att.load(n.files ?? []) // its files wait above the words, each with its x
   }
   const cancelEdit = () => {
     setEditing(null)
     att.restore()
-    prefs.get("draftBeforeEdit").then((d) => { setDraft(d ?? ""); prefs.set("draftBeforeEdit", null) })
+    prefs.get("draftBeforeEdit").then((d) => { draft.set(d ?? ""); prefs.set("draftBeforeEdit", null) })
   }
   const del = (n: Note) => {
     setTray(null)
@@ -646,9 +647,17 @@ export default function Timeline() {
   const stripAt = scope === "all" ? { left: (Math.min(winW, COLUMN_MAX) - allW) / 2, width: allW }
     : chat ? { right: colRight, width: Math.min(Math.min(winW, COLUMN_MAX) - 2 * colRight, Math.max(560, bubbleMax(winW, false, colRight))) }
     : { left: wordsAt - 14, right: colRight, maxWidth: 840 }
-  const [areaH, setAreaH] = useState(0)
-  const [chatH, setChatH] = useState(0)
-  const crowded = phone && chat && areaH > 0 && chatH > areaH - (short ? 84 : 92)
+  // the notes' area and Chat's bubbles: measured into refs, as the area changes height on every frame the keyboard moves.
+  // State (a new render of the whole page) only for what is drawn from them: Week's height, Chat's crowded element (EV0-111)
+  const areaRef = useRef(0), chatRef = useRef(0)
+  const [areaH, setAreaH] = useState(0) // kept up to date in Week only (its rows share the height; no keyboard there)
+  const [crowded, setCrowded] = useState(false)
+  const fit = useRef(() => {})
+  fit.current = () => {
+    if (scope === "week") setAreaH(areaRef.current)
+    setCrowded(phone && chat && areaRef.current > 0 && chatRef.current > areaRef.current - (short ? 84 : 92))
+  }
+  useEffect(() => fit.current(), [scope, phone, chat, short])
   // the page's margins: Week and Month reach a little further out than a day's lines of words
   const glass = th.surface === "glass"
   const padX = classic ? (phone ? (day ? 12 : 10) : 18) : day ? (chat && phone ? 20 : EDGE) : phone ? (glass ? 10 : 14) : glass ? 12 : EDGE
@@ -732,7 +741,8 @@ export default function Timeline() {
 
       <GestureDetector gesture={swipe} touchAction="pan-y">
         <View ref={area} style={{ flex: 1 }} onLayout={(e) => {
-          setAreaH(e.nativeEvent.layout.height)
+          areaRef.current = e.nativeEvent.layout.height
+          fit.current()
           at.current.h = e.nativeEvent.layout.height
           // the composer grew (a longer draft, the Aa row) or the keyboard came up: the newest note stays in sight
           if (toEnd && atBottom.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
@@ -771,7 +781,7 @@ export default function Timeline() {
               }}>
               {/* Enter, not Reanimated's FadeIn presets: on the web those paint the new page fully for a frame first, then
                   hide it and fade it in (the bar's weekday letters / All's blocks blinked when switching spans) */}
-              <Enter key={day ? `${shown}-${view}` : shown} style={textW ? { maxWidth: textW } : null} onLayout={(e) => chat && setChatH(e.nativeEvent.layout.height)}
+              <Enter key={day ? `${shown}-${view}` : shown} style={textW ? { maxWidth: textW } : null} onLayout={(e) => { chatRef.current = e.nativeEvent.layout.height; if (chat) fit.current() }}
                 layer={false} hook="content" dx={glide.dx} duration={glide.ms}>
                 {/* switching view / day unmounts every row at once: skip their per-row exit fades (they are only meant
                     for deleting a note) — on iOS a mass of exit animations here crashed Expo Go */}
@@ -797,7 +807,7 @@ export default function Timeline() {
         <Enter key="compose" duration={160} layer={false}>
           <View ref={compose} {...({ dataSet: { compose: planDay ? "plan" : "now" } } as object)}>
             <Reworded words={editing ? null : planWords}>
-              <Composer value={draft} onChange={setDraft} onSend={send} tags={recentTags} autoTags={vs.current ? filter.tags.slice(0, 1) : filter.tags} autoStatus={filter.statuses.length === 1 && filter.statuses[0] !== "none" ? (filter.statuses[0] as Status) : undefined} autoStar={filter.star} editing={!!editing} onCancelEdit={cancelEdit} onUndo={undoBelow && s.undo ? () => back() : undefined} attach={att} />
+              <LiveComposer draft={draft} onSend={send} tags={recentTags} autoTags={vs.current ? filter.tags.slice(0, 1) : filter.tags} autoStatus={filter.statuses.length === 1 && filter.statuses[0] !== "none" ? (filter.statuses[0] as Status) : undefined} autoStar={filter.star} editing={!!editing} onCancelEdit={cancelEdit} onUndo={undoBelow && s.undo ? () => back() : undefined} attach={att} />
             </Reworded>
           </View>
         </Enter>
@@ -805,6 +815,45 @@ export default function Timeline() {
       </View>
     </Screen>
   )
+}
+
+type Draft = { get: () => string; set: (s: string) => void; subscribe: (f: () => void) => () => void }
+/** the writing box's words, held outside React state: the page reads them when it sends, only LiveComposer draws them */
+function useDraft(): Draft {
+  const [d] = useState<Draft>(() => {
+    let text = ""
+    const subs = new Set<() => void>()
+    return {
+      get: () => text,
+      set: (s) => { if (s === text) return; text = s; subs.forEach((f) => f()) },
+      subscribe: (f) => { subs.add(f); return () => { subs.delete(f) } },
+    }
+  })
+  return d
+}
+
+/** the writing box with its words. They are saved a moment after the last letter, not on every letter (a storage write
+ *  per key slowed typing on the phones); what is still waiting is written at once when the app goes to the background,
+ *  the page closes or the box goes (EV0-111) */
+function LiveComposer({ draft, ...rest }: { draft: Draft } & Omit<ComponentProps<typeof Composer>, "value" | "onChange">) {
+  const value = useSyncExternalStore(draft.subscribe, draft.get, draft.get)
+  const unsaved = useRef<string | null | undefined>(undefined)
+  const flush = useRef(() => { if (unsaved.current !== undefined) prefs.set("draft", unsaved.current); unsaved.current = undefined }).current
+  const was = useRef(value)
+  useEffect(() => {
+    if (rest.editing) return flush() // editing a note: the draft it set aside stays as it was
+    if (value === was.current) return // nothing typed since the box came (the saved draft may still be on its way)
+    was.current = value
+    unsaved.current = value || null
+    const t = setTimeout(flush, 400)
+    return () => clearTimeout(t)
+  }, [value, rest.editing, flush])
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (st) => { if (st !== "active") flush() })
+    if (web) window.addEventListener("pagehide", flush)
+    return () => { sub.remove(); if (web) window.removeEventListener("pagehide", flush); flush() }
+  }, [flush])
+  return <Composer value={value} onChange={draft.set} {...rest} />
 }
 
 /** the search words' line; Classic: a glass field */

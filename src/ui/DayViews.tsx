@@ -2,7 +2,7 @@
  *  Swiping, the long press and the mouse icons of a note: NoteRow; its options: NoteTray (the strip above the writing box)
  *  and NoteSheet (phones).
  *  Flat themes put the text straight on the page; Clear Glass puts the same blocks on glass panels (Surface). */
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { memo, useEffect, useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native"
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 import { useT } from "../lib/lang"
@@ -250,7 +250,9 @@ function ListTraceRow({ trace, h, top }: { trace: Trace; h: RowHandlers; top: nu
   )
 }
 
-export function DayList({ notes, sessions, traces, h, empty }: { notes: Note[]; sessions?: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
+/** the four Day layouts are memo'd: the page re-renders on every letter typed in the writing box and every frame the
+ *  keyboard moves, and their props (the day's notes, the lasting row handlers) do not change then (EV0-111) */
+export const DayList = memo(function DayList({ notes, sessions, traces, h, empty }: { notes: Note[]; sessions?: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
   if (!notes.length && !traces.length) return <EmptyText text={empty} />
   const starts = new Set((sessions ?? []).map((s) => s.notes[0]?.id))
   const items = withTraces(notes, traces)
@@ -265,7 +267,7 @@ export function DayList({ notes, sessions, traces, h, empty }: { notes: Note[]; 
       </View>
     </Surface>
   )
-}
+})
 
 /** nothing here: one quiet sentence on the page */
 export function EmptyText({ text }: { text: string }) {
@@ -337,7 +339,7 @@ function Fold({ title, meta, isOpen, onPress, notes, traces, h }: { title: strin
   )
 }
 
-export function DaySessions({ sessions, traces, h, open, setOpen, empty }: {
+export const DaySessions = memo(function DaySessions({ sessions, traces, h, open, setOpen, empty }: {
   sessions: (Session & { total?: number })[]; traces: Trace[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
 }) {
   const { t } = useT()
@@ -358,7 +360,7 @@ export function DaySessions({ sessions, traces, h, open, setOpen, empty }: {
       })}
     </View>
   )
-}
+})
 
 // ---- Tags ----
 // what was opened by hand (finished notes of a tag, long notes) stays open while the app runs
@@ -424,7 +426,7 @@ function TagRow({ note, h, group, tag, line, open, onOpen }: { note: Note; h: Ro
 /** every tag of the day with its notes, always open: name and count, then the notes with thin lines between them. The
  *  finished ones are one line at the end ("● 8 done") that opens; long notes are shortened. Tap a name to pick the
  *  tag's colour; in select mode it selects all the tag's notes. "No tag" comes last. */
-export function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandlers; empty: string }) {
+export const DayTags = memo(function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandlers; empty: string }) {
   const { t, font } = useT()
   const th = useTheme()
   const color = useTagColor()
@@ -470,7 +472,7 @@ export function DayTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandle
       <TagColorPopover tag={pick?.tag ?? null} at={pick?.at ?? null} onClose={() => setPick(null)} />
     </View>
   )
-}
+})
 
 // ---- Chat ----
 /** how wide a bubble may get: most of the column (in px: a share in % does not work on a box that hugs its words). With a
@@ -497,7 +499,7 @@ function Said({ note: n, tone, h }: { note: Note; tone: Tone; h: RowHandlers }) 
   )
 }
 
-export function DayChat({ sessions, traces, h, empty }: { sessions: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
+export const DayChat = memo(function DayChat({ sessions, traces, h, empty }: { sessions: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
   const winW = useWindowDimensions().width
   const { phone } = useDims()
   const t = useTheme()
@@ -537,7 +539,7 @@ export function DayChat({ sessions, traces, h, empty }: { sessions: Session[]; t
       ))}
     </View>
   )
-}
+})
 
 export function useDaySessionOpen(sessions: Session[], wanted?: string | null) {
   const [open, setOpen] = useState<string | null>(null)

@@ -363,7 +363,7 @@ const WeekRow = memo(function WeekRow({ week, top, h, lines, byDay, ghosts, toda
 })
 
 /** a day's marks as pills, and a "+" for one more (phones: the day panel in Month; Day's header) */
-export function DayMarksRow({ marks, day, crossed, onMark, plus = true }: { marks: DayMark[]; day: number; crossed: boolean; onMark: (day: number, id?: string) => void; plus?: boolean }) {
+export const DayMarksRow = memo(function DayMarksRow({ marks, day, crossed, onMark, plus = true }: { marks: DayMark[]; day: number; crossed: boolean; onMark: (day: number, id?: string) => void; plus?: boolean }) {
   const { t } = useT()
   const th = useTheme()
   const c = useCal()
@@ -380,7 +380,7 @@ export function DayMarksRow({ marks, day, crossed, onMark, plus = true }: { mark
       )}
     </View>
   )
-}
+})
 
 /** phones: one note in a day's list: its mark, its time, its first line */
 function ListRow({ note: n, onPress, c }: { note: Note; onPress: () => void; c: Cal }) {

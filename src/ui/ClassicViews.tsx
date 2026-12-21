@@ -1,6 +1,6 @@
 /** Classic's day views: everything on frosted panels. List (a grey time · status line above each note's words), Sessions (white cards that open smoky),
  *  Tags (a card per tag), Chat (glass bubbles). Gestures, the tray and the data are the same as in DayViews. */
-import { useEffect, useState, type ReactNode } from "react"
+import { memo, useEffect, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native"
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 import { useT } from "../lib/lang"
@@ -165,7 +165,8 @@ function ListTrace({ trace, h }: { trace: Trace; h: RowHandlers }) {
   )
 }
 
-export function ClassicList({ notes, sessions, traces, h, empty }: { notes: Note[]; sessions: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
+/** memo'd like the Day layouts (ui/DayViews): typing and the keyboard do not draw the notes again (EV0-111) */
+export const ClassicList = memo(function ClassicList({ notes, sessions, traces, h, empty }: { notes: Note[]; sessions: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
   if (!notes.length && !traces.length) return <ClassicEmpty text={empty} />
   const starts = new Set(sessions.map((s) => s.notes[0]?.id))
   const items = withTraces(notes, traces)
@@ -181,7 +182,7 @@ export function ClassicList({ notes, sessions, traces, h, empty }: { notes: Note
       </View>
     </Panel>
   )
-}
+})
 
 /** the time and the words, in an open session or a tag's card */
 function Row({ note, h, place, timeW }: { note: Note; h: RowHandlers; place: Place; timeW?: number }) {
@@ -240,7 +241,7 @@ function Fold({ s, traces, isOpen, onPress, h }: { s: Session & { total?: number
   )
 }
 
-export function ClassicSessions({ sessions, traces, h, open, setOpen, empty }: {
+export const ClassicSessions = memo(function ClassicSessions({ sessions, traces, h, open, setOpen, empty }: {
   sessions: (Session & { total?: number })[]; traces: Trace[]; h: RowHandlers; open: string | null; setOpen: (id: string | null) => void; empty: string
 }) {
   if (!sessions.length) return <ClassicList notes={[]} sessions={sessions} traces={traces} h={h} empty={empty} /> // a day whose notes have all moved on
@@ -250,7 +251,7 @@ export function ClassicSessions({ sessions, traces, h, open, setOpen, empty }: {
       {sessions.map((s) => <Fold key={s.id} s={s} traces={left.get(s.id) ?? NONE} isOpen={s.id === open} h={h} onPress={() => { if (h.selected) { h.onToggleSession(s); setOpen(s.id) } else setOpen(s.id === open ? null : s.id) }} />)}
     </View>
   )
-}
+})
 
 // ---- Tags ----
 /** a card's heading: dot and name, then "08:16 – 11:18 · 8 notes" with the status counts */
@@ -279,7 +280,7 @@ function TagHead({ g }: { g: TagGroup }) {
 }
 
 /** a white card per tag, always open and whole. Its heading picks the tag's colour; in select mode it selects all its notes */
-export function ClassicTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandlers; empty: string }) {
+export const ClassicTags = memo(function ClassicTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHandlers; empty: string }) {
   const { t } = useT()
   const { panel } = useTheme().classic!
   const [pick, setPick] = useState<{ tag: string; at: { x: number; y: number } } | null>(null)
@@ -301,11 +302,11 @@ export function ClassicTags({ groups, h, empty }: { groups: TagGroup[]; h: RowHa
       <TagColorPopover tag={pick?.tag ?? null} at={pick?.at ?? null} onClose={() => setPick(null)} />
     </View>
   )
-}
+})
 
 // ---- Chat ----
 /** glass bubbles, all in one colour (look.bubble: auto = soft grey on a dark page, smoky on a light one) */
-export function ClassicChat({ sessions, traces, h, empty }: { sessions: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
+export const ClassicChat = memo(function ClassicChat({ sessions, traces, h, empty }: { sessions: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
   const winW = useWindowDimensions().width
   const t = useTheme()
   const any = useT().t.anyTime
@@ -339,4 +340,4 @@ export function ClassicChat({ sessions, traces, h, empty }: { sessions: Session[
       ))}
     </View>
   )
-}
+})

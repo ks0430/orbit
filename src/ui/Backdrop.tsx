@@ -28,15 +28,18 @@ export function Backdrop({ place, crowded = false, shown = true, dim = false }: 
   const { hero: [s0], box: [x0, y0, x1, y1] } = ELEMENTS[t.id]
   const half = (k: number) => ({ w: ((x1 - x0) * s0 * k) / 2, h: ((y1 - y0) * s0 * k) / 2 })
   let k = 1, cx = 0, cy = 0
+  // phones: it keeps its distance to the bottom, so it stands in a box at the bottom and needs only the width. The area's
+  // height changes on every frame the keyboard moves; following it here drew it again each frame (EV0-111)
+  const low = phone && (place === "chat" || place === "corner")
   if (place === "chat" && phone) {
     k = 1.05
     const b = half(k)
-    cy = a.h - 10 - b.h
+    cy = LOW - 10 - b.h
     // free space beside the widest bubble (270 + its margin): the limb shows there, never under words
     cx = crowded ? a.w - 290 - 10 - b.w : 13 + b.w
   } else if (place === "corner" && phone) {
     k = 1.79
-    cx = a.w - 100; cy = a.h - 70
+    cx = a.w - 100; cy = LOW - 70
   } else {
     k = Math.min(1.96, (ASIDE - 24) / (2 * half(1).w))
     const b = half(k)
@@ -44,10 +47,17 @@ export function Backdrop({ place, crowded = false, shown = true, dim = false }: 
     cy = Math.max(b.h + 20, Math.min(a.h - b.h - 30, place === "chat" ? a.h * 0.6 : Math.min(a.h * 0.42, 330)))
   }
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]} onLayout={(e) => setA({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]} onLayout={(e) => {
+      const { width: w, height: h } = e.nativeEvent.layout
+      setA((x) => (x.w === w && (low || x.h === h) ? x : { w, h }))
+    }}>
       {a.w > 0 && shown && t.element && (
-        <Enter key={`${place}${crowded}`} duration={320} layer style={StyleSheet.absoluteFill}><ElementAt cx={cx} cy={cy} k={k} /></Enter>
+        <Enter key={`${place}${crowded}`} duration={320} layer style={low ? BOTTOM : StyleSheet.absoluteFill}><ElementAt cx={cx} cy={cy} k={k} /></Enter>
       )}
     </Animated.View>
   )
 }
+
+/** phones: the box at the bottom of the area the element stands in (its centre is measured from the box's top) */
+const LOW = 400
+const BOTTOM = { position: "absolute", left: 0, right: 0, bottom: 0, height: LOW } as const
