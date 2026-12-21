@@ -11,6 +11,7 @@ import type { Row } from "./db.types"
 import { demoDays, demoMarks, demoNotes, demoViews } from "./demo"
 import { cleanMark, crossedOn, fromServer, toggledDay, type DayMark, type DayState } from "./marks"
 import { seedDemoFiles } from "./fileIO"
+import { forgetEmailAlerts } from "./alertSettings"
 import { filesSession } from "./fileLinks"
 import { cleanFiles, sameFiles } from "./files"
 import { EMPTY, move, record, what, type Change, type What } from "./history"
@@ -83,6 +84,9 @@ type Ctx = {
   useLocal(): Promise<void>
   /** false if some notes have not reached the server yet (nothing is cleared then) */
   signOut(force?: boolean): Promise<boolean>
+  /** the account deleted for good on the server (POST /account/delete: notes, files, settings, the sign-in itself), then
+   *  this device's copy of it cleared and signed out. False if the server did not confirm it (nothing is cleared then) */
+  deleteAccount(): Promise<boolean>
   syncNow(): Promise<void>
 }
 
@@ -457,10 +461,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return true
   }, [syncNow, setHistory])
 
+  const deleteAccount = useCallback(async () => {
+    if (!tokRef.current) return false
+    // no sync while it goes (one that ran after it would write the notes back); wait for one that is under way
+    for (let i = 0; running.current && i < 100; i++) await new Promise((r) => setTimeout(r, 100))
+    running.current = true
+    try {
+      const token = await access()
+      if (!token) return false
+      const r = await fetch(`${config.api}/account/delete`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ confirm: "DELETE" }),
+      })
+      if (!r.ok) return false
+      forgetEmailAlerts()
+      await signOut(true)
+      return true
+    } catch {
+      return false
+    } finally {
+      running.current = false
+    }
+  }, [access, signOut])
+
   const undo = useCallback(() => back("undo"), [back]), redo = useCallback(() => back("redo"), [back])
   const value: Ctx = {
     mode, email: tokens?.email ?? "", via: tokens?.via, notes, tags, views, putViews, marks, days, crossPast, setCrossPast, isCrossed, putMark, removeMark, toggleCrossed, sync, lastAdded,
-    add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, setPlan, setStar, moveToToday, toTomorrow, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, syncNow,
+    add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, setPlan, setStar, moveToToday, toTomorrow, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, deleteAccount, syncNow,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }
