@@ -1,4 +1,4 @@
-/** web: Cognito's managed login (Google) returns here with ?code=…; phones finish inside the auth sheet */
+/** web: Cognito's managed login (Google or Apple) returns here with ?code=…; phones finish inside the auth sheet */
 import { router } from "expo-router"
 import { useEffect, useState } from "react"
 import { Text, View } from "react-native"
