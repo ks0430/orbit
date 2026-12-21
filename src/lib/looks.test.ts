@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { rgb, toHex, contrast, luminance } from "./colour"
 import { excerpt, highlight } from "./highlight"
 import { phasePath } from "./moon"
-import { BOX_DARK, BOX_LIGHT, BOX_PRESETS, BUBBLE_PRESETS, calendarOn, chipOn, DEFAULT_LOOK, inkOn, onFill, onSurface, parseLook, PRESETS, resolveTheme, sheetTone, softBox, statusOn, statusPill, subOn, linkOn, tagOn, THEME_IDS, type Look } from "./themes"
+import { BOX_DARK, BOX_LIGHT, BOX_PRESETS, BUBBLE_PRESETS, BUBBLE_STYLES, calendarOn, chipOn, DEFAULT_LOOK, inkOn, onFill, onSurface, parseLook, PRESETS, resolveTheme, sheetTone, softBox, statusOn, statusPill, subOn, linkOn, tagOn, THEME_IDS, type Look } from "./themes"
 
 /** how a see-through fill looks on a surface */
 const over = (fill: string, bg: string) => {
@@ -270,6 +270,47 @@ describe("chat bubbles (EV0-99)", () => {
       }
       expect(contrast(linkOn(b), b.bg), name).toBeGreaterThanOrEqual(4.5)
       if (bubble !== "auto") expect(onFill(t.classic, b), name).toBe(true)
+    }
+  })
+})
+
+describe("bubble style (EV0-105)", () => {
+  const PAGES: Partial<Look>[] = [{}, { bg: "colour", colour: "#000000" }, { bg: "colour", colour: "#23262E" }, { bg: "colour", colour: "#F3EFE7" }, { bg: "colour", colour: "#808890" }, { bg: "photo", photo: { avg: "#30343C", blur: 0, dim: 0.45 } }]
+  it("is none by default; old or broken looks are none; a style is kept", () => {
+    expect(DEFAULT_LOOK.bubbleStyle).toBe("none")
+    for (const old of ['{"theme":"moon"}', '{"bubbleStyle":"outline"}', '{"bubbleStyle":3}', '{"bubbleStyle":null}']) expect(parseLook(old).bubbleStyle, old).toBe("none")
+    for (const s of BUBBLE_STYLES) expect(parseLook(JSON.stringify({ ...DEFAULT_LOOK, bubbleStyle: s })).bubbleStyle).toBe(s)
+  })
+  it("none draws the bubble colour alone, even when it is the page's colour", () => {
+    const t = resolveTheme({ ...DEFAULT_LOOK, theme: "moon", bg: "colour", colour: "#000000", bubble: "#050505" })
+    expect(t.bubble.bg).toBe("#050505")
+    expect(t.bubbleFace).toEqual({ style: "none", glass: null, hi: null, glow: null })
+  })
+  it("lighter is a touch lighter on a dark page and a touch darker on a light one; glow adds a halo; glass is see-through", () => {
+    for (const page of PAGES) for (const bubble of ["auto", "#050505", "#F5F6F8"]) {
+      const base = resolveTheme({ ...DEFAULT_LOOK, ...page, bubble }), name = `${JSON.stringify(page)} ${bubble}`
+      const l = resolveTheme({ ...DEFAULT_LOOK, ...page, bubble, bubbleStyle: "lighter" })
+      if (base.dark) expect(luminance(l.bubble.bg), name).toBeGreaterThan(luminance(base.bubble.bg))
+      else expect(luminance(l.bubble.bg), name).toBeLessThanOrEqual(luminance(base.bubble.bg)) // a near-black one is as dark as it gets
+      const g = resolveTheme({ ...DEFAULT_LOOK, ...page, bubble, bubbleStyle: "glow" })
+      expect(g.bubble, name).toEqual(base.bubble)
+      expect(g.bubbleFace.glow, name).toMatch(/^0px 0px 0px 1px rgba\(.+,0\.04\), 0px 6px 22px rgba\(.+,0\.1\)$/)
+      const s = resolveTheme({ ...DEFAULT_LOOK, ...page, bubble, bubbleStyle: "glass" })
+      expect(s.bubbleFace.glass?.every((c) => /^rgba\(.+,0\.8(4)?\)$/.test(c)), name).toBe(true)
+      expect(s.bubbleFace.glow, name).toBeNull()
+    }
+  })
+  it("every style, every bubble colour, every look: everything in a bubble reads well", () => {
+    for (const bubbleStyle of BUBBLE_STYLES) for (const theme of THEME_IDS) for (const page of PAGES) for (const bubble of ["auto", ...BUBBLE_PRESETS, "#FF0000", "#767676", "#000000", "#050505", "#FFFFFF"]) {
+      const t = resolveTheme({ ...DEFAULT_LOOK, theme, ...page, bubble, bubbleStyle }), b = t.bubble, name = `${bubbleStyle} ${theme} ${JSON.stringify(page)} ${bubble}`
+      expect(contrast(b.ink, b.bg), name).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(b.sub, b.bg), name).toBeGreaterThanOrEqual(4.5)
+      if (t.bubbleFace.glass) for (const c of t.bubbleFace.glass) { // both ends of the see-through fill, on the page
+        expect(contrast(b.ink, over(c, t.page)), name).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(b.sub, over(c, t.page)), name).toBeGreaterThanOrEqual(4.5)
+      }
+      for (const s of ["todo", "doing", "done"] as const) expect(contrast(statusOn(s, { ...b, classic: t.classic }).word, b.bg), `${name} ${s}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(linkOn(b), b.bg), name).toBeGreaterThanOrEqual(4.5)
     }
   })
 })

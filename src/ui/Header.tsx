@@ -289,7 +289,7 @@ function PlainHero({ title, sub, onPress, pressLabel, steps, number, unit, h, el
 /** a choice written as plain words: the chosen one is ink, semibold and underlined. Widths are kept from the semibold
  *  word, so nothing moves when the choice changes. `value` null = none chosen. */
 export function Tabs<K extends string>(p: TabsProps<K>) {
-  return useTheme().classic ? <Segmented items={p.items} value={p.value} onChange={p.onChange} large={p.size === 14} /> : <PlainTabs {...p} />
+  return useTheme().classic ? <Segmented items={p.items} value={p.value} onChange={p.onChange} large={p.size === 14} hook={p.hook} label={p.label} /> : <PlainTabs {...p} />
 }
 type TabsProps<K extends string> = {
   items: { key: K; label: string }[]; value: K | null; onChange: (k: K) => void; size?: number; gap?: number; underline?: boolean

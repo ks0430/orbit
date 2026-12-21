@@ -10,12 +10,11 @@ import { STATUS_PHASE } from "../lib/moon"
 import { anyTime, hhmm, parseTags, stripTrailingTags, tracesBySession, withTraces, type Note, type Session, type Status, type TagGroup, type Trace } from "../lib/notes"
 import { clock } from "../lib/plan"
 import { plain } from "../lib/rich"
-import { contrast } from "../lib/colour"
 import { mix, statusOn, type Tone } from "../lib/themes"
 import type { Place } from "../lib/tray"
 import { useDims } from "./compact"
 import { NoteFiles } from "./Files"
-import { BUBBLE_DATA, Glass, Surface } from "./Glass"
+import { BubbleBox, Surface } from "./Glass"
 import { Icon, Phase } from "./Icon"
 import { TraceLine, TracePress, TraceWords, useOrigin } from "./Moved"
 import { QUIET, SOLID, useWordsSelectable } from "./hold"
@@ -507,11 +506,11 @@ export function DayChat({ sessions, traces, h, empty }: { sessions: Session[]; t
   const trace = (x: Trace) => <Animated.View key={x.key} exiting={OUT}><TraceLine trace={x} onPress={h.onTrace} off={!!h.selected} tone={photo ? t.softTone : undefined} soft={photo ? t.soft : undefined} /></Animated.View>
   if (!sessions.length) return traces.length ? <View>{traces.map(trace)}</View> : <EmptyText text={empty} />
   const max = bubbleMax(winW, phone, phone ? 20 : EDGE)
-  // all bubbles alike (look.bubble: auto = soft grey on a dark page, dark on a light one), with a thin line of the page
-  // around each, so a dark one never merges with a dark element behind it
+  // all bubbles alike (look.bubble: auto = soft grey on a dark page, dark on a light one), with a ring of the page's own
+  // colour around each, so a dark one never merges with a dark element behind it. No outline, even when the bubble's
+  // colour is close to the page's: the bubble style (look.bubbleStyle) is how they stand out (EV0-105)
   const tone = t.bubble
-  // a bubble colour of one's own close to the page's: a hairline keeps it a bubble
-  const edge = contrast(tone.bg, t.page) < 1.15 ? `0px 0px 0px 1px ${t.ring}` : t.bgMode === "photo" ? undefined : `0px 0px 0px 3px ${t.page}`
+  const edge = t.bgMode === "photo" ? undefined : `0px 0px 0px 3px ${t.page}`
   const left = tracesBySession(sessions, traces)
   return (
     <View>
@@ -528,8 +527,7 @@ export function DayChat({ sessions, traces, h, empty }: { sessions: Session[]; t
               <Animated.View key={n.id} exiting={OUT}>
                 <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: phone ? 6 : 4, alignItems: "flex-end" }}>
                   <NoteRow note={n} h={h}>
-                    <SwipeRow note={n} h={h} place={{ key: n.id }} bubble={20}><Words acts="left">{t.surface === "glass" ? <Glass dark={tone.dark} fill={tone.bg} data={BUBBLE_DATA} radius={20} style={box}>{inside}</Glass>
-                      : <View {...({ dataSet: BUBBLE_DATA } as object)} style={[box, { backgroundColor: tone.bg, boxShadow: edge }]}>{inside}</View>}</Words></SwipeRow>
+                    <SwipeRow note={n} h={h} place={{ key: n.id }} bubble={20}><Words acts="left"><BubbleBox radius={20} style={box} edge={edge}>{inside}</BubbleBox></Words></SwipeRow>
                   </NoteRow>
                 </SlideIn>
               </Animated.View>
