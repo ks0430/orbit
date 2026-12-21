@@ -21,6 +21,7 @@ import { Icon } from "./Icon"
 import { Popover, Sheet } from "./Sheet"
 import { OnTone, useTheme } from "./ThemeProvider"
 import { cjk, NO_RING } from "./theme"
+import { KEYBOARD } from "../lib/keyboard"
 
 const hook = (k: string, v: string) => ({ dataSet: { [k]: v } }) as object
 const two = (n: number) => String(n).padStart(2, "0")
@@ -184,7 +185,7 @@ function Stepper({ k, label, value, min = 0, max, step, onChange, bare }: { k: s
     <View style={{ flexDirection: "row", alignItems: "center", height: 42, borderRadius: 21, borderWidth: 1, borderColor: alpha(th.ink, th.dark ? 0.28 : 0.2) }}>
       {btn(-1, k === "n" ? t.plan.less : t.plan.earlier)}
       {/* (a phone's browser zooms in on a field with smaller letters than 16) */}
-      <TextInput value={bare ? String(value) : two(value)} onChangeText={typed} keyboardType="number-pad" inputMode="numeric" maxLength={3} selectTextOnFocus accessibilityLabel={label} selectionColor={Platform.OS === "web" ? undefined : CARET}
+      <TextInput {...KEYBOARD} value={bare ? String(value) : two(value)} onChangeText={typed} keyboardType="number-pad" inputMode="numeric" maxLength={3} selectTextOnFocus accessibilityLabel={label} selectionColor={Platform.OS === "web" ? undefined : CARET}
         {...hook("planfield", k)}
         style={[font(600, 17, { color: th.ink, textAlign: "center", fontVariant: ["tabular-nums"] }), { width: 34, height: 40, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
       {btn(1, k === "n" ? t.plan.more : t.plan.later)}

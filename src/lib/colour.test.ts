@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { contrast, DARK_BG, hexToHsl, hslToHex, LIGHT_BG, normalizeHex, readable, textOn } from "./colour"
+import { contrast, DARK_BG, hexToHsl, hexToHsv, hslToHex, hsvToHex, LIGHT_BG, normalizeHex, readable, textOn } from "./colour"
 
 describe("colour", () => {
   it("normalises and validates hex", () => {
@@ -14,6 +14,24 @@ describe("colour", () => {
     expect(hslToHex(120, 100, 25)).toBe("#008000")
     const { h, s, l } = hexToHsl("#5B7DB1")
     expect(hslToHex(h, s, l)).toBe("#5B7DB1")
+  })
+  it("hsv ↔ hex", () => {
+    expect(hsvToHex(0, 100, 100)).toBe("#FF0000")
+    expect(hsvToHex(120, 100, 50)).toBe("#008000")
+    expect(hsvToHex(240, 100, 100)).toBe("#0000FF")
+    expect(hsvToHex(360, 100, 100)).toBe("#FF0000")
+    expect(hsvToHex(200, 0, 100)).toBe("#FFFFFF")
+    expect(hsvToHex(200, 80, 0)).toBe("#000000")
+    const x = hexToHsv("#5B7BE8")
+    expect(Math.round(x.h)).toBe(226)
+    expect(Math.round(x.s)).toBe(61)
+    expect(Math.round(x.v)).toBe(91)
+    expect(hexToHsv("#000000")).toEqual({ h: 0, s: 0, v: 0 })
+    expect(hexToHsv("#FFFFFF")).toEqual({ h: 0, s: 0, v: 100 })
+    for (const c of ["#5B7DB1", "#2F6B5A", "#7A3E9D", "#EDEFF4", "#1C1F24", "#C98A6B"]) {
+      const { h, s, v } = hexToHsv(c)
+      expect(hsvToHex(h, s, v)).toBe(c)
+    }
   })
   it("contrast ratio", () => {
     expect(contrast("#000000", "#FFFFFF")).toBeCloseTo(21, 0)

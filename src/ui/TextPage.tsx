@@ -11,6 +11,8 @@ import { readable } from "../lib/rich"
 import { Icon } from "./Icon"
 import { useTheme } from "./ThemeProvider"
 import { cjk, NO_RING } from "./theme"
+import { useModalBar } from "./modalBar"
+import { KEYBOARD } from "../lib/keyboard"
 
 const MAX = 720
 
@@ -21,12 +23,13 @@ export function TextPage({ note, onClose }: { note: Note | null; onClose: () => 
   const [copied, setCopied] = useState(false)
   useEffect(() => { if (!copied) return; const x = setTimeout(() => setCopied(false), 1600); return () => clearTimeout(x) }, [copied])
   useEffect(() => { if (!note) setCopied(false) }, [note])
+  const bar = useModalBar(!!note, th.dark)
   if (!note) return null
   const text = readable(note.body)
   const copyAll = () => { Clipboard.setStringAsync(text); setCopied(true) }
   const words = cjk(400, 17, { color: th.ink, lineHeight: 28 })
   return (
-    <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={!bar.held} onShow={bar.onShow} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View {...({ dataSet: { textpage: "1" } } as object)} style={{ flex: 1, backgroundColor: th.page, paddingTop: top }}>
         <View style={{ width: "100%", maxWidth: MAX, alignSelf: "center", height: 56, paddingHorizontal: 10, flexDirection: "row", alignItems: "center" }}>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t.close} hitSlop={6} style={({ pressed }) => [{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
@@ -41,7 +44,7 @@ export function TextPage({ note, onClose }: { note: Note | null; onClose: () => 
           <Text style={font(400, 12.5, { color: th.sub, marginBottom: 14 })}>{t.selectTextNote}</Text>
           {Platform.OS === "ios"
             // iOS: a selectable Text only offers "copy all"; a read-only field lets a part be selected
-            ? <TextInput value={text} editable={false} multiline scrollEnabled={false} style={[words, { padding: 0 }]} />
+            ? <TextInput {...KEYBOARD} value={text} editable={false} multiline scrollEnabled={false} style={[words, { padding: 0 }]} />
             : <Text selectable style={words}>{text}</Text>}
         </ScrollView>
       </View>

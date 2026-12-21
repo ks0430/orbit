@@ -21,6 +21,7 @@ import { Swatches } from "./TagColorPicker"
 import { OnTone, useTheme } from "./ThemeProvider"
 import { useToast } from "./Toast"
 import { cjk, NO_RING } from "./theme"
+import { KEYBOARD } from "../lib/keyboard"
 
 const hook = (k: string, v: string) => ({ dataSet: { [k]: v } }) as object
 const WIDTH = 404
@@ -91,7 +92,7 @@ function Form({ at, onClose, onOpen }: { at: MarkAt; onClose: () => void; onOpen
           <View accessibilityRole="radiogroup" accessibilityLabel={t.marks.emoji} style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 12, marginHorizontal: -2 }}>
             {MARK_EMOJI.map((e) => <Cell key={e} k={e} on={icon === e} eight onPress={() => setIcon(e)}><MarkGlyph icon={e} size={24} color={th.ink} /></Cell>)}
           </View>
-          <TextInput value={typed} placeholder={t.marks.typeEmoji} placeholderTextColor={quiet} selectionColor={Platform.OS === "web" ? undefined : CARET} {...hook("markemojifield", "1")}
+          <TextInput {...KEYBOARD} value={typed} placeholder={t.marks.typeEmoji} placeholderTextColor={quiet} selectionColor={Platform.OS === "web" ? undefined : CARET} {...hook("markemojifield", "1")}
             onChangeText={(v) => { const e = oneEmoji(v); setTyped(e ?? v.slice(-4)); if (e) setIcon(e) }}
             style={[cjk(400, 16, { color: th.ink }), { height: 40, marginTop: 8, paddingHorizontal: 14, borderRadius: 20, outlineStyle: "none" } as any, soft.fill ? { backgroundColor: soft.fill } : { borderWidth: 1, borderColor: th.hair }]} />
         </View>
@@ -99,7 +100,7 @@ function Form({ at, onClose, onOpen }: { at: MarkAt; onClose: () => void; onOpen
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14, height: 46, paddingHorizontal: 14, borderRadius: 23, ...(soft.fill ? { backgroundColor: soft.fill } : { borderWidth: 1, borderColor: th.hair }) }}>
         <MarkGlyph icon={icon} size={18} color={tint} sw={1.7} />
-        <TextInput value={name} onChangeText={(v) => setName(v.slice(0, MAX_MARK_NAME))} placeholder={t.marks.namePlaceholder} placeholderTextColor={quiet} accessibilityLabel={t.marks.name}
+        <TextInput {...KEYBOARD} value={name} onChangeText={(v) => setName(v.slice(0, MAX_MARK_NAME))} placeholder={t.marks.namePlaceholder} placeholderTextColor={quiet} accessibilityLabel={t.marks.name}
           autoFocus={!was && !phone} /* phones: the keyboard would cover the icons */ returnKeyType="done" onSubmitEditing={save} selectionColor={Platform.OS === "web" ? undefined : CARET} {...hook("markname", "1")}
           style={[cjk(400, 16, { color: th.ink, flex: 1, minWidth: 0 }), { height: 44, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
       </View>

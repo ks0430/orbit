@@ -19,6 +19,7 @@ import { backing, Frosted } from "./Sheet"
 import { useTagColor } from "./tagColor"
 import { OnTone, useTheme } from "./ThemeProvider"
 import { cjk, NO_RING } from "./theme"
+import { KEYBOARD } from "../lib/keyboard"
 
 const web = Platform.OS === "web"
 export const TRAY_MS = 220
@@ -229,7 +230,7 @@ export function NewTag({ o, big }: { o: Options; big?: boolean }) {
   )
   return (
     <View style={[pill(size), { flexShrink: 0, borderColor: th.sub }]}>
-      <TextInput autoFocus value={o.fresh} onChangeText={o.setFresh} onSubmitEditing={o.addNew} onBlur={o.addNew} returnKeyType="done" autoCapitalize="none" accessibilityLabel={t.newTag} placeholder={t.newTag} placeholderTextColor={th.sub} selectionColor={web ? undefined : CARET}
+      <TextInput {...KEYBOARD} autoFocus value={o.fresh} onChangeText={o.setFresh} onSubmitEditing={o.addNew} onBlur={o.addNew} returnKeyType="done" autoCapitalize="none" accessibilityLabel={t.newTag} placeholder={t.newTag} placeholderTextColor={th.sub} selectionColor={web ? undefined : CARET}
         // Esc leaves the field; the next one closes the options (a sheet hears the key coming up: not this one)
         onKeyPress={(e: any) => { if (e.nativeEvent.key === "Escape") { e.stopPropagation?.(); if (web) hushKeyUp(); o.dropNew() } }}
         // (a phone's browser zooms in on a field with smaller letters than 16)

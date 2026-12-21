@@ -19,6 +19,7 @@ import { TagColorPopover } from "./TagColorPicker"
 import { OnTone, useTheme } from "./ThemeProvider"
 import { useToast } from "./Toast"
 import { cjk, NO_RING } from "./theme"
+import { KEYBOARD } from "../lib/keyboard"
 
 const web = Platform.OS === "web"
 /** tags shown before "N more" */
@@ -122,7 +123,7 @@ function NameField({ value, onChange, onSubmit, autoFocus }: { value: string; on
     return () => clearTimeout(id)
   }, [autoFocus])
   return (
-    <TextInput ref={ref} value={value} onChangeText={onChange} onSubmitEditing={onSubmit} placeholder={t.saved.namePlaceholder} placeholderTextColor={th.sub} maxLength={60} returnKeyType="done"
+    <TextInput {...KEYBOARD} ref={ref} value={value} onChangeText={onChange} onSubmitEditing={onSubmit} placeholder={t.saved.namePlaceholder} placeholderTextColor={th.sub} maxLength={60} returnKeyType="done"
       selectionColor={web ? undefined : CARET} accessibilityLabel={t.saved.name} {...({ dataSet: { viewname: "1" } } as object)}
       style={[cjk(400, phone ? 17 : 15, { color: th.ink }), { height: phone ? 46 : 40, paddingHorizontal: 14, borderRadius: 12, backgroundColor: alpha(th.ink, th.dark ? 0.1 : 0.05), outlineStyle: "none" } as any]} />
   )

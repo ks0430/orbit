@@ -29,6 +29,7 @@ import { TagChip } from "./TagChip"
 import { useTheme } from "./ThemeProvider"
 import { useToast } from "./Toast"
 import { cjk, EDGE, inter, NO_RING } from "./theme"
+import { KEYBOARD } from "../lib/keyboard"
 
 // a fine pointer (mouse/trackpad) = desktop browser with a keyboard
 const KEYBOARD_ENTER_SENDS = Platform.OS === "web" && typeof window !== "undefined" && !!window.matchMedia?.("(pointer: fine)").matches
@@ -339,9 +340,13 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       <Text selectable={false} style={inter(500, 13, { color: formats ? th.ink : th.sub })}>Aa</Text>
     </Pressable>
   )
+  /** phones: undo and "Aa" never sit together beside the field, so it keeps room for its placeholder on one line
+   *  (EV0-103). Undo is offered only while the field is empty; "Aa" comes back with the first letter typed ("/" opens
+   *  the formats as ever). The smallest phones (< 360 wide) also get slightly tighter buttons */
+  const oneOf = compact, narrow = compact && winW < 360
   const undo = onUndo && !value && !editing && (
     <Pressable onPress={onUndo} accessibilityRole="button" accessibilityLabel={tr.undoLast} hitSlop={{ top: 4, bottom: 4 }} {...KEEP_FOCUS}
-      style={({ pressed }) => [{ width: 40, height: compact && classic ? 38 : 36, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.4 : 1 }, NO_RING]}>
+      style={({ pressed }) => [{ width: narrow ? 32 : 40, height: compact && classic ? 38 : 36, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.4 : 1 }, NO_RING]}>
       <Icon name="undo" size={18} color={th.sub} />
     </Pressable>
   )
@@ -463,7 +468,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     return true
   }
   const plainField = (
-    <TextInput
+    <TextInput {...KEYBOARD}
       ref={input}
       value={value}
       onChangeText={onText}
@@ -549,10 +554,10 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
             {clip(2 * r, compact ? 9 : 12, compact ? 13 : 15)}
             {field}
             {undo}
-            <Pressable onPress={toggleFormats} accessibilityRole="button" accessibilityLabel={tr.format.toggle} accessibilityState={{ expanded: formats }} hitSlop={{ top: 4, bottom: 4, left: 8, right: 4 }} {...KEEP_FOCUS}
+            {!(oneOf && undo) && <Pressable onPress={toggleFormats} accessibilityRole="button" accessibilityLabel={tr.format.toggle} accessibilityState={{ expanded: formats }} hitSlop={{ top: 4, bottom: 4, left: 8, right: 4 }} {...KEEP_FOCUS}
               style={({ pressed }) => [{ width: 24, height: 2 * r, marginLeft: compact ? 2 : 6, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.4 : 1 }, NO_RING]}>
               <Text selectable={false} style={inter(formats ? 600 : 400, 13.5, { color: formats ? th.ink : th.sub })}>Aa</Text>
-            </Pressable>
+            </Pressable>}
             <Pressable onPress={() => canSend && send()} accessibilityRole="button" accessibilityLabel={sendLabel} aria-busy={uploading || undefined} hitSlop={6}
               style={({ pressed }) => [{ width: 2 * r, height: 2 * r, borderRadius: r, backgroundColor: th.ink, alignItems: "center", justifyContent: "center", marginLeft: compact ? 2 : 6, opacity: canSend ? 1 : 0.85, transform: [{ scale: pressed ? 0.9 : 1 }] }, NO_RING]}>
               {sendIcon(15, th.bg, 1.9)}
@@ -604,13 +609,13 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       )}
       {waitRow}
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-        {clip(36, 10, glass ? 10 : 0)}
+        {clip(36, narrow ? 8 : 10, glass ? 10 : 0)}
         {field}
         {undo}
         {/* quiet "Aa" beside the send button while writing; when the format row is open it sits at that row's end */}
-        {writing && !(row && fmt) && <View style={{ height: 36, justifyContent: "center", marginLeft: 12 }}>{aa}</View>}
+        {writing && !(row && fmt) && !(oneOf && undo) && <View style={{ height: 36, justifyContent: "center", marginLeft: narrow ? 9 : 12 }}>{aa}</View>}
         <Pressable onPress={() => canSend && send()} accessibilityRole="button" accessibilityLabel={sendLabel} aria-busy={uploading || undefined} hitSlop={6}
-          style={({ pressed }) => [{ width: 36, height: 36, borderRadius: 18, backgroundColor: th.inverse.bg, alignItems: "center", justifyContent: "center", marginLeft: 14, transform: [{ scale: pressed ? 0.9 : 1 }] }, NO_RING]}>
+          style={({ pressed }) => [{ width: 36, height: 36, borderRadius: 18, backgroundColor: th.inverse.bg, alignItems: "center", justifyContent: "center", marginLeft: narrow ? 10 : 14, transform: [{ scale: pressed ? 0.9 : 1 }] }, NO_RING]}>
           {sendIcon(16, th.inverse.ink, 2.1)}
         </Pressable>
       </View>
