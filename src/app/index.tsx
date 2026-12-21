@@ -626,7 +626,7 @@ export default function Timeline() {
       : view === "chat" ? <ClassicChat sessions={daySessions} traces={dayTraces} h={h} empty={empty} /> : <ClassicList notes={dayNotes} sessions={daySessions} traces={dayTraces} h={h} empty={empty} />
     if (view === "tags") return <DayTags groups={dayTags} h={h} empty={empty} />
     if (view === "sessions") return <DaySessions sessions={daySessions} traces={dayTraces} h={h} open={open} setOpen={setOpen} empty={empty} />
-    return view === "chat" ? <DayChat sessions={daySessions} traces={dayTraces} h={h} empty={empty} /> : <DayList notes={dayNotes} traces={dayTraces} h={h} empty={empty} />
+    return view === "chat" ? <DayChat sessions={daySessions} traces={dayTraces} h={h} empty={empty} /> : <DayList notes={dayNotes} sessions={daySessions} traces={dayTraces} h={h} empty={empty} />
   }, [classic, view, dayTags, daySessions, dayNotes, dayTraces, h, open, setOpen, empty])
 
   // ---- layout ----

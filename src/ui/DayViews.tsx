@@ -1,4 +1,4 @@
-/** Timeline · Day: List (a line with a dot per note, the time, the words), Sessions (headers that open to the same rows), Tags, Chat (bubbles).
+/** Timeline · Day: List (each note: a small grey line with its time and status, then the words), Sessions (headers that open to the same rows), Tags, Chat (bubbles).
  *  Swiping, the long press and the mouse icons of a note: NoteRow; its options: NoteTray (the strip above the writing box)
  *  and NoteSheet (phones).
  *  Flat themes put the text straight on the page; Clear Glass puts the same blocks on glass panels (Surface). */
@@ -207,9 +207,64 @@ function TimelineRows({ notes, traces, h, soft }: { notes: Note[]; traces: Trace
 }
 
 // ---- List ----
-export function DayList({ notes, traces, h, empty }: { notes: Note[]; traces: Trace[]; h: RowHandlers; empty: string }) {
+/** a note in List, like a note on a tag's page: a small grey line (the time, or "Any time", then its status) above the
+ *  words, which take the full width. No line, no dots, no time column; every note looks the same. `top` = a little more
+ *  room above the first note of a session */
+function ListRow({ note, h, top }: { note: Note; h: RowHandlers; top: number }) {
+  const th = useTheme()
+  const { t, lang } = useT()
+  const { phone } = useDims()
+  const place: Place = { key: note.id }
+  const from = useOrigin(note, undefined, !!h.selected)
+  const press = h.selected ? undefined : () => h.onStatus(note)
+  const timeless = anyTime(note)
+  const meta = [small(th.sub, { lineHeight: 16 }), lang === "zh" && timeless ? cjk(400, 12, { color: th.sub, lineHeight: 16 }) : null]
+  return (
+    <SwipeRow note={note} h={h} place={place} style={{ paddingTop: 11 + top, paddingBottom: 11 }}>
+      <Words clip style={{ flex: 1 }} acts={phone ? -8.5 : -6}>
+        <View {...({ dataSet: { meta: "1" } } as object)} style={{ flexDirection: "row", alignItems: "center", marginBottom: 5, minHeight: 16 }}>
+          <Text {...QUIET} style={meta}>{timeless ? t.anyTime : clock(note)}</Text>
+          {note.status && <Text {...QUIET} style={small(th.sub, { lineHeight: 16, paddingHorizontal: 5 })}>·</Text>}
+          {note.status && <StatusMark status={note.status} onPress={press} />}
+        </View>
+        <Body note={note} h={h} />
+        {from.label && <View style={{ alignSelf: "flex-start", marginTop: 4 }}>{from.label}</View>}
+        {from.lines}
+      </Words>
+    </SwipeRow>
+  )
+}
+
+/** what a moved note left on this day, in List: the time it had here above its first line in a soft grey and where it
+ *  went. Tap = go there. Not a note: no swipe, no tray, not selected */
+function ListTraceRow({ trace, h, top }: { trace: Trace; h: RowHandlers; top: number }) {
+  const th = useTheme()
+  return (
+    // select mode: the notes stand right of their moons
+    <View style={h.selected ? { marginLeft: 35 } : null}>
+      <TracePress trace={trace} onPress={h.onTrace} off={!!h.selected} style={{ paddingTop: 11 + top, paddingBottom: 11 }}>
+        <Text style={small(th.sub, { lineHeight: 16, marginBottom: 5 })}>{hhmm(trace.at)}</Text>
+        <TraceWords trace={trace} />
+      </TracePress>
+    </View>
+  )
+}
+
+export function DayList({ notes, sessions, traces, h, empty }: { notes: Note[]; sessions?: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
   if (!notes.length && !traces.length) return <EmptyText text={empty} />
-  return <Surface pad={7}><TimelineRows notes={notes} traces={traces} h={h} /></Surface>
+  const starts = new Set((sessions ?? []).map((s) => s.notes[0]?.id))
+  const items = withTraces(notes, traces)
+  return (
+    <Surface pad={7}>
+      <View {...({ dataSet: { daylist: "1" } } as object)}>
+        {items.map(({ key, note: n, trace }, i) => {
+          const top = i > 0 && n && starts.has(n.id) ? 8 : 0 // a little more room between sessions
+          if (!n) return <Animated.View key={key} exiting={OUT}><ListTraceRow trace={trace!} h={h} top={0} /></Animated.View>
+          return <Animated.View key={key} exiting={OUT}><SlideIn on={n.id === h.lastAdded}><NoteRow note={n} h={h}><ListRow note={n} h={h} top={top} /></NoteRow></SlideIn></Animated.View>
+        })}
+      </View>
+    </Surface>
+  )
 }
 
 /** nothing here: one quiet sentence on the page */

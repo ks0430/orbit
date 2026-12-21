@@ -1,4 +1,4 @@
-/** Classic's day views: everything on frosted panels. List (dots on a thin line), Sessions (white cards that open smoky),
+/** Classic's day views: everything on frosted panels. List (a grey time · status line above each note's words), Sessions (white cards that open smoky),
  *  Tags (a card per tag), Chat (glass bubbles). Gestures, the tray and the data are the same as in DayViews. */
 import { useEffect, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native"
@@ -73,8 +73,9 @@ function StatusPill({ status, onPress }: { status: Status; onPress?: () => void 
 /** the words, then the tags as chips: beside a short note; on a row of their own with the status, or under lists. Never
  *  flex:1 (see Body in DayViews). `strong` = the newest note. A moved note says where it came from on that row, after the
  *  status and the tags, and opens its history under it. A note's files (ui/Files) stand under its words, above that row */
-function Body({ note, h, strong, size = 15, stack }: { note: Note; h: RowHandlers; strong?: boolean; size?: number; /** the tags on a row of their own under the words (Chat in the apps) */ stack?: boolean }) {
+function Body({ note, h, strong, size = 15, stack, noStatus }: { note: Note; h: RowHandlers; strong?: boolean; size?: number; /** the tags on a row of their own under the words (Chat in the apps) */ stack?: boolean; /** List: the status is on the line above */ noStatus?: boolean }) {
   const t = useTheme()
+  const status = noStatus ? undefined : note.status
   const text = stripTrailingTags(note.body)
   const inText = new Set(parseTags(text).map((x) => x.toLowerCase()))
   const tags = parseTags(note.body).filter((x) => !inText.has(x.toLowerCase()))
@@ -87,18 +88,18 @@ function Body({ note, h, strong, size = 15, stack }: { note: Note; h: RowHandler
   const files = note.files?.length ? <NoteFiles note={note} inert={off} top={words ? 8 : 2} /> : null
   // beside the words in one wrapping row; not in the apps' Chat: a bubble sized to its words measured that row one line
   // short on Android, and the next bubble covered the tags
-  if (!files && !note.status && simple && !from.label && !stack) return (
+  if (!files && !status && simple && !from.label && !stack) return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 4, flexShrink: 1 }}>{words}{chips}</View>
   )
   return (
     <View style={{ flexShrink: 1 }}>
       {words}
       {files}
-      {(note.status || chips.length > 0 || from.label) && (
+      {(status || chips.length > 0 || from.label) && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: files ? 8 : !words ? 0 : simple ? 5 : 9 }}>
-          {note.status && <StatusPill status={note.status} onPress={off ? undefined : () => h.onStatus(note)} />}
+          {status && <StatusPill status={status} onPress={off ? undefined : () => h.onStatus(note)} />}
           {chips}
-          {from.label && <View style={note.status || chips.length ? { marginLeft: 5 } : null}>{from.label}</View>}
+          {from.label && <View style={status || chips.length ? { marginLeft: 5 } : null}>{from.label}</View>}
         </View>
       )}
       {from.lines}
@@ -122,41 +123,43 @@ export function ClassicEmpty({ text }: { text: string }) {
 }
 
 // ---- List ----
-/** a dot on the thin line, the time, the words. The newest: a black dot with a halo, its words a little bolder */
-function ListRow({ note, h, first, last, end = last, gap }: { note: Note; h: RowHandlers; first: boolean; /** the newest note */ last: boolean; /** nothing below it (a trace may follow the newest note) */ end?: boolean; /** above the first note of a session */ gap: number }) {
+/** a note in List, like a note on a tag's page: a small grey line (the time, or "Any time", then its status) above the
+ *  words, which take the full width. No line, no dots; every note looks the same. `gap` = more room above the first
+ *  note of a session */
+function ListRow({ note, h, gap }: { note: Note; h: RowHandlers; gap: number }) {
   const t = useTheme()
+  const { t: tr } = useT()
   const place: Place = { key: note.id }
-  const line = { position: "absolute", left: 3, width: 1, backgroundColor: t.hair } as const
+  const timeless = anyTime(note)
   return (
     <View style={{ paddingTop: gap }}>
-      {!first && <View style={[line, { top: 0, height: gap + 23 }]} />}
-      {!end && <View style={[line, { top: gap + 23, bottom: 0 }]} />}
       <Glow on={note.id === h.lastAdded} />
-      <Pick note={note} h={h} check={false}>
-        <SwipeRow note={note} h={h} place={place} style={{ flexDirection: "row", gap: 16, paddingVertical: 12 }}>
-          {h.selected ? <View style={{ width: 8, alignItems: "center", marginTop: 2 }}><View style={{ position: "absolute" }}><Check on={h.selected.has(note.id)} /></View></View>
-            : <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 7, backgroundColor: last ? t.ink : mix(t.ink, t.bg, 0.65), ...(last ? { boxShadow: `0px 0px 0px 4px ${alpha(t.ink, 0.12)}` } : {}) }} />}
-          <Text {...QUIET} style={time(t.sub, { width: 34, paddingTop: 3 })}>{clock(note)}</Text>
-          <Words clip={22} style={{ flex: 1 }} acts={-5}><Body note={note} strong={last} h={h} /></Words>
+      <Pick note={note} h={h}>
+        <SwipeRow note={note} h={h} place={place} style={{ paddingVertical: 11 }}>
+          <Words clip={22} style={{ flex: 1 }} acts={-7}>
+            <View {...({ dataSet: { meta: "1" } } as object)} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6, minHeight: 18 }}>
+              <Text {...QUIET} style={time(t.sub, { lineHeight: 16 })}>{timeless ? tr.anyTime : clock(note)}</Text>
+              {note.status && <Text {...QUIET} style={time(t.sub, { lineHeight: 16 })}>·</Text>}
+              {note.status && <StatusPill status={note.status} onPress={h.selected ? undefined : () => h.onStatus(note)} />}
+            </View>
+            <Body note={note} h={h} noStatus />
+          </Words>
         </SwipeRow>
       </Pick>
     </View>
   )
 }
 
-/** what a moved note left on this day: a hollow dot on the line at the time it had here, its first line in a soft grey,
- *  where it went. Tap = go there. Not a note: no swipe, no tray, not selected */
-function ListTrace({ trace, h, first, end }: { trace: Trace; h: RowHandlers; first: boolean; end: boolean }) {
+/** what a moved note left on this day: the time it had here above its first line in a soft grey and where it went.
+ *  Tap = go there. Not a note: no swipe, no tray, not selected */
+function ListTrace({ trace, h }: { trace: Trace; h: RowHandlers }) {
   const t = useTheme()
-  const line = { position: "absolute", left: 3, width: 1, backgroundColor: t.hair } as const
   return (
-    <View>
-      {!first && <View style={[line, { top: 0, height: 23 }]} />}
-      {!end && <View style={[line, { top: 23, bottom: 0 }]} />}
-      <TracePress trace={trace} onPress={h.onTrace} off={!!h.selected} style={{ flexDirection: "row", gap: 16, paddingVertical: 12 }}>
-        <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 7, borderWidth: 1, borderColor: mix(t.ink, t.bg, 0.65), backgroundColor: t.bg }} />
-        <Text style={time(t.sub, { width: 34, paddingTop: 3 })}>{hhmm(trace.at)}</Text>
-        <View style={{ flex: 1 }}><TraceWords trace={trace} size={15} /></View>
+    // select mode: the notes stand right of their circles
+    <View style={h.selected ? { marginLeft: 30 } : null}>
+      <TracePress trace={trace} onPress={h.onTrace} off={!!h.selected} style={{ paddingVertical: 11 }}>
+        <Text style={time(t.sub, { lineHeight: 16, marginBottom: 6 })}>{hhmm(trace.at)}</Text>
+        <TraceWords trace={trace} size={15} />
       </TracePress>
     </View>
   )
@@ -165,15 +168,17 @@ function ListTrace({ trace, h, first, end }: { trace: Trace; h: RowHandlers; fir
 export function ClassicList({ notes, sessions, traces, h, empty }: { notes: Note[]; sessions: Session[]; traces: Trace[]; h: RowHandlers; empty: string }) {
   if (!notes.length && !traces.length) return <ClassicEmpty text={empty} />
   const starts = new Set(sessions.map((s) => s.notes[0]?.id))
-  const items = withTraces(notes, traces), newest = notes.at(-1)?.id
+  const items = withTraces(notes, traces)
   return (
-    <Panel style={{ paddingVertical: 12, paddingHorizontal: 22 }}>
-      {items.map(({ key, note: n, trace }, i) => (
-        <Animated.View key={key} exiting={OUT}>
-          {n ? <SlideIn on={n.id === h.lastAdded}><ListRow note={n} h={h} first={i === 0} last={n.id === newest} end={i === items.length - 1} gap={i > 0 && starts.has(n.id) ? 10 : 0} /></SlideIn>
-            : <ListTrace trace={trace!} h={h} first={i === 0} end={i === items.length - 1} />}
-        </Animated.View>
-      ))}
+    <Panel style={{ paddingVertical: 10, paddingHorizontal: 22 }}>
+      <View {...({ dataSet: { daylist: "1" } } as object)}>
+        {items.map(({ key, note: n, trace }, i) => (
+          <Animated.View key={key} exiting={OUT}>
+            {n ? <SlideIn on={n.id === h.lastAdded}><ListRow note={n} h={h} gap={i > 0 && starts.has(n.id) ? 8 : 0} /></SlideIn>
+              : <ListTrace trace={trace!} h={h} />}
+          </Animated.View>
+        ))}
+      </View>
     </Panel>
   )
 }
