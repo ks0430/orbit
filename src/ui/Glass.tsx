@@ -60,10 +60,32 @@ export function Glass({ dark, radius = 30, style, children, shadow = true, fill:
 }
 
 export const BUBBLE_DATA = { chatbubble: "1" }
+const DOWN = { start: { x: 0, y: 0 }, end: { x: 0, y: 1 } }
+/** a chat bubble's box in the look's bubble style (theme.bubbleFace, EV0-105). Never an outline: none / lighter = the
+ *  theme's own bubble (Clear Glass and Classic: their glass in the bubble colour; the plain themes: solid, with `edge`, a
+ *  ring in the page's colour that parts it from the element behind); glow = the same with a faint halo; glass = a
+ *  see-through fill, lighter at the top, with a thin light line inside the top edge */
+export function BubbleBox({ radius = 20, style, edge, children }: { radius?: number; style?: StyleProp<ViewStyle>; edge?: string; children?: ReactNode }) {
+  const t = useTheme(), b = t.bubble, f = t.bubbleFace
+  const data = { ...BUBBLE_DATA, bubblestyle: f.style }
+  if (f.glass) return (
+    <View {...({ dataSet: data } as object)} style={[{ borderRadius: radius, zIndex: 0 }, style]}>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden", zIndex: -1 }]}>
+        <LinearGradient colors={f.glass} {...DOWN} style={StyleSheet.absoluteFill} />
+        <View style={{ position: "absolute", top: 0, left: radius * 0.6, right: radius * 0.6, height: 1, backgroundColor: f.hi! }} />
+      </View>
+      {children}
+    </View>
+  )
+  if (t.surface === "glass") return <Glass dark={b.dark} fill={b.bg} data={data} radius={radius} style={[style, f.glow ? { boxShadow: f.glow } : null]}>{children}</Glass>
+  // the halo's ring first: it lies over the page-coloured ring
+  const shadow = [f.glow, edge].filter(Boolean).join(", ") || undefined
+  return <View {...({ dataSet: data } as object)} style={[{ borderRadius: radius }, style, { backgroundColor: b.bg, boxShadow: shadow }]}>{children}</View>
+}
 /** a chat bubble: every one alike, in the colour of look.bubble (theme.bubble), and what is in it in the bubble's colours */
 export function Bubble({ children, ...box }: { radius?: number; style?: StyleProp<ViewStyle>; children?: ReactNode }) {
   const { bubble } = useTheme()
-  return <Glass dark={bubble.dark} fill={bubble.bg} data={BUBBLE_DATA} {...box}><OnTone tone={bubble}>{children}</OnTone></Glass>
+  return <BubbleBox {...box}><OnTone tone={bubble}>{children}</OnTone></BubbleBox>
 }
 
 /** Classic's panel: white glass (smoky on a dark page, or with `smoke`), and what is on it in the panel's own colours */

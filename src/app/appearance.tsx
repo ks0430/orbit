@@ -11,7 +11,7 @@ import { useT } from "../lib/lang"
 import { PHOTO_OK, removePhoto, savePhoto } from "../lib/photo"
 import { RICH_OK, setRichEditor, useRichEditor } from "../lib/richPref"
 import { setTrayOpen, TRAY_OPENS, useTrayOpen } from "../lib/trayPref"
-import { BOX_PRESETS, BUBBLE_PRESETS, CHEMISTRY, ELEMENTS, PRESETS, SPACE, TILE, type BgMode, type ThemeId } from "../lib/themes"
+import { BOX_PRESETS, BUBBLE_PRESETS, BUBBLE_STYLES, CHEMISTRY, ELEMENTS, PRESETS, SPACE, TILE, type BgMode, type ThemeId } from "../lib/themes"
 import { Backdrop } from "../ui/Backdrop"
 import { ASIDE, useDims } from "../ui/compact"
 import { ElementPicture, warmElement } from "../ui/Element"
@@ -92,12 +92,16 @@ function Slider({ label, value, max, onChange }: { label: string; value: number;
 /** a small chat in the bubbles' colour, right under their swatches: what a pick looks like at once */
 function BubbleSample() {
   const { t } = useT()
-  const { theme } = useLook(), b = theme.bubble
+  const { theme } = useLook(), b = theme.bubble, f = theme.bubbleFace
   const words = t.bubbles.sample
   return (
     <View {...({ dataSet: { bubblesample: "1" } } as object)} style={{ marginTop: 16, alignItems: "flex-end", gap: 6 }}>
       {words.map((w, i) => (
-        <View key={i} style={{ maxWidth: "80%", paddingVertical: 8, paddingHorizontal: 14, borderRadius: 17, backgroundColor: b.bg, boxShadow: theme.classic ? "0px 3px 10px rgba(28,31,36,0.10)" : undefined }}>
+        <View key={i} style={{ maxWidth: "80%", paddingVertical: 8, paddingHorizontal: 14, borderRadius: 17, zIndex: 0, backgroundColor: f.glass ? undefined : b.bg, boxShadow: f.glow ?? (theme.classic && !f.glass ? "0px 3px 10px rgba(28,31,36,0.10)" : undefined) }}>
+          {f.glass && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderRadius: 17, overflow: "hidden", zIndex: -1 }}>
+            <LinearGradient colors={f.glass} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
+            <View style={{ position: "absolute", top: 0, left: 10, right: 10, height: 1, backgroundColor: f.hi! }} />
+          </View>}
           <Text style={cjk(400, 14.5, { color: b.ink })}>{w}{i === words.length - 1 && <Text style={{ color: b.sub }}>{"  09:41"}</Text>}</Text>
         </View>
       ))}
@@ -233,6 +237,11 @@ export default function Appearance() {
       {(mixing || ownBubble) && (
         <CustomColour initial={look.bubble === "auto" ? th.bubble.bg : look.bubble} onLive={(c) => setLook({ bubble: c })} />
       )}
+      {/* how the bubbles stand out: nothing (their colour alone), a touch lighter, a faint glow or see-through glass */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 20, rowGap: 12, minHeight: 34, marginTop: 18 }}>
+        <Text style={cjk(400, 15.5, { color: th.ink })}>{t.bubbleStyle.title}</Text>
+        <Tabs items={BUBBLE_STYLES.map((k) => ({ key: k, label: t.bubbleStyle.styles[k] }))} value={look.bubbleStyle} onChange={(k) => setLook({ bubbleStyle: k })} hook="bubblestyle" label={t.bubbleStyle.title} gap={phone ? 20 : 26} />
+      </View>
       <BubbleSample />
       {look.theme !== "classic-grey" && <>
         <Divider gap={20} />

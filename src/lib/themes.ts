@@ -62,8 +62,13 @@ export type Look = {
   /** every look: the colour of the chat bubbles. "auto" = soft grey on a dark page, dark on a light one; or a #RRGGBB of
    *  the user's choice. Only the bubbles: Classic's other boxes keep `box` */
   bubble: string
+  /** every look: how the bubbles stand out (EV0-105). none = their colour alone (no line, whatever the page); lighter = a
+   *  touch lighter (darker on a light page); glow = a faint halo; glass = see-through, lighter at the top */
+  bubbleStyle: BubbleStyle
 }
-export const DEFAULT_LOOK: Look = { theme: "eclipse", bg: "theme", colour: "#EDEFF4", photo: null, element: true, box: "auto", bubble: "auto" }
+export const BUBBLE_STYLES = ["none", "lighter", "glow", "glass"] as const
+export type BubbleStyle = (typeof BUBBLE_STYLES)[number]
+export const DEFAULT_LOOK: Look = { theme: "eclipse", bg: "theme", colour: "#EDEFF4", photo: null, element: true, box: "auto", bubble: "auto", bubbleStyle: "none" }
 export const PRESETS = ["#FFFFFF", "#F3EFE7", "#E9EEF1", "#EBE9F3", "#E7EDE6", "#F4E9E7", "#23262D", "#17181C"]
 /** the box colours offered: Classic's own white, a soft grey and a warm white (calmer over a dark photo), Classic's own
  *  smoky dark and a deeper one */
@@ -88,6 +93,7 @@ export function parseLook(saved: string | null | undefined): Look {
     element: o.element !== false,
     box: isHex(String(o.box)) ? String(o.box).toUpperCase() : "auto",
     bubble: isHex(String(o.bubble)) ? String(o.bubble).toUpperCase() : "auto",
+    bubbleStyle: (BUBBLE_STYLES as readonly string[]).includes(o.bubbleStyle) ? o.bubbleStyle : "none",
   }
 }
 
@@ -159,8 +165,20 @@ export type Theme = Tone & {
   danger: string
   photo: Look["photo"]
   classic: Classic | null
-  /** the chat bubbles, all alike (look.bubble): drawn in `bg`, nearly solid */
+  /** the chat bubbles, all alike (look.bubble): drawn in `bg`, nearly solid. Glass (look.bubbleStyle): `bg` is the
+   *  see-through fill as it is seen on the page (its less readable end), so all the contrast maths still hold */
   bubble: Tone
+  /** how the bubbles are drawn beyond their colour (look.bubbleStyle) */
+  bubbleFace: BubbleFace
+}
+export type BubbleFace = {
+  style: BubbleStyle
+  /** glass: the see-through fill, top → bottom */
+  glass: readonly [string, string] | null
+  /** glass: a thin light line just inside the top edge */
+  hi: string | null
+  /** glow: a 1px ring and a soft halo, as a box-shadow list (CSS, and React Native's boxShadow on iOS and Android) */
+  glow: string | null
 }
 
 const tone = (bg: string, ink = inkOn(bg), sub = subOn(bg, ink)): Tone => {
@@ -201,6 +219,37 @@ function bubbles(pick: string | null, page: string, dark: boolean, soft: Tone, i
   return firm({ ...boxTone(grey, flat), own: true })
 }
 
+/** a bubble's tone on a new fill: its words stay where they read (4.5:1, the quiet grey 5:1), else derived ones */
+function refit(b: Tone, bg: string, own: boolean | undefined): Tone {
+  const ink = contrast(b.ink, bg) >= 4.5 ? b.ink : inkOn(bg)
+  const sub = ink === b.ink && contrast(b.sub, bg) >= 5 ? b.sub : subOn(bg, ink, 5)
+  return { ...b, bg, ink, sub, dark: luminance(bg) < luminance(ink), own }
+}
+/** the look's bubble style on the bubbles' tone (EV0-105): no outline in any of them, whatever the page */
+export function bubbleStyled(b: Tone, style: BubbleStyle, page: string, dark: boolean, pageInk: string): { bubble: Tone; face: BubbleFace } {
+  const face: BubbleFace = { style, glass: null, hi: null, glow: null }
+  if (style === "lighter") return { bubble: refit(b, dark ? mix(b.bg, "#FFFFFF", 0.06) : mix(b.bg, "#000000", 0.04), b.own), face }
+  if (style === "glow") {
+    // a ring at 4% of the page's ink and a soft halo: light on a dark page, a cool grey shadow on a light one
+    face.glow = `0px 0px 0px 1px ${alpha(pageInk, 0.04)}, 0px 6px 22px ${dark ? alpha(pageInk, 0.1) : "rgba(60,70,88,0.1)"}`
+    return { bubble: b, face }
+  }
+  if (style === "glass") {
+    const a = dark ? 0.84 : 0.8, top = mix(b.bg, "#FFFFFF", 0.09), bottom = mix(b.bg, "#FFFFFF", 0.04)
+    face.glass = [alpha(top, a), alpha(bottom, a)]
+    face.hi = b.dark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.7)"
+    // what the eye sees: the fill over the page. The words are checked against its less readable end
+    const ends = [mix(page, top, a), mix(page, bottom, a)]
+    const worst = (ink: string) => Math.min(...ends.map((e) => contrast(ink, e)))
+    // the bubble's ink where it reads on both ends, else whichever reads best on both
+    const ink = worst(b.ink) >= 4.5 ? b.ink : [...ends.map((e) => inkOn(e)), "#000000", "#FFFFFF"].sort((x, y) => worst(y) - worst(x))[0]
+    const seen = ends.sort((x, y) => contrast(ink, x) - contrast(ink, y))[0]
+    const t = refit({ ...b, ink }, seen, true)
+    return { bubble: worst(t.sub) >= 4.5 ? t : { ...t, sub: ink }, face }
+  }
+  return { bubble: b, face }
+}
+
 export function resolveTheme(look: Look): Theme {
   const id = look.theme
   const flat = id === "classic-grey", classic = id === "classic" || flat
@@ -218,11 +267,13 @@ export function resolveTheme(look: Look): Theme {
   const sheet = dark ? mix(page, "#FFFFFF", luminance(page) < 0.02 ? 0.085 : 0.06) : "#FFFFFF"
   const soft = dark ? mix(page, "#FFFFFF", 0.105) : custom || photo ? mix(page, luminance(page) > 0.6 ? "#101114" : "#FFFFFF", luminance(page) > 0.6 ? 0.055 : 0.5) : id === "pearl" ? "#EBE8E3" : glass ? "#F1F3F6" : "#ECECEE"
   const softTone = tone(soft, undefined, subOn(soft)), inverse = tone(base.ink, page === base.ink ? undefined : dark ? "#0B0B0D" : "#FFFFFF")
+  const pick = isHex(String(look.bubble)) ? look.bubble.toUpperCase() : null
+  const styled = bubbleStyled(bubbles(pick, page, dark, softTone, inverse, classic, flat), look.bubbleStyle ?? "none", page, dark, base.ink)
   return {
     ...base, id, surface: glass ? "glass" : "flat", element: look.element && !classic, bgMode: photo ? "photo" : custom ? "colour" : "theme", page,
     stars: (id === "moon" || id === "blackhole") && dark && !photo,
     soft, softTone, inverse,
-    bubble: bubbles(isHex(String(look.bubble)) ? look.bubble.toUpperCase() : null, page, dark, softTone, inverse, classic, flat),
+    bubble: styled.bubble, bubbleFace: styled.face,
     sheet, dim: classic ? "rgba(20,22,26,0.22)" : alpha(page, dark ? 0.7 : 0.78),
     danger: dark ? "#F0827B" : "#B83A33",
     photo,
