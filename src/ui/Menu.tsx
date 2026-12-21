@@ -28,17 +28,17 @@ const LANGS: { key: Lang; label: string }[] = [{ key: "en", label: "English" }, 
  *  the settings: Appearance (the look in use), Language (switched in place) and Account (how you are signed in). Each
  *  line has its icon, its name, and what it is set to at the right. A sheet from the bottom on phones, a panel under the
  *  title on wide screens */
-export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function Menu({ open, onClose, only }: { open: boolean; onClose: () => void; /** phones' side menu: its Settings opens only the settings part */ only?: "settings" }) {
   const top = useSafeAreaInsets().top
   const phone = usePhone()
   const winW = useWindowDimensions().width
   const tone = sheetTone(useTheme())
-  const body = open ? <OnTone tone={tone}><Lines onClose={onClose} /></OnTone> : null
+  const body = open ? <OnTone tone={tone}><Lines onClose={onClose} only={only} /></OnTone> : null
   if (phone) return <Sheet open={open} onClose={onClose}>{body}</Sheet>
   return <Popover open={open} onClose={onClose} width={292} origin="top left" at={{ top: top + 62, left: columnLeft(winW) + 8 }}>{body}</Popover>
 }
 
-function Lines({ onClose }: { onClose: () => void }) {
+function Lines({ onClose, only }: { onClose: () => void; only?: "settings" }) {
   const phone = usePhone()
   const path = usePathname()
   const s = useStore()
@@ -85,7 +85,8 @@ function Lines({ onClose }: { onClose: () => void }) {
     </View>
   )
   return (
-    <View {...({ dataSet: { menu: "main" } } as object)}>
+    <View {...({ dataSet: { menu: only ?? "main" } } as object)}>
+      {only ? <SheetTitle>{t.settings}</SheetTitle> : <>
       <ViewsBlock onClose={onClose} />
       <Divider gap={c ? 8 : 10} />
       {PAGES.map((it) => {
@@ -98,6 +99,7 @@ function Lines({ onClose }: { onClose: () => void }) {
       })}
       <Divider gap={c ? 8 : 10} />
       <Text accessibilityRole="header" style={font(500, 11, { color: th.sub, letterSpacing: lang === "zh" ? 1 : 0.5, textTransform: "uppercase", paddingTop: c ? 4 : 6, paddingBottom: c ? 4 : 6 })}>{t.settings}</Text>
+      </>}
       <View {...({ dataSet: { menurow: "appearance" } } as object)}>
         <Row compact={c} height={H} label={t.appearance} left={icon("look")} right={value(t.themes[th.id])} onPress={() => { onClose(); router.push("/appearance") }} />
       </View>

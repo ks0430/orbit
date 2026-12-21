@@ -5,6 +5,9 @@
  *  sight, ‹ › scroll a month. All (ui/AllView) has no date: what is coming up, important, open, and every month.
  *  A day to come holds what is planned: what is written there stands on that day (lib/plan). Away from today, "Today"
  *  in the bar leads back with one tap.
+ *  Phones (ui/Header NavBar, ui/Drawer): one row, ☰ · the title with a small grey line (the date or year, the view, the
+ *  filter in short, ‹ ›) · filter, search, today. The spans, Day's layouts, the views, Board, Recap and Settings are in
+ *  the side menu; Month is one month that fills the screen (ui/MonthGrid).
  *  In Day a swipe belongs to the note under it (ui/NoteRow); in Week and Month it changes the date. */
 import * as Clipboard from "expo-clipboard"
 import { router, useLocalSearchParams } from "expo-router"
@@ -44,9 +47,10 @@ import { ASIDE, useDims } from "../ui/compact"
 import { Composer } from "../ui/Composer"
 import { bubbleMax, DayChat, DayList, DaySessions, DayTags, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
 import type { Steps } from "../ui/Arrows"
-import { CLASSIC_BAR } from "../ui/Classic"
 import { ClassicChat, ClassicList, ClassicSessions, ClassicTags } from "../ui/ClassicViews"
-import { Bar, DateNav, Hero, IconButton, SpanSwitch, TitleButton, TodayButton, TopRow } from "../ui/Header"
+import { DateNav, IconButton, NavBar, SpanSwitch, TitleButton, TodayButton, TodayIcon, TopRow, useNavH } from "../ui/Header"
+import { Drawer } from "../ui/Drawer"
+import { MonthGrid } from "../ui/MonthGrid"
 import { Icon, type IconName } from "../ui/Icon"
 import { Menu, PickMenu } from "../ui/Menu"
 import { Panel } from "../ui/Glass"
@@ -125,7 +129,7 @@ export default function Timeline() {
   const viewName = vs.current?.name ?? null
   const scroll = useRef<ScrollViewInstance>(null)
   const th = useTheme()
-  const { w: winW, phone, short, barH, aside, wideWeb } = useDims()
+  const { w: winW, phone, short, aside, wideWeb } = useDims()
   const sheet = asSheet(phone, Platform.OS) // a note's options: a sheet from the bottom, not the strip over the notes
   const top = useSafeAreaInsets().top
   // wide web: the scroll area reaches 32px past the centred column on each side, so nothing (a glass shadow, a bubble's
@@ -134,7 +138,10 @@ export default function Timeline() {
   const classic = !!th.classic
   const [viewMenu, setViewMenu] = useState(false)
   const [dateMenu, setDateMenu] = useState(false)
-  const [menu, setMenu] = useState(false) // wide: the title's menu (the phones' bar has its own)
+  const [menu, setMenu] = useState(false) // wide: the title's menu
+  const [side, setSide] = useState(false) // phones: the side menu (☰)
+  const [settings, setSettings] = useState(false) // phones: the side menu's Settings (the settings part of the menu)
+  const navH = useNavH()
   const [dateX, setDateX] = useState(0) // wide: where the date stands in the top row (the calendar opens under it)
   // Month scrolls from month to month: the one in sight (its first day; the bar names it), and the hands to scroll it by
   const [monthAt, setMonthAt] = useState(() => monthStart(date))
@@ -146,7 +153,6 @@ export default function Timeline() {
   // only follow content growth while the reader is at the bottom: once they scroll up (e.g. to read an expanded
   // session), size changes must not yank the list back down
   const atBottom = useRef(true)
-  const [titleGone, setTitleGone] = useState(false) // phones: the big date has scrolled away, the bar shows a short one
   // opening a day / view: today lands on the newest note, everything else (and Tags, not in time order) at the top. The
   // rows arrive and measure over the next frames, and the browser sends late scroll events for the old content, so the
   // landing is repeated on every size change for a moment, until the reader scrolls
@@ -180,7 +186,6 @@ export default function Timeline() {
     atBottom.current = true
     landAt.current = wantNote.current
     wantNote.current = null
-    if (!toEnd) setTitleGone(false)
     land()
     const raf = requestAnimationFrame(land)
     return () => cancelAnimationFrame(raf)
@@ -454,8 +459,6 @@ export default function Timeline() {
   // ---- the date (phones, Day: the big title block, later the bar; otherwise the bar) ----
   const isToday = dayKey(date) === dayKey(today)
   const tight = phone || winW < 860 // the bar has little room: the short forms
-  const big = dates.dayMonth(lang, date)
-  const sub = view === "sessions" && daySessions.length ? `${t.nSessions(daySessions.length)} · ${t.nNotes(dayNotes.length)}` : view === "tags" && dayTags.some((g) => g.tag) ? t.tags(dayTags.filter((g) => g.tag).length) : dates.daySmall(lang, date, isToday)
   // the smallest phones (iPhone SE, 320 wide): "21 Dec" without the weekday, so ‹ › and the icons keep clear of it
   // "Today · Tue 15 Dec" from 1000 wide: below that the date with its › would reach the span switch in the middle, and the
   // switch would have to move aside on Day only
@@ -463,6 +466,20 @@ export default function Timeline() {
     : scope === "week" ? dates.range(lang, weekDays(date)[0], weekDays(date)[6])
     : tight ? dates.monthYearShort(lang, monthAt) : dates.monthYear(lang, monthAt)
   const narrowed = !isEmpty(filter)
+  // phones: the title of the one top row, and its small grey line (the date or year, the view, the filter in short)
+  const yearOf = (x: number) => new Date(x).getFullYear()
+  const navTitle = scope === "day" ? dates.dayBar(lang, date, isToday) : scope === "week" ? dates.range(lang, weekDays(date)[0], weekDays(date)[6])
+    : scope === "month" ? dates.month(lang, monthAt) : t.scopes[scope]
+  const navSub = useMemo(() => {
+    const when = scope === "day" ? (isToday ? dates.dayBar(lang, date, false) : yearOf(date) !== yearOf(today) ? dates.year(lang, date) : "")
+      : scope === "week" ? (yearOf(weekDays(date)[6]) !== yearOf(today) ? dates.year(lang, weekDays(date)[6]) : "")
+      : scope === "month" ? dates.year(lang, monthAt) : ""
+    // a saved view says its name; its filter only once it was changed (a filter of the moment: always)
+    const ps = !vs.current || vs.edited ? pieces(filter, words) : []
+    const STATUS_SIGN: Record<string, string> = { "s:todo": "○ ", "s:doing": "◐ ", "s:done": "● " }
+    const f = ps.slice(0, 2).map((p) => (p.tag ? `#${p.tag.replace(/^#/, "")}` : `${STATUS_SIGN[p.key] ?? ""}${p.label}`)).join(" · ") + (ps.length > 2 ? ` +${ps.length - 2}` : "")
+    return [when, viewName ?? "", f].filter(Boolean).join(" · ")
+  }, [scope, date, isToday, monthAt, today, lang, vs.current, vs.edited, filter, words, viewName]) // eslint-disable-line react-hooks/exhaustive-deps
   // a filter of tags only keeps the words it always had
   const noMatch = filter.statuses.length || filter.star ? t.saved.emptyFilter : t.filterEmpty
   const empty = viewName ? t.saved.emptyDay(viewName) : narrowed && dayAll.length ? noMatch : isToday ? t.emptyToday : date > today ? t.emptyFuture : t.emptyDay
@@ -494,8 +511,8 @@ export default function Timeline() {
     setWantSession(null)
     setScope(k)
     if (k === "month") setMonthAt(monthStart(date))
-    // leaving Month on a wide screen (no day is picked there): the month in sight is the one that opens, this month at today
-    const to = scope === "month" && !phone && monthStart(date) !== monthAt ? (monthAt === monthStart(today) ? today : monthAt) : date
+    // leaving Month (on phones a month swiped to, on wide screens one scrolled to): the month in sight is the one that opens, this month at today
+    const to = scope === "month" && monthStart(date) !== monthAt ? (monthAt === monthStart(today) ? today : monthAt) : date
     setDate(to)
   }
   // a saved view remembers the span it was left in: a switch to it goes back there. Opening the app in a view starts in
@@ -570,7 +587,7 @@ export default function Timeline() {
   ) : null
   const dayMarks = scope === "day" && s.marks.length > 0 ? <DayMarksRow marks={s.marks} day={date} crossed={s.isCrossed(dayKey(date))} onMark={onMark} plus={false} /> : null
   // web: ← and → like ‹ and ›, unless the keys have something else to do
-  const idle = search == null && !selected && !tray && !dateMenu && !vs.panel && !viewMenu && !menu && !planning && !markAt
+  const idle = search == null && !selected && !tray && !dateMenu && !vs.panel && !viewMenu && !menu && !side && !settings && !planning && !markAt
   const step = useRef(move)
   step.current = move
   useEffect(() => {
@@ -633,7 +650,7 @@ export default function Timeline() {
   // the page's margins: Week and Month reach a little further out than a day's lines of words
   const glass = th.surface === "glass"
   const padX = classic ? (phone ? (day ? 12 : 10) : 18) : day ? (chat && phone ? 20 : EDGE) : phone ? (glass ? 10 : 14) : glass ? 12 : EDGE
-  const padTop = classic ? 12 : phone ? (chat ? 12 : day ? 0 : glass ? 8 : 2) : 14, padBottom = phone ? (classic ? 10 : 14) : 24
+  const padTop = classic ? 12 : phone ? (chat ? 12 : day ? 10 : glass ? 8 : 2) : 14, padBottom = phone ? (classic ? 10 : 14) : 24
   // the top row's icons: [layout] [undo] filter search. The layout button's panel opens under it
   const iconW = classic ? 48 : 37, layoutRight = columnLeft(winW) + (classic ? 18 : EDGE - 8.5) + iconW * (undoBelow ? 2 : 3) - (classic ? 10 : 2)
 
@@ -667,12 +684,15 @@ export default function Timeline() {
     <Screen still={!!came} balls={dateless(scope) ? "week" : scope !== "day" ? scope : view === "tags" ? "sessions" : view}>
       <View style={{ flex: 1 }}>
       {phone ? (
-        <Bar plain={selecting} label={viewName ?? undefined} title={selTop ? "" : !day || classic || chat || titleGone ? bar : ""} titleLabel={`${bar}, ${t.calendar}`} onTitle={pickDate} steps={steps} icons={day ? 3 : 2}
-          right={selTop ? cancelBtn : <>
-            {day && <View {...({ dataSet: { layoutbtn: view } } as object)}><IconButton icon={VIEW_ICON[view]} label={t.changeView} onPress={() => (Keyboard.dismiss(), setViewMenu(true))} /></View>}
-            {filterBtn}
-            {searchBtn}
-          </>} />
+        <View {...({ dataSet: { spannow: scope } } as object)}>
+          <NavBar plain={selecting} onMenu={() => (Keyboard.dismiss(), setTray(null), setSide(true))} title={navTitle} sub={selTop ? undefined : navSub}
+            onTitle={dateless(scope) ? undefined : pickDate} titleLabel={dateless(scope) ? navTitle : `${navTitle}, ${t.calendar}`} steps={dateless(scope) || selected ? undefined : steps}
+            right={selTop ? cancelBtn : <>
+              {filterBtn}
+              {searchBtn}
+              <TodayIcon day={today} onPress={goToday} />
+            </>} />
+        </View>
       ) : (
         <TopRow
           left={selecting ?? (
@@ -694,18 +714,14 @@ export default function Timeline() {
             {searchBtn}
           </>} />
       )}
-      {/* phones: the span switch is a slim row of its own under the bar */}
-      {phone && !selTop && (
-        <View style={{ paddingHorizontal: classic ? 12 : EDGE - 12, paddingTop: classic ? 8 : 0, paddingBottom: classic ? 2 : 0, zIndex: 4, flexDirection: "row", alignItems: "center" }}>
-          <View style={{ flex: 1, minWidth: 0 }}><SpanSwitch full value={scope} onChange={pickSpan} /></View>
-          {away && <View style={{ marginLeft: 8, marginRight: classic ? 0 : 12 }}><TodayButton onPress={goToday} /></View>}
-        </View>
-      )}
-      {phone ? <Drop open={dateMenu} onClose={() => setDateMenu(false)} top={top + (classic ? CLASSIC_BAR + 4 : barH)}>{dateMenuBody}</Drop>
+      {/* phones: the spans, the day's layouts, the views, Board, Recap and Settings are in the side menu */}
+      {phone && <Drawer open={side} onClose={() => setSide(false)} scope={scope} onSpan={(k) => k !== scope && pickSpan(k)} view={view} onView={pickView} onSettings={() => setSettings(true)} />}
+      {phone && <Menu open={settings} onClose={() => setSettings(false)} only="settings" />}
+      {phone ? <Drop open={dateMenu} onClose={() => setDateMenu(false)} top={top + navH}>{dateMenuBody}</Drop>
         : <Popover open={dateMenu} onClose={() => setDateMenu(false)} width={336} pad={16} light origin="top left" at={{ top: top + 62, left: Math.max(8, Math.min(winW - 344, columnLeft(winW) + (classic ? 18 : EDGE) + dateX - 10)) }}>{dateMenuBody}</Popover>}
       {!phone && <Menu open={menu} onClose={() => setMenu(false)} />}
-      <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={pickView} right={layoutRight}
-        items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: view === k }))} />
+      {!phone && <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={pickView} right={layoutRight}
+        items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: view === k }))} />}
       {phone && !selTop && <FilterStrip filter={chips} onClear={() => vs.setFilter(NO_FILTER)} onOpen={openFilter} />}
       <TextPage note={textOf} onClose={() => setTextOf(null)} />
       {sheet && <NoteSheet at={pickedAt} h={h} onClose={() => setTray(null)} />}
@@ -723,8 +739,11 @@ export default function Timeline() {
           {/* Month scrolls by itself, month after month: it stands in the page's own scroller's place */}
           {scope === "month" ? (
             <Enter key="month" hook="content" dx={glide.dx} duration={glide.ms} layer={false} style={{ flex: 1 }}>
-              <MonthView ctl={monthCtl} byDay={byDay} ghosts={ghosts} date={date} today={today} onDay={openDay} onAdd={addOn} marks={s.marks} crossed={s.isCrossed} onMark={onMark} onMonth={setMonthAt} empty={viewName ? t.saved.emptyDay(viewName) : narrowed ? noMatch : t.emptyDay}
-                pad={{ x: padX, top: padTop, bottom: padBottom }} onPick={(d) => { setDir(0); setWantSession(null); setDate(d) }} />
+              {(() => {
+                const mp = { ctl: monthCtl, byDay, ghosts, date, today, onDay: openDay, onAdd: addOn, marks: s.marks, crossed: s.isCrossed, onMark, onMonth: setMonthAt, empty: viewName ? t.saved.emptyDay(viewName) : narrowed ? noMatch : t.emptyDay,
+                  pad: { x: padX, top: padTop, bottom: padBottom }, onPick: (d: number) => { setDir(0); setWantSession(null); setDate(d) } }
+                return phone ? <MonthGrid {...mp} /> : <MonthView {...mp} />
+              })()}
             </Enter>
           ) : (
             <ScrollView ref={scroll} {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1, marginHorizontal: -BLEED }}
@@ -736,7 +755,6 @@ export default function Timeline() {
                 const { contentOffset: o, contentSize: c, layoutMeasurement: m } = e.nativeEvent
                 at.current = { y: o.y, h: m.height, all: c.height }
                 if (Date.now() >= landUntil.current && !tray) atBottom.current = o.y + m.height >= c.height - 48
-                setTitleGone(o.y > (short ? 44 : 64))
                 if (scope === "files" && o.y + m.height >= c.height - 400) filesCtl.current?.more()
               }}
               onContentSizeChange={(_w, all) => {
@@ -749,7 +767,6 @@ export default function Timeline() {
                 scroll.current?.scrollToEnd({ animated: justSent.current })
                 justSent.current = false
               }}>
-              {phone && day && !chat && !classic && <Hero title={big} sub={sub} steps={selected ? undefined : steps} onPress={pickDate} pressLabel={t.calendar} />}
               {/* Enter, not Reanimated's FadeIn presets: on the web those paint the new page fully for a frame first, then
                   hide it and fade it in (the bar's weekday letters / All's blocks blinked when switching spans) */}
               <Enter key={day ? `${shown}-${view}` : shown} style={textW ? { maxWidth: textW } : null} onLayout={(e) => chat && setChatH(e.nativeEvent.layout.height)}

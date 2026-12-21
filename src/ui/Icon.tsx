@@ -57,6 +57,13 @@ const PATHS = {
   clock: "M3.8 12a8.2 8.2 0 1 0 16.4 0a8.2 8.2 0 1 0-16.4 0M12 7.4V12l3.1 1.9",
   // a reminder's alert
   bell: "M6.2 16.5V11a5.8 5.8 0 0 1 11.6 0v5.5l1.7 1.8H4.5zM10 20.3a2.1 2.1 0 0 0 4 0",
+  // phones: the side menu's button and its spans
+  burger: "M5 9h14M5 15h9",
+  spanDay: "M6 4.5h12a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V6A1.5 1.5 0 0 1 6 4.5zM8 9h8M8 12.5h8M8 16h5",
+  spanWeek: "M6 5h12a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 18 19H6a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 6 5zM9.5 5v14M14.5 5v14",
+  spanMonth: "M6 4.5h12a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V6A1.5 1.5 0 0 1 6 4.5zM4.5 9.5h15M4.5 14.5h15M9.5 4.5v15M14.5 4.5v15",
+  spanAll: "M5 6.5h14M5 12h14M5 17.5h14",
+  settings: "M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6",
 } as const
 export type IconName = keyof typeof PATHS | "search" | "copy" | "google" | "look" | "starOn"
 

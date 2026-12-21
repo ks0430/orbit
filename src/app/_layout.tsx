@@ -52,6 +52,8 @@ function useWebHead() {
       "[data-acts]{opacity:0;transform:scale(0);transition:opacity .14s ease .45s,transform 0s .6s}",
       "[data-scroller]:has([data-note]:hover) [data-note]:not(:hover) [data-acts]{transition:opacity .1s ease .12s,transform 0s .22s}",
       "[data-acts]:has(:focus-visible){opacity:1;transform:none;transition:none}",
+      // phones, Month: a note's words fade out at the cell's right edge (no "…")
+      "[data-fade]{-webkit-mask-image:linear-gradient(to right,#000 72%,transparent);mask-image:linear-gradient(to right,#000 72%,transparent)}",
       // a day's "Mark" (ui/CalendarViews): only under the mouse
       "[data-markhover]{opacity:0;pointer-events:none;transition:opacity .12s ease}",
       "[data-markhover]:focus-visible{opacity:1;pointer-events:auto}",

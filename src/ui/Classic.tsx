@@ -19,9 +19,9 @@ export const CLASSIC_BAR = 46
 
 /** what the phone bar's words and icons stand on. Classic's bar is a frosted panel; Classic Grey's is the page itself, so
  *  once the boxes have a colour of their own (they no longer follow the page) its words take the page's colours */
-function useBarTone() {
-  const t = useTheme(), c = t.classic!
-  return c.flat && c.own ? t : c.panel
+export function useBarTone() {
+  const t = useTheme(), c = t.classic
+  return !c || (c.flat && c.own) ? t : c.panel
 }
 
 /** wide: a round glass button; phones: a plain icon, it stands in the glass bar. `on` = dark (a filter is active) */
@@ -94,7 +94,7 @@ export function ClassicTitle({ big, small, onPress, label }: TitleProps) {
 }
 
 /** the phone bar's ground: frosted; Classic Grey's is the page itself, so there is no band */
-function Strip({ flat, top, children }: { flat: boolean; top: number; children: ReactNode }) {
+export function Strip({ flat, top, children }: { flat: boolean; top: number; children: ReactNode }) {
   if (flat) return <View style={{ paddingTop: top, zIndex: 5 }}>{children}</View>
   return <Panel radius={0} shadow={false} style={{ paddingTop: top, zIndex: 5, boxShadow: "0px 6px 18px rgba(50,60,80,0.08)" }}>{children}</Panel>
 }

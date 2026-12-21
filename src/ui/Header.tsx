@@ -4,10 +4,10 @@ import { Platform, Pressable, Text, useWindowDimensions, View } from "react-nati
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { SPANS, type Span } from "../lib/calendar"
 import { useT } from "../lib/lang"
-import { ELEMENTS } from "../lib/themes"
+import { ELEMENTS, mix } from "../lib/themes"
 import { useStore } from "../lib/store"
 import { Arrows, type Steps } from "./Arrows"
-import { ClassicBar, ClassicHero, ClassicTitle, RoundButton, Segmented } from "./Classic"
+import { ClassicBar, ClassicHero, ClassicTitle, RoundButton, Segmented, Strip, useBarTone } from "./Classic"
 import { useDims } from "./compact"
 import { HeroElement } from "./Element"
 import { Icon, type IconName } from "./Icon"
@@ -145,6 +145,88 @@ function PlainBar({ label, back, title, onTitle, titleLabel, steps, right, plain
       </View>
       <Menu open={menu} onClose={() => setMenu(false)} />
     </View>
+  )
+}
+
+/** phones, the Timeline: one row on every span: ☰ (the side menu) · the title ("Today", the week, "December", "All") with a
+ *  small grey line under it (the date or year, the view and the filter in short, and ‹ › to step) · the icons at the
+ *  right. Classic: on its frosted strip */
+export function useNavH() {
+  const { short } = useDims()
+  return short ? 50 : 56
+}
+export function NavBar({ onMenu, title, sub, onTitle, titleLabel, steps, right, plain }: {
+  onMenu: () => void; title: string; sub?: string; onTitle?: () => void; titleLabel?: string; steps?: Steps; right?: ReactNode
+  /** replaces ☰ and the title (select mode: "2 selected") */ plain?: ReactNode
+}) {
+  const top = useSafeAreaInsets().top
+  const { t, lang, font } = useT()
+  const th = useTheme()
+  const classic = !!th.classic
+  const on = useBarTone() // Classic: the strip's colours; elsewhere the page's
+  const s = useStore()
+  const { w } = useDims()
+  const H = useNavH()
+  const soft = useSoftFill()
+  const zh = lang === "zh" || /[⺀-￿]/.test(title)
+  const size = classic ? (w < 350 ? 16 : 17) : w < 350 ? 18 : 20
+  const arrow = (next: boolean) => steps && (
+    <Pressable key={next ? "n" : "b"} onPress={next ? steps.next : steps.back} accessibilityRole="button" accessibilityLabel={steps.labels[next ? 1 : 0]} hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+      style={({ pressed }) => [{ width: 20, height: 16, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.4 : 1 }, NO_RING]}>
+      <Icon name={next ? "chev" : "left"} size={12} sw={2} color={on.sub} />
+    </Pressable>
+  )
+  const row = (
+    <View {...({ dataSet: { navbar: "1" } } as object)} style={{ height: H, flexDirection: "row", alignItems: "center", paddingLeft: classic ? 10 : EDGE - 6, paddingRight: classic ? 10 : EDGE - 6 }}>
+      {plain ? <View style={{ flex: 1, minWidth: 0, paddingLeft: classic ? 6 : 10 }}>{plain}</View> : (
+        <>
+          <Pressable onPress={onMenu} accessibilityRole="button" accessibilityLabel={t.menu} hitSlop={{ top: 6, bottom: 6, left: 6, right: 4 }} {...({ dataSet: { burger: "1" } } as object)}
+            style={({ pressed }) => [{ width: 36, height: 36, borderRadius: 18, backgroundColor: soft, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.55 : 1 }, NO_RING]}>
+            <Icon name="burger" size={20} sw={1.6} color={on.ink} />
+            {s.sync === "error" && <View style={{ position: "absolute", right: 3, top: 3, width: 6, height: 6, borderRadius: 3, backgroundColor: th.danger }} />}
+          </Pressable>
+          <View style={{ flex: 1, minWidth: 0, marginLeft: 10, justifyContent: "center" }}>
+            <Pressable onPress={onTitle} disabled={!onTitle} accessibilityRole={onTitle ? "button" : "header"} accessibilityLabel={titleLabel ?? title} hitSlop={{ top: 8, bottom: 2 }} {...({ dataSet: { navtitle: "1" } } as object)}
+              style={({ pressed }) => [{ alignSelf: "flex-start", maxWidth: "100%", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+              <Text numberOfLines={1} style={(zh ? cjk : inter)(600, size, { color: on.ink, letterSpacing: zh ? 0 : classic ? -0.1 : -0.4, lineHeight: size * 1.22 })}>{title}</Text>
+            </Pressable>
+            {(!!sub || steps) && (
+              <View style={{ flexDirection: "row", alignItems: "center", height: 16, marginTop: classic ? 0 : 1 }}>
+                {!!sub && <Text numberOfLines={1} {...({ dataSet: { navsub: "1" } } as object)} style={font(400, 12, { color: on.sub, flexShrink: 1, minWidth: 0, lineHeight: 16, marginRight: steps ? 4 : 0 })}>{sub}</Text>}
+                {arrow(false)}{arrow(true)}
+              </View>
+            )}
+          </View>
+        </>
+      )}
+      {plain ? <View style={{ flexDirection: "row", alignItems: "center", marginLeft: 4 }}>{right}</View>
+        : <View {...({ dataSet: { navicons: "1" } } as object)} style={{ flexDirection: "row", alignItems: "center", marginLeft: 6, height: 38, borderRadius: 20, paddingHorizontal: 3, backgroundColor: soft }}>{right}</View>}
+    </View>
+  )
+  if (classic) return <Strip flat={!!th.classic!.flat} top={top}>{row}</Strip>
+  return <View style={{ paddingTop: top, zIndex: 5 }}>{row}</View>
+}
+
+/** phones: the soft round ground of ☰ and of the pill with the icons: a tint of the ink (Classic Grey: the box colour) */
+export function useSoftFill() {
+  const th = useTheme(), on = useBarTone()
+  if (th.classic?.flat) return th.classic.panel.bg
+  return mix(th.classic ? on.bg : th.bg, on.ink, (th.classic ? on.dark : th.dark) ? 0.13 : 0.07)
+}
+
+/** phones: today's date on a small calendar square (two ticks on top); a tap goes to today */
+export function TodayIcon({ day, onPress }: { day: number; onPress: () => void }) {
+  const { t } = useT()
+  const ink = useBarTone().ink
+  const tick = (left: number) => <View style={{ position: "absolute", top: -3.5, left, width: 1.6, height: 4, borderRadius: 1, backgroundColor: ink }} />
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t.goToday} hitSlop={{ top: 4, bottom: 4 }} {...({ dataSet: { gotoday: "1" } } as object)}
+      style={({ pressed }) => [{ width: 34, height: 38, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+      <View style={{ width: 18, height: 17, marginTop: 2, borderRadius: 4.5, borderWidth: 1.5, borderColor: ink, alignItems: "center", justifyContent: "center" }}>
+        {tick(3.2)}{tick(10.2)}
+        <Text allowFontScaling={false} style={inter(700, 8.5, { color: ink, lineHeight: 10, fontVariant: ["tabular-nums"] })}>{new Date(day).getDate()}</Text>
+      </View>
+    </Pressable>
   )
 }
 

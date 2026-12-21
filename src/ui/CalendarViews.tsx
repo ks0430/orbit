@@ -1,5 +1,5 @@
 /** Timeline · Month (a calendar that runs on from month to month: week after week, every day with its notes, a line
- *  each; on phones the months one under the other with marks, and the picked day's notes in a panel at the bottom) and
+ *  each; on phones one month that fills the screen, in ui/MonthGrid) and
  *  Week (the week's notes, Monday to Sunday: seven columns; on phones one list, day by day). Both only show: a tap on a
  *  day opens it in Day, a tap on a note opens its day at that note. Classic draws them on a box, Clear Glass on glass,
  *  the other looks on the page itself with hairlines.
@@ -10,9 +10,8 @@
  *  Month scrolls by itself (the page around it stands still) and draws only the weeks or months near what is in sight. */
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
 import {
-  blockAt, blocksInSight, CELL, fitCount, linesIn, monthInSight, monthOrder, monthRows, monthsApart, monthStart, monthTops, monthWeeks, rowsInSight, rowWeek, shownOf, spanKey, weekDays,
+  CELL, fitCount, linesIn, monthInSight, monthOrder, monthRows, monthStart, rowsInSight, rowWeek, shownOf, spanKey, weekDays,
   weekRow,
 } from "../lib/calendar"
 import { dates } from "../lib/i18n"
@@ -30,7 +29,7 @@ import { Icon, Phase } from "./Icon"
 import { useTheme } from "./ThemeProvider"
 import { cjk, inter, NO_RING } from "./theme"
 
-type Days = {
+export type Days = {
   /** the notes of each day (dayKey → notes in time order), already through the tag filter */
   byDay: Map<string, Note[]>
   /** a day of the shown week; Month: the day it opens at (phones: the picked day) */
@@ -58,7 +57,7 @@ export type MonthHandle = {
   /** bring this day in sight (nothing moves if it is) */
   toDay: (day: number) => void
 }
-type MonthProps = Days & {
+export type MonthProps = Days & {
   /** phones: pick a day (its notes are listed in the panel at the bottom) */
   onPick: (day: number) => void
   /** phones: what to say for a day without notes */
@@ -71,7 +70,7 @@ type MonthProps = Days & {
 }
 
 /** phones: so many of a day's notes are listed, the rest is "+N more" */
-const WEEK_ROWS = 5, MONTH_ROWS = 30
+const WEEK_ROWS = 5
 /** Month reaches so many months back from today and ahead of it (only what is near is drawn) */
 const BACK = 240, AHEAD = 60
 export const hook = (o: Record<string, string | false | undefined>) => ({ dataSet: Object.fromEntries(Object.entries(o).filter(([, v]) => v)) }) as object
@@ -190,10 +189,10 @@ function useRightClick(onMark: (day: number) => void) {
 
 const letters = (lang: "en" | "zh") => { const L = dates.letters(lang); return [...L.slice(1), L[0]] }
 // a note of files only shows its first file's name
-const words = (n: Note, none: string) => firstLine(n.body) || n.files?.[0]?.name || none
-const NO_GHOSTS: Ghost[] = []
+export const words = (n: Note, none: string) => firstLine(n.body) || n.files?.[0]?.name || none
+export const NO_GHOSTS: Ghost[] = []
 /** a ghost leads to the note it comes from: its day, at that note */
-const toReal = (g: Ghost, onDay: (day: number, note?: Note) => void) => onDay(startOfDay(shownAt(g.note)), g.note)
+export const toReal = (g: Ghost, onDay: (day: number, note?: Note) => void) => onDay(startOfDay(shownAt(g.note)), g.note)
 /** the repeat mark after a note's words */
 const Again = ({ size, color }: { size: number; color: string }) => <View style={{ flexShrink: 0 }}><Icon name="repeat" size={size} sw={1.7} color={color} /></View>
 /** wide: the quiet "+" of an empty day to come, while the mouse is over it (web) */
@@ -201,8 +200,9 @@ const plus = (color: string) => (s: unknown) => ((s as { hovered?: boolean }).ho
 
 // ---------------------------------------------------------------- Month
 
+/** wide screens (phones: ui/MonthGrid, one month that fills the screen) */
 export function MonthView(p: MonthProps) {
-  return usePhone() ? <MonthPhone {...p} /> : <MonthWide {...p} />
+  return <MonthWide {...p} />
 }
 
 /** what a scroller's place is known by: where it is, and what is told when it moves */
@@ -361,181 +361,6 @@ const WeekRow = memo(function WeekRow({ week, top, h, lines, byDay, ghosts, toda
     </View>
   )
 })
-
-// ---- phones: the months one under the other (a title and its days with their marks), the picked day's notes below ----
-const BLOCK = { title: 30, row: 36, gap: 6 } as const
-const MONTHS = BACK + AHEAD + 1
-function MonthPhone({ byDay, ghosts, date, today, onDay, onAdd, onPick, empty, onMonth, ctl, pad, marks, crossed, onMark }: MonthProps) {
-  const { lang, font } = useT()
-  const th = useTheme(), c = useCal()
-  const boxed = useBoxed()
-  const bottom = useSafeAreaInsets().bottom
-  const [first] = useState(() => monthStart(today, -BACK))
-  const tops = useMemo(() => monthTops(first, MONTHS, BLOCK), [first])
-  const [all, setAll] = useState(0) // the height of the months and the panel together
-  const [view, setView] = useState(0) // the height the months have
-  const panel = all > 0 ? Math.max(Math.min(184, Math.round(all * 0.5)), Math.min(320, Math.round(all * 0.4))) : 0 // the day's panel: about two fifths
-  const sc = useRef<ScrollViewInstance>(null)
-  const at = useRef(sight())
-  const [win, setWin] = useState<[number, number]>([0, -1])
-  const cb = useRef({ onPick, onMonth, onMark })
-  cb.current = { onPick, onMonth, onMark }
-  const pick = useCallback((d: number) => cb.current.onPick(d), [])
-  const mark = useCallback((d: number, id?: string) => cb.current.onMark(d, id), [])
-  const block = (day: number) => Math.max(0, Math.min(MONTHS - 1, monthsApart(first, day)))
-  // the months are at `y`: draw those around it, tell the month whose block the upper part of what is seen is in
-  const look = (y: number) => {
-    at.current.y = y
-    const w = blocksInSight(tops, y, view, 320)
-    setWin((x) => (x[0] === w[0] && x[1] === w[1] ? x : w))
-    const m = monthStart(first, blockAt(tops, y + Math.min(96, view / 3)))
-    if (m !== at.current.month) { at.current.month = m; cb.current.onMonth(m) }
-  }
-  const go = (y: number, animated: boolean) => {
-    const to = Math.max(0, Math.min(tops[MONTHS] - view, y))
-    if (!animated) look(to)
-    sc.current?.scrollTo({ y: to, animated })
-  }
-  // opening: the month of `date` on top, the next one under it. A new height: where it was
-  const start = useRef<{ x: number; y: number } | null>(null), placed = useRef(false)
-  if (view > 0 && !start.current) start.current = { x: 0, y: tops[block(date)] }
-  useLayoutEffect(() => {
-    if (view <= 0) return
-    go(placed.current ? at.current.y : tops[block(date)], false)
-    placed.current = true
-  }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
-  useImperativeHandle(ctl, () => ({
-    step: (n) => {
-      const a = at.current, m = monthStart(Date.now() < a.until ? a.aim : a.month, n)
-      if (m < first || m > monthStart(first, MONTHS - 1)) return
-      a.aim = m
-      a.until = Date.now() + 700
-      go(tops[block(m)], true)
-    },
-    toDay: (day) => {
-      const k = block(day)
-      if (tops[k] >= at.current.y && tops[k + 1] - BLOCK.gap <= at.current.y + view) return
-      go(tops[k], Math.abs(tops[k] - at.current.y) < NEAR)
-    },
-  }))
-  const pickedKey = dayKey(date), pickedIn = block(date)
-  const blocks: ReactNode[] = []
-  for (let k = win[0]; k <= win[1]; k++) blocks.push(<MonthBlock key={k} month={monthStart(first, k)} top={tops[k]} byDay={byDay} ghosts={ghosts} today={today} picked={k === pickedIn ? pickedKey : ""} onPick={pick} marks={marks} crossed={crossed} onMark={mark} />)
-  return (
-    <View style={{ flex: 1, paddingHorizontal: pad.x, paddingTop: pad.top, paddingBottom: pad.bottom + bottom }} onLayout={(e) => setAll(Math.floor(e.nativeEvent.layout.height - pad.top - pad.bottom - bottom))}>
-      <Box style={{ paddingHorizontal: 8, paddingTop: 4, paddingBottom: 8 }} plain={{ flex: 1 }}>
-        <View {...hook({ month: "1" })} style={{ flex: 1 }}>
-          <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: th.hair }}>
-            {letters(lang).map((x, i) => <Text key={i} style={font(500, 10.5, { color: c.sub, flex: 1, textAlign: "center", lineHeight: 14, paddingTop: 6, paddingBottom: 5 })}>{x}</Text>)}
-          </View>
-          <View style={{ flex: 1 }} onLayout={(e) => setView(Math.floor(e.nativeEvent.layout.height))}>
-            {view > 0 && (
-              <ScrollView ref={sc} {...hook({ monthscroll: "1" })} style={{ flex: 1 }} contentOffset={start.current ?? undefined} scrollEventThrottle={16} showsVerticalScrollIndicator={false}
-                onScroll={(e) => look(e.nativeEvent.contentOffset.y)}>
-                <View style={{ height: tops[MONTHS] }}>{blocks}</View>
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      </Box>
-      {boxed && <View style={{ height: 10 }} />}
-      {panel > 0 && (
-        <Box style={{ paddingHorizontal: 16, paddingTop: 2, paddingBottom: 6 }} plain={[{ height: panel }, !boxed && { borderTopWidth: 1, borderTopColor: th.hair }]}>
-          <DayPanel byDay={byDay} ghosts={ghosts} date={date} today={today} onDay={onDay} onAdd={onAdd} empty={empty} marks={marks} crossed={crossed} onMark={onMark} />
-        </Box>
-      )}
-    </View>
-  )
-}
-
-/** one month: its name, then its days (the days of the months beside it are left out: they stand in their own) */
-const MonthBlock = memo(function MonthBlock({ month, top, byDay, ghosts, today, picked, onPick, marks: dayMarks, crossed, onMark }: { month: number; top: number; byDay: Map<string, Note[]>; ghosts: Map<string, Ghost[]>; today: number; /** the picked day, if it is in this month */ picked: string; onPick: (day: number) => void
-  marks: DayMark[]; crossed: (key: string) => boolean; onMark: (day: number, id?: string) => void }) {
-  const { t, lang, font } = useT()
-  const th = useTheme(), c = useCal()
-  const weeks = useMemo(() => monthWeeks(month), [month])
-  const cells = useMemo(() => weeks.map((row) => row.map((day) => {
-    if (monthStart(day) !== month) return null
-    const key = dayKey(day), list = byDay.get(key), later = ghosts.get(key)
-    // a day's first mark leads with its icon, then its notes' marks: three at most
-    const own = marksOn(dayMarks, key).filter((m) => !isRange(m)) // several days' marks: the line under their days
-    const marks: { status?: Status; star?: boolean; ghost?: boolean }[] = list ? monthOrder(list).slice(0, own.length ? 2 : 3).map((n) => ({ status: n.status, star: n.star })) : []
-    for (let i = 0; later && i < later.length && marks.length < (own.length ? 2 : 3); i++) marks.push({ ghost: true })
-    return { day, key, idle: day > today && !list && !later && !own.length && !dayMarks.some((m) => covers(m, key)), count: list?.length ?? 0, marks, mark: own[0] as DayMark | undefined, crossed: crossed(key) }
-  })), [weeks, month, byDay, ghosts, today, dayMarks, crossed])
-  // the days of several days' marks: a thin line along the bottom of their days (only this month's days)
-  const lines = useMemo(() => weeks.map((row) => weekBands(dayMarks, row.map((d) => (monthStart(d) === month ? dayKey(d) : ""))).bands), [weeks, month, dayMarks])
-  const todayKey = dayKey(today)
-  return (
-    <View {...hook({ block: dayKey(month) })} style={{ position: "absolute", left: 0, right: 0, top }}>
-      <Text accessibilityRole="header" numberOfLines={1} style={font(600, 13, { color: th.ink, height: BLOCK.title, lineHeight: 18, paddingTop: 9, paddingHorizontal: 12 })}>{dates.monthYear(lang, month)}</Text>
-      {cells.map((row, ri) => (
-        <View key={ri} style={{ flexDirection: "row", height: BLOCK.row }}>
-          {lines[ri].map((b) => (
-            <View key={`${b.mark.id}-${b.start}`} pointerEvents="none" {...hook({ band: b.mark.id })} style={{ position: "absolute", bottom: 1 + b.lane * 4, height: 2.5, left: `${(b.start / 7) * 100}%`, width: `${((b.end - b.start + 1) / 7) * 100}%`, paddingLeft: b.head ? 8 : 0, paddingRight: b.tail ? 8 : 0 }}>
-              <View style={{ flex: 1, borderRadius: 2, backgroundColor: alpha(b.mark.color ?? MARK_GREEN, th.dark ? 0.75 : 0.55) }} />
-            </View>
-          ))}
-          {row.map((d, ci) => {
-            if (!d) return <View key={ci} style={{ flex: 1 }} />
-            const now = d.key === todayKey, on = d.key === picked
-            return (
-              <Pressable key={d.key} onPress={() => onPick(d.day)} onLongPress={() => onMark(d.day, d.mark?.id)} delayLongPress={450} accessibilityRole="button" aria-selected={on} accessibilityLabel={t.dayNotes(new Date(d.day).getDate(), d.count)}
-                {...hook({ cell: d.key, today: now && "1", picked: on && "1", future: d.idle && "1", crossedday: d.crossed && "1" })}
-                style={({ pressed }) => [{ flex: 1, height: BLOCK.row, alignItems: "center", paddingTop: 1, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-                <Num day={d.day} size={24} today={now} picked={on} faint={d.idle} c={c} crossed={d.crossed} />
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 3, height: 7, marginTop: 2 }}>
-                  {d.mark && <View {...hook({ mark: d.mark.id })} style={{ marginVertical: -2 }}><MarkGlyph icon={d.mark.icon} size={10} color={d.crossed ? c.faint : markTint(d.mark, th)} sw={1.9} faded={d.crossed} /></View>}
-                  {d.marks.map((m, i) => <Mark key={i} status={m.status} star={m.star} ghost={m.ghost} size={7} c={c} />)}
-                </View>
-              </Pressable>
-            )
-          })}
-        </View>
-      ))}
-    </View>
-  )
-})
-
-/** phones, under the months: the picked day ("Today · Tue 15 Dec · 17 notes", a tap opens it) and its notes, which scroll
- *  inside the panel (the months above stay where they are) */
-function DayPanel({ byDay, ghosts, date, today, onDay, onAdd, empty, marks, crossed, onMark }: Days & { empty: string }) {
-  const { t, lang, font } = useT()
-  const th = useTheme(), c = useCal()
-  const boxed = useBoxed()
-  const key = dayKey(date), list = byDay.get(key), later = ghosts.get(key) ?? NO_GHOSTS
-  const { shown, more } = shownOf(list?.length ?? 0, MONTH_ROWS)
-  const rows = useMemo(() => (list ? monthOrder(list).slice(0, shown) : []), [list, shown])
-  const ahead = date > today
-  const label = dates.dayFull(lang, date, key === dayKey(today))
-  return (
-    <View {...hook({ daypanel: key })} style={{ flex: 1, paddingHorizontal: boxed ? 0 : 10 }}>
-      <Pressable onPress={() => onDay(date)} accessibilityRole="button" accessibilityLabel={t.openDay(label)} {...hook({ dayopen: key })}
-        style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", minHeight: 44, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-        <Text numberOfLines={1} style={font(500, 14, { color: th.ink, flexShrink: 1 })}>{label}</Text>
-        <Text style={font(400, 12, { color: c.sub, marginLeft: 8, marginTop: 1 })}>{t.nNotes(list?.length ?? 0)}</Text>
-        <View style={{ flex: 1 }} />
-        <Icon name="chev" size={14} sw={1.8} color={c.sub} />
-      </Pressable>
-      {/* a new day begins at its top */}
-      <ScrollView key={key} {...hook({ dayscroll: "1" })} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-        <DayMarksRow marks={marks} day={date} crossed={crossed(key)} onMark={onMark} />
-        {rows.map((n) => <ListRow key={n.id} note={n} onPress={() => onDay(date, n)} c={c} />)}
-        {more > 0 && <MoreRow n={more} id={key} onPress={() => onDay(date)} c={c} />}
-        {later.map((g) => <GhostRow key={g.key} ghost={g} onPress={() => toReal(g, onDay)} c={c} />)}
-        {!list && !later.length && !ahead && <Text style={font(400, 14, { color: c.sub, lineHeight: 20, paddingTop: 10, paddingBottom: 8, borderTopWidth: 1, borderTopColor: th.hair })}>{empty}</Text>}
-        {/* a day to come (and today): a line to write a note for it */}
-        {date >= today && (
-          <Pressable onPress={() => onAdd(date)} accessibilityRole="button" {...hook({ dayadd: key })}
-            style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 9, minHeight: 44, borderTopWidth: 1, borderTopColor: th.hair, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-            <View style={{ width: 12, alignItems: "center" }}><Icon name="plus" size={14} sw={1.7} color={c.sub} /></View>
-            <Text style={font(400, 14.5, { color: c.sub })}>{t.addForDay}</Text>
-          </Pressable>
-        )}
-      </ScrollView>
-    </View>
-  )
-}
 
 /** a day's marks as pills, and a "+" for one more (phones: the day panel in Month; Day's header) */
 export function DayMarksRow({ marks, day, crossed, onMark, plus = true }: { marks: DayMark[]; day: number; crossed: boolean; onMark: (day: number, id?: string) => void; plus?: boolean }) {

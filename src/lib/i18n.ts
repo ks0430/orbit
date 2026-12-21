@@ -121,6 +121,11 @@ const en = {
   menuItems: { timeline: "Notes", board: "Board", recap: "Recap" },
   menu: "Menu",
   settings: "Settings",
+  // phones: the side menu (☰) and the Month grid's day sheet
+  side: {
+    close: "Close menu", account: (sync: string) => `Signed in · ${sync}`, local: "On this device", demo: "Demo notes",
+    layout: "Day layout", openDay: "Open the full day", dayNotes: (day: string, n: number) => `${day}, ${n} ${n === 1 ? "note" : "notes"}`,
+  },
   signedIn: "Signed in",
   sync: { syncing: "syncing…", offline: "offline", error: "sign in again", synced: "synced" },
   signOut: "Sign out",
@@ -481,6 +486,10 @@ const zh: Strings = {
   menuItems: { timeline: "念头", board: "泡泡", recap: "回顾" },
   menu: "菜单",
   settings: "设置",
+  side: {
+    close: "关闭菜单", account: (sync: string) => `已登录 · ${sync}`, local: "仅此设备", demo: "演示数据",
+    layout: "日视图样式", openDay: "打开这一天", dayNotes: (day: string, n: number) => `${day}，${n} 条`,
+  },
   signedIn: "已登录",
   sync: { syncing: "同步中…", offline: "离线", error: "请重新登录", synced: "已同步" },
   signOut: "退出登录",
