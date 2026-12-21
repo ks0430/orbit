@@ -38,7 +38,9 @@
   "submit": {
     "testflight": {
       "ios": {
-        "bundleIdentifier": "com.ks0430.orbit"
+        "bundleIdentifier": "com.ks0430.orbit",
+        "ascAppId": "6850003183",
+        "appleTeamId": "9R38YC9Q8W"
       }
     }
   }
