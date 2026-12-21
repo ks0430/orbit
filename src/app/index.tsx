@@ -87,7 +87,7 @@ export default function Timeline() {
   const today = startOfDay(Date.now())
   // back from Recap, Board or Appearance: the page opens on the span and day it was left on (kept while the app is open)
   const [date, setDate] = useState(() => (params.date && parseDayKey(params.date)) || (left && !params.scope ? left.date : today))
-  // the filter (tags, status, important) and the saved view in use: global, on every span and in search (lib/viewState)
+  // the saved view in use and the filter (tags, status, important; each span its own with no view, lib/viewState)
   const vs = useViews()
   // a saved view opens in the span it was left in from the first frame (web: the views are read at once)
   const [scope, setScope] = useState<Span>(() => isSpan(params.scope) ? params.scope : params.date ? "day" : (vs.ready && vs.current && !left ? vs.spanNow() : undefined) ?? left?.scope ?? "day")
@@ -127,7 +127,10 @@ export default function Timeline() {
   const press = useTrayOpen() === "press" // they open with a long press on an empty part of the note, not a swipe left
   const [search, setSearch] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[] | null>(null) // select mode (bulk delete): null = off
-  const filter = vs.filter
+  // each span has its own filter of the moment (EV0-112): the one for the span drawn, from its first frame
+  const filter = vs.filterAt(scope)
+  const atSpan = vs.atSpan
+  useEffect(() => atSpan(scope), [scope, atSpan])
   const words = useWords()
   const viewName = vs.current?.name ?? null
   const scroll = useRef<ScrollViewInstance>(null)

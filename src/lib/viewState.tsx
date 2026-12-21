@@ -1,11 +1,14 @@
 /** The view in use and the filter, for every page: the title shows the view, the menu switches it, the filter button
  *  changes it (ui/ViewSheets). The views themselves are rows of the store (they sync); which one is in use, the filter
- *  of the moment and the span of "All notes" / "Important" are kept on this device (prefs). */
+ *  of the moment and the span of "All notes" / "Important" are kept on this device (prefs). With no view in use each
+ *  span has its own filter of the moment (lib/spanFilters, EV0-112); a view's filter (and its changes) is kept apart, so
+ *  going back to All notes brings the span's own one back. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { Span } from "./calendar"
 import { useT } from "./lang"
 import { newId } from "./notes"
 import { prefs } from "./prefs"
+import { filterOf, readSpanFilters, storeSpanFilters, withSpanFilter, type SpanFilters } from "./spanFilters"
 import { useStore } from "./store"
 import { IMPORTANT, isEmpty, moveView, nextOrder, NO_FILTER, sameFilter, storedFilter, uniqueName, withSpan, type Filter, type View } from "./views"
 
@@ -20,8 +23,12 @@ type Ctx = {
   active: string | null
   /** its name and filter (null = All notes) */
   current: { id: string; name: string; filter: Filter; builtIn?: boolean } | null
-  /** what narrows the notes now */
+  /** what narrows the notes now (on the span in use) */
   filter: Filter
+  /** what narrows the notes on this span: the view's filter, else the span's own (the page asks for the span it draws) */
+  filterAt(span: Span): Filter
+  /** the span on the page (its filter is the one the sheets change) */
+  atSpan(span: Span): void
   /** the filter was changed since the view was opened */
   edited: boolean
   setFilter(f: Filter): void
@@ -57,11 +64,16 @@ export function ViewsProvider({ children }: { children: ReactNode }) {
     const web = typeof localStorage !== "undefined"
     let sps: Record<string, Span> = {}
     try { sps = sp ? JSON.parse(sp) : {} } catch {}
-    return web ? { filter: storedFilter(f, old), active: v || null, spans: sps } : null
+    return web ? { ...readFilters(f, old, v, prefs.peek("spanFilters")), active: v || null, spans: sps } : null
   })
   const [ready, setReady] = useState(!!first)
   const [active, setActive] = useState<string | null>(first?.active ?? null)
-  const [filter, setFilterRaw] = useState<Filter>(first?.filter ?? NO_FILTER)
+  // the filter of the view in use (changed or not); with no view, each span's own (`perSpan`)
+  const [viewFilter, setFilterRaw] = useState<Filter>(first?.filter ?? NO_FILTER)
+  const [perSpan, setPerSpan] = useState<SpanFilters>(first?.perSpan ?? {})
+  const perSpanRef = useRef(perSpan)
+  const [span, setSpan] = useState<Span>("day")
+  const spanRef = useRef(span)
   const [jump, setJump] = useState<Ctx["jump"]>(null)
   const [panel, open] = useState<Panel>(null)
   // the spans of All notes and Important (a saved view keeps its own, in its row)
@@ -70,8 +82,11 @@ export function ViewsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (first) return
-    Promise.all([prefs.get("filter"), prefs.get("tagFilter"), prefs.get("view"), prefs.get("viewSpans")]).then(([f, old, v, sp]) => {
-      setFilterRaw(storedFilter(f, old))
+    Promise.all([prefs.get("filter"), prefs.get("tagFilter"), prefs.get("view"), prefs.get("viewSpans"), prefs.get("spanFilters")]).then(([f, old, v, sp, sf]) => {
+      const r = readFilters(f, old, v, sf)
+      setFilterRaw(r.filter)
+      perSpanRef.current = r.perSpan
+      setPerSpan(r.perSpan)
       setActive(v || null)
       try { spans.current = sp ? JSON.parse(sp) : {} } catch {}
       setReady(true)
@@ -86,22 +101,38 @@ export function ViewsProvider({ children }: { children: ReactNode }) {
     const v = active ? s.views.find((x) => x.id === active) : undefined
     return v ? { id: v.id, name: v.name, filter: v.filter } : null
   }, [active, s.views, importantName])
-  // a view that is gone (deleted on another device, another account): back to All notes, keeping the filter it had
+  // a view that is gone (deleted on another device, another account): back to All notes, the span's own filter
   const gone = ready && active != null && !current && s.mode !== "loading"
-  const edited = !!current && !sameFilter(current.filter, filter)
+  const filterAt = (sp: Span) => (current ? viewFilter : filterOf(perSpan, sp))
+  const filter = filterAt(span)
+  const edited = !!current && !sameFilter(current.filter, viewFilter)
 
+  // "filter" = the view's filter of the moment (with a view in use only); the spans' own ones are in "spanFilters"
   const keep = (f: Filter, id: string | null) => {
-    prefs.set("filter", isEmpty(f) ? null : JSON.stringify(f))
+    prefs.set("filter", !id || isEmpty(f) ? null : JSON.stringify(f))
     prefs.set("tagFilter", null)
     prefs.set("view", id)
   }
+  /** the span's own filter (stored at once: it changes rarely) */
+  const putSpan = (sp: Span, f: Filter) => {
+    const next = withSpanFilter(perSpanRef.current, sp, f)
+    if (next === perSpanRef.current) return
+    perSpanRef.current = next
+    setPerSpan(next)
+    prefs.set("spanFilters", storeSpanFilters(next))
+  }
+  const atSpan = useCallback((sp: Span) => { spanRef.current = sp; setSpan(sp) }, [])
   const setFilter = useCallback((f: Filter) => {
-    setFilterRaw(f)
-    // an empty filter is All notes again
-    const id = isEmpty(f) ? null : active
-    if (id !== active) setActive(id)
-    keep(f, id)
-  }, [active])
+    if (current && !isEmpty(f)) {
+      // a view in use: changed, not saved (the span's own filter stays as it was)
+      setFilterRaw(f)
+      keep(f, active)
+      return
+    }
+    // no view: the span's own filter. A view's filter cleared is All notes again, with nothing on this span
+    putSpan(spanRef.current, f)
+    if (active != null) { setActive(null); setFilterRaw(NO_FILTER); keep(NO_FILTER, null) }
+  }, [active, current]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = useCallback((id: string | null) => {
     const f = id === IMPORTANT ? IMPORTANT_FILTER : id ? find(id)?.filter ?? NO_FILTER : NO_FILTER
@@ -170,7 +201,16 @@ export function ViewsProvider({ children }: { children: ReactNode }) {
   const move = useCallback((id: string, dir: -1 | 1) => s.putViews(moveView(viewsRef.current, id, dir, Date.now())), [s.putViews]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const value: Ctx = {
-    ready, views: s.views, active: current ? active : null, current, filter, edited, setFilter, pick, jump, spanNow, rememberSpan, save, update, remove, move, panel, open,
+    ready, views: s.views, active: current ? active : null, current, filter, filterAt, atSpan, edited, setFilter, pick, jump, spanNow, rememberSpan, save, update, remove, move, panel, open,
   }
   return <C.Provider value={value}>{children}</C.Provider>
+}
+
+/** what is stored: the view's filter (with a view in use) and each span's own. Before EV0-112 "filter" was one for every
+ *  span: with no view in use it becomes each span's own, until something per span is stored */
+function readFilters(f: string | null, old: string | null, view: string | null, sf: string | null): { filter: Filter; perSpan: SpanFilters } {
+  const stored = storedFilter(f, old)
+  const perSpan = readSpanFilters(sf, view ? null : stored)
+  if (sf == null && Object.keys(perSpan).length) prefs.set("spanFilters", storeSpanFilters(perSpan))
+  return { filter: view ? stored : NO_FILTER, perSpan }
 }
