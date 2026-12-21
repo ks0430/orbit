@@ -4,7 +4,7 @@
 #   DynamoDB table orbit (pk, sk), on demand
 #   S3 bucket orbit-web-<account> (private) + CloudFront (origin access control, SPA fallback)
 #   Cognito user pool "orbit" (Essentials), managed login domain, public app client (PKCE)
-#     + Google as an identity provider if it was added with infra/google.sh
+#     + Google / Apple as identity providers if they were added with infra/google.sh / infra/apple.sh
 #   Lambda orbit-api + function URL, and its role
 # Writes infra.json (ids and URLs only, no secrets). If the preview site exists (infra/preview.sh), run that again
 # afterwards: this script resets the sign-in callback list and the API origins to the live site only. Then run
@@ -94,6 +94,10 @@ PROVIDERS=COGNITO
 GOOGLE=false
 if $AWS cognito-idp describe-identity-provider --region $R --user-pool-id $POOL --provider-name Google >/dev/null 2>&1; then
   PROVIDERS="COGNITO Google"; GOOGLE=true
+fi
+# Apple is on once infra/apple.sh has added it
+if $AWS cognito-idp describe-identity-provider --region $R --user-pool-id $POOL --provider-name SignInWithApple >/dev/null 2>&1; then
+  PROVIDERS="$PROVIDERS SignInWithApple"
 fi
 CALLBACKS="$SITE/auth/callback http://localhost:8081/auth/callback orbit://auth/callback orbit-dev://auth/callback"
 LOGOUTS="$SITE/ http://localhost:8081/ orbit:// orbit-dev://"

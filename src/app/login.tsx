@@ -1,8 +1,9 @@
-/** sign in: Google first (Cognito managed login), an email code second, or this device only */
+/** sign in: Apple or Google first (Cognito managed login), an email code second, or this device only */
 import { router } from "expo-router"
 import { Enter } from "../ui/Enter"
 import { useState } from "react"
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
+import Svg, { Path } from "react-native-svg"
 import Animated, { FadeIn } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { config } from "../lib/config"
@@ -30,6 +31,7 @@ export default function Login() {
   const [step, setStep] = useState<EmailStep | null>(null)
   const [showEmail, setShowEmail] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [via, setVia] = useState<"apple" | "google" | null>(null) // which button shows the spinner
   const [err, setErr] = useState("")
 
   const run = async (f: () => Promise<void>) => {
@@ -44,11 +46,15 @@ export default function Login() {
     }
   }
   const done = () => router.replace("/")
-  const google = () => run(async () => {
+  const google = () => { setVia("google"); return run(async () => {
     if (!config.google) throw new Error(t.errors.googleSetup)
     const tok = await signInWithGoogle()
     if (tok) { await s.signedIn(tok); done() }
-  })
+  }) }
+  const apple = () => { setVia("apple"); return run(async () => {
+    const tok = await signInWithGoogle("SignInWithApple")
+    if (tok) { await s.signedIn(tok); done() }
+  }) }
   const send = () => run(async () => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) throw new Error(t.errors.enterEmail)
     setStep(await sendCode(email))
@@ -86,8 +92,10 @@ export default function Login() {
           <Enter delay={100} dy={10} duration={260} style={{ marginTop: phone && th.classic ? "auto" : h < 700 ? 24 : 34 }}>
             {!showEmail ? (
               <>
+                <AppleButton label={t.apple} onPress={apple} disabled={busy} busy={busy && via === "apple"} />
+                <View style={{ height: 12 }} />
                 <Pill onPress={google} disabled={busy}>
-                  {busy ? <ActivityIndicator color={strongInk} /> : <Text style={font(500, 15.5, { color: strongInk })}>{t.google}</Text>}
+                  {busy && via === "google" ? <ActivityIndicator color={strongInk} /> : <Text style={font(500, 15.5, { color: strongInk })}>{t.google}</Text>}
                 </Pill>
                 {th.classic ? <View style={{ marginTop: 12 }}><Pill light onPress={() => { setErr(""); setShowEmail(true) }} disabled={busy}><Text style={font(500, 15, { color: th.classic.panel.ink })}>{t.emailCode}</Text></Pill></View>
                   : <Link strong label={t.emailCode} onPress={() => { setErr(""); setShowEmail(true) }} />}
@@ -136,6 +144,25 @@ function Pill({ children, onPress, disabled, light }: { children: React.ReactNod
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button"
       style={({ pressed }) => [{ height: 52, borderRadius: 26, backgroundColor: inverse.bg, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.7 : pressed ? 0.85 : 1 }, NO_RING]}>{children}</Pressable>
+  )
+}
+/** Apple's own look (Human Interface Guidelines): black with a white logo on light looks, white on dark ones, never tinted */
+function AppleButton({ label, onPress, disabled, busy }: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean }) {
+  const { dark, classic } = useTheme()
+  const { font } = useT()
+  const bg = dark ? "#fff" : "#000"
+  const ink = dark ? "#000" : "#fff"
+  const h = classic ? 58 : 52
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} {...({ dataSet: { signin: "apple" } } as object)}
+      style={({ pressed }) => [{ height: h, borderRadius: h / 2, backgroundColor: bg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: disabled && !busy ? 0.7 : pressed ? 0.85 : 1, transform: [{ scale: classic && pressed ? 0.97 : 1 }] }, NO_RING]}>
+      {busy ? <ActivityIndicator color={ink} /> : <>
+        <Svg width={17} height={17} viewBox="0 0 24 24" style={{ marginTop: -2 }}>
+          <Path fill={ink} d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
+        </Svg>
+        <Text style={font(500, 15.5, { color: ink })}>{label}</Text>
+      </>}
+    </Pressable>
   )
 }
 function Link({ label, onPress, strong }: { label: string; onPress: () => void; strong?: boolean }) {

@@ -1,6 +1,8 @@
 import { COGNITO, config } from "./config"
 
-export type Tokens = { access: string; id: string; refresh: string; exp: number; sub: string; email: string; via: "google" | "email" | "password" }
+export type Tokens = { access: string; id: string; refresh: string; exp: number; sub: string; email: string; via: "google" | "apple" | "email" | "password" }
+/** the Cognito identity provider names (infra/google.sh, infra/apple.sh) */
+export type Provider = "Google" | "SignInWithApple"
 
 export function claims(jwt: string): Record<string, any> {
   const p = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")
@@ -49,5 +51,7 @@ export async function exchangeCode(code: string, redirectUri: string, verifier: 
   const r = await fetch(oauth.token, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: body.toString() })
   const j = await r.json()
   if (!r.ok) throw new Error(j.error_description || j.error || "sign-in failed")
-  return fromResult({ AccessToken: j.access_token, IdToken: j.id_token, RefreshToken: j.refresh_token }, "google")
+  // which provider the person came through: Cognito lists it in the ID token
+  const idp = claims(j.id_token).identities?.[0]?.providerName
+  return fromResult({ AccessToken: j.access_token, IdToken: j.id_token, RefreshToken: j.refresh_token }, idp === "SignInWithApple" ? "apple" : "google")
 }

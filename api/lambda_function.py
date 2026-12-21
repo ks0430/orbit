@@ -54,6 +54,10 @@ Routes:
                                 email switch, and whether the account's own address can be written to (SES)
   POST /settings {emailAlerts?, tz?, lang?, verify?}   change them; verify=true asks SES to send the confirmation mail
                                 to the account's own address (never another one). Returns what GET returns
+  POST /account/delete {confirm: "DELETE"}   delete this account for good (App Store 5.1.1(v)): every row under my
+                                pk (notes, tags, views, marks, days, profile, settings, sent alerts), every file under
+                                `u/<sub>/`, then the user in the pool. Who it is comes only from the token. Safe to call
+                                again after a partial run (the user goes last, and one already gone counts as done)
   POST /ai/titles {sessions}    hook: session titles; M1 returns null titles (the app uses its local fallback)
   POST /ai/summary {tag, notes} hook: one-line tag summary; M1 returns null
 """
@@ -598,6 +602,58 @@ def settings(pk, claims, body=None):
                   "lang": row.get("lang") or "en", "email": state})
 
 
+# ---- deleting the account ----
+def _delete_rows(pk):
+    """every row of this account, of any kind; how many there were"""
+    n = 0
+    kw = {"KeyConditionExpression": Key("pk").eq(pk), "ProjectionExpression": "pk, sk"}
+    with TABLE.batch_writer() as batch:
+        while True:
+            r = TABLE.query(**kw)
+            for i in r["Items"]:
+                batch.delete_item(Key={"pk": i["pk"], "sk": i["sk"]})
+                n += 1
+            if "LastEvaluatedKey" not in r:
+                break
+            kw["ExclusiveStartKey"] = r["LastEvaluatedKey"]
+    return n
+
+
+def _delete_files(sub):
+    """every object under the account's own `u/<sub>/`; how many there were"""
+    if not FILES_BUCKET or not (isinstance(sub, str) and _SUB.fullmatch(sub)):
+        return 0
+    s3, n, kw = _client("s3"), 0, {"Bucket": FILES_BUCKET, "Prefix": f"u/{sub}/"}
+    while True:
+        r = s3.list_objects_v2(**kw)
+        keys = [{"Key": o["Key"]} for o in r.get("Contents", []) if o["Key"].startswith(f"u/{sub}/")]
+        if keys:
+            out = s3.delete_objects(Bucket=FILES_BUCKET, Delete={"Objects": keys, "Quiet": True})
+            if out.get("Errors"):
+                raise RuntimeError(f"{len(out['Errors'])} files could not be deleted")
+            n += len(keys)
+        if not r.get("IsTruncated"):
+            return n
+        kw["ContinuationToken"] = r["NextContinuationToken"]
+
+
+def delete_account(claims, body):
+    if not isinstance(body, dict) or body.get("confirm") != "DELETE":
+        return _json({"error": 'send {"confirm": "DELETE"} to delete this account'}, 400)
+    sub, username = claims.get("sub"), claims.get("username")
+    if not (isinstance(sub, str) and _SUB.fullmatch(sub)) or not username or not POOL_ID:
+        return _json({"error": "cannot delete this account"}, 400)
+    files = _delete_files(sub)
+    rows = _delete_rows(f"user#{sub}")
+    cognito = _client("cognito-idp")
+    try:
+        cognito.admin_delete_user(UserPoolId=POOL_ID, Username=username)
+    except cognito.exceptions.UserNotFoundException:
+        pass  # gone already: a second call after a partial one
+    print("account deleted", {"rows": rows, "files": files})
+    return _json({"deleted": True, "rows": rows, "files": files})
+
+
 def handler(event, context):
     http = event.get("requestContext", {}).get("http", {})
     method, path = http.get("method", "GET"), http.get("path", "/")
@@ -631,6 +687,12 @@ def handler(event, context):
         return files_links(claims["sub"], body)
     if path == "/settings" and method in ("GET", "POST"):
         return settings(pk, claims, body if method == "POST" else None)
+    if path == "/account/delete" and method == "POST":
+        try:
+            return delete_account(claims, body)
+        except Exception as e:  # nothing half-said: the app shows "try again", and a second call picks up where this stopped
+            print("account delete failed", type(e).__name__, e)
+            return _json({"error": "could not delete the account, try again"}, 500)
     # AI hooks: the app calls these and falls back to local titles when they return null.
     # To turn on: call Claude Haiku here with a personal Anthropic key from SSM (none exists yet).
     if path == "/ai/titles" and method == "POST":
