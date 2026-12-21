@@ -47,6 +47,7 @@ function Lines({ onClose, only }: { onClose: () => void; only?: "settings" }) {
   const { t, lang, setLang, font } = useT()
   const [account, setAccount] = useState(false)
   const [about, setAbout] = useState(false)
+  const [remove, setRemove] = useState(false) // Account > Delete account: its confirm
   const ver = versionInfo()
   const go = (p: string) => {
     onClose()
@@ -72,6 +73,7 @@ function Lines({ onClose, only }: { onClose: () => void; only?: "settings" }) {
     </View>
   )
   if (about) return <About onBack={() => setAbout(false)} compact={c} />
+  if (account && remove && s.mode === "account") return <DeleteAccount onBack={() => setRemove(false)} onDone={onClose} compact={c} />
   if (account) return (
     <View {...({ dataSet: { menu: "account" } } as object)}>
       <SheetTitle>{t.account}</SheetTitle>
@@ -80,6 +82,7 @@ function Lines({ onClose, only }: { onClose: () => void; only?: "settings" }) {
       <Divider gap={14} />
       {s.mode === "account" && (failed ? <Row compact={c} label={t.signInAgain} onPress={signIn} /> : <Row compact={c} label={t.syncNow} onPress={() => s.syncNow()} />)}
       {s.mode === "account" && <Row compact={c} label={t.signOut} onPress={out} danger />}
+      {s.mode === "account" && <View {...({ dataSet: { menurow: "delete-account" } } as object)}><Row compact={c} label={t.deleteAccount.row} onPress={() => setRemove(true)} danger /></View>}
       {s.mode === "local" && <Row compact={c} label={t.signInToSync} onPress={signIn} />}
       <Row compact={c} label={t.back} onPress={() => setAccount(false)} />
     </View>
@@ -151,6 +154,39 @@ function About({ onBack, compact: c }: { onBack: () => void; compact: boolean })
         ? <Row compact={c} label={v.version === "web" ? vi.reload : vi.restart} onPress={() => { void applyNewest() }} />
         : <Row compact={c} label={vi.check} onPress={state === "checking" ? undefined : check} />}
       <Row compact={c} label={t.back} onPress={onBack} />
+    </View>
+  )
+}
+
+/** Settings > Account > Delete account: says plainly what goes, then one red button does it (a second step, so one tap
+ *  never deletes). The server deletes the notes, files, settings and the sign-in; this device's copy goes after */
+function DeleteAccount({ onBack, onDone, compact: c }: { onBack: () => void; onDone: () => void; compact: boolean }) {
+  const th = useTheme()
+  const s = useStore()
+  const toast = useToast()
+  const { t, font } = useT()
+  const d = t.deleteAccount
+  const [busy, setBusy] = useState(false)
+  const go = async () => {
+    if (busy) return
+    setBusy(true)
+    const ok = await s.deleteAccount()
+    setBusy(false)
+    if (ok) { onDone(); toast(d.done); return }
+    toast(d.failed, () => { void go() }, d.retry)
+  }
+  return (
+    <View {...({ dataSet: { menu: "delete-account" } } as object)}>
+      <SheetTitle>{d.title}</SheetTitle>
+      {!!s.email && <Text style={cjk(500, 15, { color: th.ink, lineHeight: 22 })}>{s.email}</Text>}
+      <Text style={cjk(400, 14, { color: th.sub, lineHeight: 21, marginTop: 6 })}>{d.body}</Text>
+      <Divider gap={14} />
+      <View {...({ dataSet: { menurow: "delete-confirm" } } as object)}>
+        <Row compact={c} label={busy ? d.deleting : d.confirm} onPress={busy ? undefined : go} danger
+          right={busy ? undefined : <Icon name="trash" size={16} sw={1.7} color={th.danger} />} />
+      </View>
+      <Row compact={c} label={t.cancel} onPress={busy ? undefined : onBack} />
+      {busy && <Text style={font(400, 12, { color: th.sub, marginTop: 4 })}>{d.wait}</Text>}
     </View>
   )
 }

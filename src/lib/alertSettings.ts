@@ -17,6 +17,9 @@ export type EmailAlerts = { kind: "loading" | "local" | "fail" } | Known
 let cached: Known | null = null
 let demo: Known = { kind: "demo", on: true, email: "verified" }
 
+/** the account is gone (lib/store deleteAccount): what was known of its switch goes with it */
+export function forgetEmailAlerts() { cached = null }
+
 const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined } catch { return undefined } }
 
 async function call(body: Record<string, unknown>): Promise<Known> {
