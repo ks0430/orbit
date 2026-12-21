@@ -1,6 +1,6 @@
 import { router } from "expo-router"
 import { useRef, useState, type ReactNode } from "react"
-import { Platform, Pressable, Text, View } from "react-native"
+import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { SPANS, type Span } from "../lib/calendar"
 import { useT } from "../lib/lang"
@@ -67,23 +67,26 @@ export function TodayButton({ onPress }: { onPress: () => void }) {
 }
 
 /** Day · Week · Month · All: always in sight, on every span. Wide: in the middle of the top row. Phones (`full`): a slim
- *  row of its own under the bar, in four equal parts. Classic: the pill switch; elsewhere plain words, the chosen one
+ *  row of its own under the bar, the words spread across it. Classic: the pill switch; elsewhere plain words, the chosen one
  *  underlined */
 export function SpanSwitch({ value, onChange, full }: { value: Span; onChange: (s: Span) => void; full?: boolean }) {
   const { t, font } = useT()
+  const winW = useWindowDimensions().width
   const th = useTheme()
   const items = SPANS.map((k) => ({ key: k, label: t.scopes[k] }))
   if (th.classic) return <Segmented items={items} value={value} onChange={onChange} roomy full={full} hook="span" label={t.span} />
   if (!full) return <PlainTabs items={items} value={value} onChange={onChange} size={14} gap={28} hook="span" label={t.span} />
+  // a small phone (320 wide) with "Today" beside it: each word takes its own width (never wrapped), a little smaller
+  const narrow = winW < 350
   return (
     <View accessibilityRole="tablist" accessibilityLabel={t.span} style={{ flexDirection: "row", height: 36 }}>
       {items.map((it) => {
         const on = it.key === value
         return (
           <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" aria-selected={on} {...({ dataSet: { span: it.key } } as object)}
-            style={({ pressed }) => [{ flex: 1, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+            style={({ pressed }) => [{ flexGrow: 1, flexShrink: 1, flexBasis: "auto", minWidth: 0, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
             <View style={{ paddingTop: 2, paddingBottom: 4, borderBottomWidth: 1.6, borderBottomColor: on ? th.ink : "transparent" }}>
-              <Text style={font(on ? 600 : 400, 14.5, { color: on ? th.ink : th.sub })}>{it.label}</Text>
+              <Text numberOfLines={1} style={font(on ? 600 : 400, narrow ? 13.5 : 14.5, { color: on ? th.ink : th.sub })}>{it.label}</Text>
             </View>
           </Pressable>
         )
