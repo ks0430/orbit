@@ -7,8 +7,9 @@
  *  in the bar leads back with one tap.
  *  Phones (ui/Header NavBar, ui/Drawer): one row, ☰ · the title with a small grey line (the date or year, the view, the
  *  filter in short, ‹ ›) · filter, search, today. The spans, Day's layouts, the views, Board, Recap and Settings are in
- *  the side menu; Month is one month that fills the screen (ui/MonthGrid).
- *  In Day a swipe belongs to the note under it (ui/NoteRow); in Week and Month it changes the date. */
+ *  the side menu; Month is the months one under the other in a list that scrolls (ui/MonthGrid).
+ *  In Day a swipe belongs to the note under it (ui/NoteRow); in Week and Month it changes the date (not in the phones'
+ *  Month: it scrolls up and down, a swipe to the side would fight it). */
 import * as Clipboard from "expo-clipboard"
 import { router, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
@@ -254,7 +255,7 @@ export default function Timeline() {
     setDate(next)
   }
   const swipe = Gesture.Pan()
-    .enabled(scope !== "day")
+    .enabled(scope !== "day" && !(phone && scope === "month")) // phones' Month scrolls month after month: no sideways swipe
     .activeOffsetX([-30, 30])
     .failOffsetY([-14, 14])
     .onEnd((e) => {
@@ -511,7 +512,7 @@ export default function Timeline() {
     setWantSession(null)
     setScope(k)
     if (k === "month") setMonthAt(monthStart(date))
-    // leaving Month (on phones a month swiped to, on wide screens one scrolled to): the month in sight is the one that opens, this month at today
+    // leaving Month (the month scrolled to): the month in sight is the one that opens, this month at today
     const to = scope === "month" && monthStart(date) !== monthAt ? (monthAt === monthStart(today) ? today : monthAt) : date
     setDate(to)
   }

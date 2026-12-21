@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
-  blockAt, blocksInSight, CELL, cellLines, fitCount, isSpan, linesIn, monthInSight, monthRows, monthOrder, monthsApart, monthStart, monthTops, monthWeeks, notesByDay, rowsInSight, rowWeek,
+  blockAt, blockInSight, blocksInSight, CELL, cellLines, fitCount, isSpan, linesIn, monthInSight, monthRows, monthOrder, monthsApart, monthStart, monthTops, monthWeeks, notesByDay, rowsInSight, rowWeek,
   sameSpan, shownOf, spanKey, textEms, weekDays, weekRow, weekStart,
 } from "./calendar"
 import { demoNotes } from "./demo"
@@ -236,5 +236,10 @@ describe("Month runs on from month to month", () => {
     expect(blocksInSight(tops, 600, 440, 0)).toEqual([2, 3])
     expect(blocksInSight(tops, 600, 440, 200)).toEqual([1, 3])
     expect(blocksInSight([0], 0, 440, 200)).toEqual([0, -1])
+    expect(blockInSight(tops, 0, 440)).toBe(0) // November fills most of it
+    expect(blockInSight(tops, 200, 440)).toBe(1) // 92 px of November, 348 of December
+    expect(blockInSight(tops, 980, 440)).toBe(3) // past the end: the last
+    expect(blockInSight(tops, 417, 250)).toBe(0 + 1) // 125 of December, 0 of January
+    expect(blockInSight([0, 100, 200], 50, 100)).toBe(0) // alike: the earlier one
   })
 })

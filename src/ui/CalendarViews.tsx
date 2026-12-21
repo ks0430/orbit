@@ -1,5 +1,5 @@
 /** Timeline · Month (a calendar that runs on from month to month: week after week, every day with its notes, a line
- *  each; on phones one month that fills the screen, in ui/MonthGrid) and
+ *  each; on phones the months one under the other, in ui/MonthGrid) and
  *  Week (the week's notes, Monday to Sunday: seven columns; on phones one list, day by day). Both only show: a tap on a
  *  day opens it in Day, a tap on a note opens its day at that note. Classic draws them on a box, Clear Glass on glass,
  *  the other looks on the page itself with hairlines.
@@ -200,7 +200,7 @@ const plus = (color: string) => (s: unknown) => ((s as { hovered?: boolean }).ho
 
 // ---------------------------------------------------------------- Month
 
-/** wide screens (phones: ui/MonthGrid, one month that fills the screen) */
+/** wide screens (phones: ui/MonthGrid, the months one under the other with roomier days) */
 export function MonthView(p: MonthProps) {
   return <MonthWide {...p} />
 }

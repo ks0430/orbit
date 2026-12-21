@@ -121,6 +121,15 @@ export function blockAt(tops: readonly number[], y: number): number {
   while (k + 2 < tops.length && tops[k + 1] <= y) k++
   return k
 }
+/** the block that fills most of what is in sight (`view` px from `y`); two alike: the earlier one */
+export function blockInSight(tops: readonly number[], y: number, view: number): number {
+  let best = blockAt(tops, y), most = 0
+  for (let k = 0; k + 1 < tops.length; k++) {
+    const part = Math.min(tops[k + 1], y + Math.max(view, 1)) - Math.max(tops[k], y)
+    if (part > most + 1e-6) { best = k; most = part }
+  }
+  return best
+}
 /** the blocks to draw: those within `spare` px of what is in sight. [first, last]; nothing = [0, -1] */
 export function blocksInSight(tops: readonly number[], y: number, view: number, spare: number): [number, number] {
   let from = -1, to = -1
