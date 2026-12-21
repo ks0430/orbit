@@ -20,6 +20,7 @@ import { Background } from "../ui/Background"
 import { usePhone } from "../ui/compact"
 import { DOCUMENT_CSS, ThemeProvider, useTheme } from "../ui/ThemeProvider"
 import { ToastProvider } from "../ui/Toast"
+import { FileViewer } from "../ui/FileViewer"
 import { ViewSheets } from "../ui/ViewSheets"
 
 /** web: Inter + Noto Sans SC from Google Fonts, home-screen app tags (the viewport and first colours: public/index.html) */
@@ -94,6 +95,7 @@ function Gate() {
       <StatusBar style={top ? "light" : "dark"} />
       <Alerts />
       <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: theme.page } }} />
+      <FileViewer />{/* one viewer for every page: Day, Files, a tag page */}
     </>
   )
 }

@@ -31,7 +31,6 @@ import {
 import { CARET, type Tone } from "../lib/themes"
 import { asSheet, staysPut, stripTop, type Place } from "../lib/tray"
 import { useAddToNote, useAttachments } from "../ui/Attach"
-import { FileViewer } from "../ui/FileViewer"
 import { useTrayOpen } from "../lib/trayPref"
 import { useAlertOpen } from "../ui/Alerts"
 import { AllView } from "../ui/AllView"
@@ -709,7 +708,6 @@ export default function Timeline() {
         items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: view === k }))} />
       {phone && !selTop && <FilterStrip filter={chips} onClear={() => vs.setFilter(NO_FILTER)} onOpen={openFilter} />}
       <TextPage note={textOf} onClose={() => setTextOf(null)} />
-      <FileViewer />
       {sheet && <NoteSheet at={pickedAt} h={h} onClose={() => setTray(null)} />}
       {planSheet}
       <MarkSheet at={markAt} onClose={() => setMarkAt(null)} onOpen={setMarkAt} />

@@ -1,4 +1,5 @@
-/** Tag page: how one idea grew. Its name and number of notes, one summary line, three key notes (or all); Keep / Merge /
+/** Tag page: how one idea grew. Its name and number of notes, one summary line, three key notes (or all), each with its
+ *  pictures and files; Keep / Merge /
  *  Archive. The "…" sheet has the tag's colour. */
 import { router, useLocalSearchParams } from "expo-router"
 import { useMemo, useState } from "react"
@@ -12,6 +13,7 @@ import { useStore } from "../../lib/store"
 import { Backdrop } from "../../ui/Backdrop"
 import { ASIDE, useDims } from "../../ui/compact"
 import { Enter, pageFrom } from "../../ui/Enter"
+import { NoteFiles } from "../../ui/Files"
 import { Panel, Surface } from "../../ui/Glass"
 import { Bar, Hero, IconButton, TitleButton, TopRow } from "../../ui/Header"
 import { RichText } from "../../ui/RichText"
@@ -82,7 +84,8 @@ export default function Review() {
                     <View key={n.id} style={{ paddingVertical: short ? 8 : 11 }}>
                       <Text style={[small(on.sub, { marginBottom: 5 }), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, shownAt(n))}</Text>
                       {all ? <RichText text={text || n.body} size={15.5} done={n.status === "done"} onCheck={(line) => s.edit(n.id, toggleCheck(n.body, line))} />
-                        : <Text numberOfLines={2} style={cjk(400, 15.5, { color: on.ink, lineHeight: 23.25 })}>{plain(text || n.body)}</Text>}
+                        : (text.trim() !== "" || !n.files?.length) && <Text numberOfLines={2} style={cjk(400, 15.5, { color: on.ink, lineHeight: 23.25 })}>{plain(text || n.body)}</Text>}
+                      {!!n.files?.length && <NoteFiles note={n} tone={on} top={text.trim() ? 8 : 2} />}
                     </View>
                   )
                 })}
