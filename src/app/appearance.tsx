@@ -182,7 +182,7 @@ export default function Appearance() {
                 style={[{ width: 30, height: 30, borderRadius: 15, backgroundColor: c, boxShadow: on ? `0px 0px 0px 2px ${th.page}, 0px 0px 0px 3.5px ${th.ink}` : `0px 0px 0px 1px ${th.ring}` }, NO_RING]} />
             })}
           </View>
-          <CustomColour key={PRESETS.includes(look.colour) ? look.colour : "custom"} initial={look.colour} strip={[42, 93]} steps={[[50, 97], [45, 93], [38, 86], [30, 60], [30, 20], [24, 11]]} onLive={(c) => setLook({ bg: "colour", colour: c })} />
+          <CustomColour initial={look.colour} onLive={(c) => setLook({ bg: "colour", colour: c })} />
         </Enter>
       )}
       {tab === "photo" && Platform.OS === "web" && (
@@ -231,7 +231,7 @@ export default function Appearance() {
         })}
       </View>
       {(mixing || ownBubble) && (
-        <CustomColour initial={look.bubble === "auto" ? th.bubble.bg : look.bubble} strip={[42, 80]} steps={[[50, 96], [45, 90], [38, 80], [25, 34], [20, 24], [18, 15]]} onLive={(c) => setLook({ bubble: c })} />
+        <CustomColour initial={look.bubble === "auto" ? th.bubble.bg : look.bubble} onLive={(c) => setLook({ bubble: c })} />
       )}
       <BubbleSample />
       {look.theme !== "classic-grey" && <>

@@ -54,3 +54,18 @@ export function readable(c: string, bg: string, min = 4.5): string {
 }
 /** white or ink text on a filled chip of colour c, whichever reads better */
 export const textOn = (c: string) => (contrast("#FFFFFF", c) >= Math.min(3, contrast(DARK_BG, c)) ? "#FFFFFF" : DARK_BG)
+
+/** h 0–360, s / v 0–100 (HSV: the colour picker's square is s across, v down) */
+export function hsvToHex(h: number, s: number, v: number): string {
+  const S = Math.max(0, Math.min(100, s)) / 100, V = Math.max(0, Math.min(100, v)) / 100
+  const H = (((h % 360) + 360) % 360) / 60
+  const f = (n: number) => { const k = (n + H) % 6; return V - V * S * Math.max(0, Math.min(k, 4 - k, 1)) }
+  return toHex([f(5), f(3), f(1)].map((x) => x * 255))
+}
+export function hexToHsv(hex: string): { h: number; s: number; v: number } {
+  const [r, g, b] = rgb(hex).map((x) => x / 255)
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b)
+  let h = 0
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return { h: (h * 60 + 360) % 360, s: max ? (d / max) * 100 : 0, v: max * 100 }
+}
