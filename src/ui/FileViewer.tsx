@@ -22,6 +22,7 @@ import { Icon, type IconName } from "./Icon"
 import { cjk, inter, NO_RING } from "./theme"
 import { useToast } from "./Toast"
 import { ZoomBar, ZoomStage, useZoomer } from "./Zoom"
+import { useModalBar } from "./modalBar"
 
 const web = Platform.OS === "web"
 const PAGE = "#0E1013", QUIET = "rgba(255,255,255,0.6)"
@@ -62,6 +63,7 @@ export function FileViewer() {
   // the one shown stays in sight in the strip
   const [first, last] = stripWindow(index, n)
   useEffect(() => { if (open) strip.current?.scrollTo({ x: Math.max(0, (index - first) * ((isPhone(W) ? 36 : STRIP) + 8) - (W - (v?.notes && !isPhone(W) ? PANEL : 0)) / 2 + (isPhone(W) ? 36 : STRIP)), animated: true }) }, [open, index, W, first]) // eslint-disable-line react-hooks/exhaustive-deps
+  const bar = useModalBar(!!v && !!cur, true) // the viewer is black: light clock (iOS)
   if (!v || !cur) return null
   const phone = isPhone(W)
   const ts = phone ? 36 : STRIP // the strip of small pictures: smaller on phones, the picture keeps the room
@@ -88,7 +90,7 @@ export function FileViewer() {
     )
   }
   return (
-    <Modal visible animationType="fade" onRequestClose={closeViewer} statusBarTranslucent>
+    <Modal visible={!bar.held} onShow={bar.onShow} animationType="fade" onRequestClose={closeViewer} statusBarTranslucent>
       <View style={{ flex: 1, flexDirection: "row", backgroundColor: PAGE }}>
       <View {...({ dataSet: { viewer: String(index + 1) } } as object)} accessibilityLabel={t.files.viewer} style={{ flex: 1, minWidth: 0, backgroundColor: PAGE, paddingTop: top, paddingBottom: note && phone ? 0 : bottom }}>
         <View style={{ height: phone ? 48 : 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 6, gap: 4 }}>

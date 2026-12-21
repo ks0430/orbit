@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { Keyboard, Platform, View } from "react-native"
 import Animated, { KeyboardState, useAnimatedKeyboard, useAnimatedReaction, useAnimatedStyle, useSharedValue } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { backingHeight, backingRadius, KEYBOARD_BACKING } from "../lib/keyboard"
 import { Background, type Balls } from "./Background"
 import { Enter } from "./Enter"
 
@@ -85,5 +86,14 @@ function NativeKeyboardBox({ children }: { children: ReactNode }) {
   }, [up])
   // a keyboard reported as closed never keeps its space (Android can leave a stale height when the input unmounts)
   const st = useAnimatedStyle(() => ({ paddingBottom: kb.state.value === KeyboardState.CLOSED || !up.value ? 0 : Math.max(0, kb.height.value - inset) }))
-  return <Animated.View style={[{ flex: 1 }, st]}>{children}</Animated.View>
+  // iOS: a light backing exactly under the keyboard (its height, frame by frame), so the see-through light keyboard
+  // reads light on a dark page too (lib/keyboard). It never reaches above the keyboard, so it covers nothing of the page
+  const backing = useAnimatedStyle(() => ({ height: backingHeight(OS, kb.state.value !== KeyboardState.CLOSED && !!up.value, kb.height.value) }))
+  return (
+    <View style={{ flex: 1 }}>
+      <Animated.View style={[{ flex: 1 }, st]}>{children}</Animated.View>
+      {Platform.OS === "ios" && <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: KEYBOARD_BACKING, borderTopLeftRadius: RADIUS, borderTopRightRadius: RADIUS }, backing]} />}
+    </View>
+  )
 }
+const OS = Platform.OS, RADIUS = backingRadius(Platform.OS, Platform.Version)

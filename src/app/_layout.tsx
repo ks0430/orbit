@@ -22,6 +22,7 @@ import { DOCUMENT_CSS, ThemeProvider, useTheme } from "../ui/ThemeProvider"
 import { ToastProvider } from "../ui/Toast"
 import { FileViewer } from "../ui/FileViewer"
 import { ViewSheets } from "../ui/ViewSheets"
+import { setPageBarDark } from "../ui/modalBar"
 
 /** web: Inter + Noto Sans SC from Google Fonts, home-screen app tags (the viewport and first colours: public/index.html) */
 function useWebHead() {
@@ -90,6 +91,7 @@ function Gate() {
   const phone = usePhone(), c = theme.classic
   // phones, Classic with boxes of their own colour: the clock and battery stand on the frosted bar, not on the page
   const top = c?.own && !c.flat && phone && mode !== "signed-out" ? c.panel.dark : theme.dark
+  setPageBarDark(top) // what the status bar returns to after a Modal (iOS, ui/modalBar)
   if (mode === "loading") return <View style={{ flex: 1 }}><Background /></View>
   if (mode === "signed-out" && path !== "/login" && !path.startsWith("/auth")) return <Redirect href="/login" />
   return (

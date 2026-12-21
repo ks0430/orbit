@@ -18,6 +18,7 @@ import { Glass, Panel } from "../ui/Glass"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
 import { useTheme } from "../ui/ThemeProvider"
 import { cjk, inter, NO_RING } from "../ui/theme"
+import { KEYBOARD } from "../lib/keyboard"
 
 export default function Login() {
   const s = useStore()
@@ -97,11 +98,11 @@ export default function Login() {
                 {step ? (
                   <>
                     <Text style={font(400, 13, { color: th.sub })}>{t.codeSentTo(step.email)}</Text>
-                    <TextInput key="code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" autoFocus onSubmitEditing={verify}
+                    <TextInput {...KEYBOARD} key="code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" autoFocus onSubmitEditing={verify}
                       accessibilityLabel={t.codeSentTo(step.email)} selectionColor={caret} style={input({ letterSpacing: 5, fontSize: 22 })} />
                   </>
                 ) : (
-                  <TextInput key="email" value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={th.sub} keyboardType="email-address" autoCapitalize="none" autoComplete="email" autoFocus onSubmitEditing={send}
+                  <TextInput {...KEYBOARD} key="email" value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={th.sub} keyboardType="email-address" autoCapitalize="none" autoComplete="email" autoFocus onSubmitEditing={send}
                     accessibilityLabel={t.errors.enterEmail} selectionColor={caret} style={input()} />
                 )}
                 <View style={{ height: 20 }} />

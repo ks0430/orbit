@@ -9,6 +9,7 @@ import { Glass, LIVE_BLUR, Panel } from "./Glass"
 import { useWebKeyboardBox } from "./Screen"
 import { useOnBox, useTheme } from "./ThemeProvider"
 import { cjk, EDGE, NO_RING } from "./theme"
+import { useModalBar } from "./modalBar"
 
 /** the colours on a sheet or menu panel */
 export const useSheetTone = () => sheetTone(useTheme())
@@ -29,6 +30,7 @@ export function Sheet({ open, onClose, children, typing }: { open: boolean; onCl
   const phone = usePhone()
   const { t } = useT()
   const th = useTheme(), handle = useOnBox().ring // the handle is on the panel
+  const bar = useModalBar(open) // iOS: the clock stands on the dimmed page
   const y0 = useRef<number | null>(null)
   const glass = th.surface === "glass"
   const body = (
@@ -49,7 +51,7 @@ export function Sheet({ open, onClose, children, typing }: { open: boolean; onCl
   )
   const box: StyleProp<ViewStyle> = phone ? { borderTopLeftRadius: 30, borderTopRightRadius: 30 } : { borderRadius: 28 }
   return (
-    <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible={open && !bar.held} onShow={bar.onShow} transparent animationType="none" onRequestClose={onClose}>
       <Enter duration={200} style={{ flex: 1, backgroundColor: th.dim }}>
         <Stand clear={!!typing}>
           {/* a tap anywhere beside the sheet closes it: above it, and on wide screens left and right of it too */}
@@ -82,11 +84,12 @@ export function Popover({ open, onClose, at, width, origin, children, pad = 20, 
   open: boolean; onClose: () => void; at: ViewStyle; width: number; origin: string; children: ReactNode; pad?: number; /** a softer shadow */ light?: boolean
 }) {
   const th = useTheme()
+  const bar = useModalBar(open) // iOS: the clock stands on the dimmed page
   const { t } = useT()
   const H = useWindowDimensions().height
   const body = <ScrollView style={{ maxHeight: H - Number(at.top ?? 0) - 24, flexGrow: 0 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: pad, paddingVertical: pad * 0.7 }}>{children}</ScrollView>
   return (
-    <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible={open && !bar.held} onShow={bar.onShow} transparent animationType="none" onRequestClose={onClose}>
       <Pressable style={[{ flex: 1 }, NO_RING]} onPress={onClose} accessibilityLabel={t.close}>
         <Enter duration={160} style={{ flex: 1, backgroundColor: th.classic ? THIN : alpha(th.page, 0.5) }} />
       </Pressable>
@@ -107,12 +110,13 @@ export const backing = (t: Theme) => (LIVE_BLUR ? null : { backgroundColor: t.cl
 /** phones: a panel that drops from under the top bar (the calendar) */
 export function Drop({ open, onClose, top, children }: { open: boolean; onClose: () => void; top: number; children: ReactNode }) {
   const th = useTheme()
+  const bar = useModalBar(open) // iOS: the clock stands on the dimmed page
   const { t } = useT()
   const H = useWindowDimensions().height
   const glass = th.surface === "glass"
   const body = <ScrollView style={{ maxHeight: H - top - 24, flexGrow: 0 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: glass ? 12 : 18, paddingTop: 8, paddingBottom: 10 }}>{children}</ScrollView>
   return (
-    <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible={open && !bar.held} onShow={bar.onShow} transparent animationType="none" onRequestClose={onClose}>
       <Pressable style={[{ flex: 1 }, NO_RING]} onPress={onClose} accessibilityLabel={t.close}>
         <Enter duration={200} style={{ flex: 1, backgroundColor: th.classic ? THIN : th.dim }} />
       </Pressable>

@@ -67,6 +67,7 @@ import { useOnBox, useTheme } from "../ui/ThemeProvider"
 import { useToast } from "../ui/Toast"
 import { cjk, EDGE, inter, NO_RING, small } from "../ui/theme"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { KEYBOARD } from "../lib/keyboard"
 
 const web = Platform.OS === "web"
 /** web: the scrolling element itself (its position is exact, events come late) */
@@ -850,7 +851,7 @@ function SearchPanel({ q, setQ, results, onPick, onClose, textW, within, placeho
       <View style={{ paddingTop: top + (cl ? (phone ? 8 : 17) : phone ? 4 : 16), paddingHorizontal: cl ? (phone ? 12 : 18) : EDGE }}>
         <Field>
           <Icon name="search" />
-          <TextInput autoFocus value={q} onChangeText={setQ} placeholder={placeholder ?? t.searchPlaceholder} placeholderTextColor={field.sub} selectionColor={Platform.OS === "web" ? undefined : CARET} returnKeyType="search" autoCorrect={false}
+          <TextInput {...KEYBOARD} autoFocus value={q} onChangeText={setQ} placeholder={placeholder ?? t.searchPlaceholder} placeholderTextColor={field.sub} selectionColor={Platform.OS === "web" ? undefined : CARET} returnKeyType="search" autoCorrect={false}
             style={[cjk(400, 18, { color: field.ink }), { flex: 1, minWidth: 0, height: 44, padding: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]} />
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t.closeSearch} hitSlop={8} style={({ pressed }) => [{ width: 36, height: 44, marginRight: -9, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
             <Icon name="close" size={17} color={field.sub} />

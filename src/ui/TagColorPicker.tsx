@@ -15,6 +15,7 @@ import { TagChip } from "./TagChip"
 import { useTagColor } from "./tagColor"
 import { useTheme } from "./ThemeProvider"
 import { cjk, inter, NO_RING } from "./theme"
+import { KEYBOARD } from "../lib/keyboard"
 
 export function ColourSwatches({ tag, onPicked, size = 24 }: { tag: string; onPicked?: () => void; size?: number }) {
   const s = useStore()
@@ -126,7 +127,7 @@ export function CustomColour({ initial, onCancel, onSave, onLive, preview, steps
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", height: 32, borderBottomWidth: 1.5, borderBottomColor: valid ? th.ink : th.danger, width: 92 }}>
           <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: valid ?? "transparent", borderWidth: 1, borderColor: valid ? th.hair : th.danger, marginRight: 8 }} />
-          <TextInput value={text} onChangeText={(v) => { setText(v); const n = normalizeHex(v); if (n) { setHex(n); setHue(hexToHsl(n).h); onLive?.(n) } }}
+          <TextInput {...KEYBOARD} value={text} onChangeText={(v) => { setText(v); const n = normalizeHex(v); if (n) { setHex(n); setHue(hexToHsl(n).h); onLive?.(n) } }}
             autoCapitalize="characters" autoCorrect={false} maxLength={7} accessibilityLabel="#RRGGBB"
             style={[inter(500, 13, { color: valid ? th.ink : th.danger, flex: 1, paddingVertical: 0 }), { outlineStyle: "none", minWidth: 0 } as any]} />
         </View>

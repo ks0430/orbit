@@ -20,6 +20,7 @@ import { Icon, type IconName } from "./Icon"
 import { Orb } from "./Orb"
 import { OnTone, useTheme } from "./ThemeProvider"
 import { cjk, NO_RING } from "./theme"
+import { useModalBar } from "./modalBar"
 
 const SPAN_ICON: Record<Span, IconName> = { day: "spanDay", week: "spanWeek", month: "spanMonth", all: "spanAll", files: "image" }
 const web = Platform.OS === "web"
@@ -34,6 +35,7 @@ export function Drawer({ open, onClose, scope, onSpan, view, onView, onSettings 
   const W = Math.min(300, Math.round(winW * 0.82))
   const page = useTheme()
   const tone = sheetTone(page)
+  const bar = useModalBar(open, tone.dark) // iOS: the clock stands on the menu
   const x = useSharedValue(-W)
   const [shown, setShown] = useState(open)
   /** the Day row's layout menu is open: Esc, Android's back or a tap outside it close only that */
@@ -67,7 +69,7 @@ export function Drawer({ open, onClose, scope, onSpan, view, onView, onSettings 
   const classic = !!page.classic
   if (!shown && !open) return null
   return (
-    <Modal visible transparent animationType="none" onRequestClose={() => { if (web) return; if (pop) setPop(false); else onClose() }}>{/* web: Esc is handled above (the modal's own runs on key-up, after the menu has shut, and would close the drawer too) */}
+    <Modal visible={!bar.held} onShow={bar.onShow} transparent animationType="none" onRequestClose={() => { if (web) return; if (pop) setPop(false); else onClose() }}>{/* web: Esc is handled above (the modal's own runs on key-up, after the menu has shut, and would close the drawer too) */}
       <Animated.View style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: classic ? "rgba(20,22,26,0.22)" : page.dim }, shade]}>
         <Pressable style={[{ flex: 1 }, NO_RING]} onPress={onClose} accessibilityLabel={t.side.close} {...({ dataSet: { shade: "1" } } as object)} />
       </Animated.View>
