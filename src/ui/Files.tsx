@@ -1,14 +1,15 @@
 /** A note's files as they show: pictures as a row of squares under the words (up to three, then "+N" on the last),
  *  other files as chips (icon, name, kind · size). A tap on a picture opens the full-screen viewer (ui/FileViewer), on
- *  a chip the file itself in a new tab. The same squares and chips wait above the writing box while a note is written
+ *  a chip the file itself (lib/openFile: a PDF inside Orbit, anything else in a new tab). The same squares and chips wait above the writing box while a note is written
  *  (WaitingFiles), each with an x and, while it goes up, a ring.
  *  A square keeps its size whatever happens inside it: the picture arrives later, over a quiet box, and the list does
  *  not move for it. */
 import { createElement, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 import Svg, { Circle } from "react-native-svg"
 import { fileLine, splitFiles, squares, type NoteFile } from "../lib/files"
-import { hasFileStore, link, useFileLink, type Variant } from "../lib/fileLinks"
+import { hasFileStore, useFileLink, type Variant } from "../lib/fileLinks"
+import { openFile, pdfClick } from "../lib/openFile"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { fallbackTitle, shownAt, type Note } from "../lib/notes"
@@ -94,7 +95,7 @@ function ChipBody({ file, tone, wide, right }: { file: Pick<NoteFile, "name" | "
 }
 const chipBox = (wide: boolean, x: boolean) => ({ flexDirection: "row", alignItems: "center", gap: 9, height: wide ? 40 : 44, paddingLeft: 10, paddingRight: x ? 8 : 14, borderRadius: 14, maxWidth: "100%" }) as const
 
-/** a file in a note: a tap opens it in a new tab (a download for most kinds). The address is asked for with the note's
+/** a file in a note: a tap opens it (lib/openFile: a PDF in Orbit's viewer, else a new tab / a download). The address is asked for with the note's
  *  pictures and kept fresh, so on the web the chip is a real link */
 export function FileLink({ file, tone, inert }: { file: NoteFile; tone?: Tone; inert?: boolean }) {
   const { t } = useT()
@@ -104,14 +105,10 @@ export function FileLink({ file, tone, inert }: { file: NoteFile; tone?: Tone; i
   const got = useFileLink(file, "full", { fresh: true, off: !web || inert })
   const box = [chipBox(!phone, false), c.box, { alignSelf: "flex-start" } as const]
   if (inert) return <View style={box}><ChipBody file={file} tone={tone} wide={!phone} /></View>
-  const open = async () => {
-    const url = got.url ?? (await link(file, "full"))
-    if (!url) return toast(hasFileStore() ? t.files.unavailable : t.files.gone)
-    if (web) window.open(url, "_blank", "noopener,noreferrer")
-    else Linking.openURL(url).catch(() => toast(t.files.unavailable))
-  }
-  // web, the address is here: a link the browser opens itself (middle click and "save link as" work too)
-  const href = web && got.url ? { href: got.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer", download: file.name }, onClick: (e: any) => e.stopPropagation() } : { onPress: open }
+  const open = () => openFile(file, toast, t.files)
+  // web, the address is here: a link the browser opens itself (middle click and "save link as" work too); a plain
+  // click on a PDF opens it inside Orbit instead (lib/openFile)
+  const href = web && got.url ? { href: got.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer", download: file.name }, onPress: (e: any) => pdfClick(file, e) } : { onPress: open }
   return (
     <Pressable {...SOLID} {...data("file", file.id)} {...(href as object)} accessibilityRole={web && got.url ? "link" : "button"} accessibilityLabel={t.files.open(file.name)}
       style={({ pressed }) => [...box, { opacity: pressed ? 0.6 : 1 }, web && ({ textDecorationLine: "none", cursor: "pointer" } as object), NO_RING]}>

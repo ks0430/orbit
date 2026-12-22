@@ -21,6 +21,7 @@ import { usePhone } from "../ui/compact"
 import { DOCUMENT_CSS, ThemeProvider, useTheme } from "../ui/ThemeProvider"
 import { ToastProvider } from "../ui/Toast"
 import { FileViewer } from "../ui/FileViewer"
+import { PdfViewer } from "../ui/PdfViewer"
 import { ViewSheets } from "../ui/ViewSheets"
 import { setPageBarDark } from "../ui/modalBar"
 
@@ -100,6 +101,7 @@ function Gate() {
       <Alerts />
       <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: theme.page } }} />
       <FileViewer />{/* one viewer for every page: Day, Files, a tag page */}
+      <PdfViewer />{/* web: PDFs inside Orbit, over the pictures' viewer when opened from it */}
     </>
   )
 }

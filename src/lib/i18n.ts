@@ -329,6 +329,11 @@ const en = {
     fit: "Fit",
     toFit: "Fit to screen",
     names: (n: number) => (n === 1 ? "1 file" : `${n} files`),
+    // the PDF viewer (web, ui/PdfView.web)
+    pdfViewer: "PDF",
+    pdfPage: (i: number, n: number) => `Page ${i} / ${n}`,
+    pdfOpening: "Opening…",
+    pdfFailed: "Couldn't show this PDF here, so it opened in a new tab",
   },
   // the Files tab (ui/FilesView)
   gallery: {
@@ -698,6 +703,10 @@ const zh: Strings = {
     fit: "适合",
     toFit: "适合屏幕",
     names: (n) => `${n} 个文件`,
+    pdfViewer: "PDF",
+    pdfPage: (i, n) => `第 ${i} / ${n} 页`,
+    pdfOpening: "正在打开…",
+    pdfFailed: "无法在这里显示这个 PDF，已在新标签页中打开",
   },
   gallery: {
     kinds: { all: "全部", pictures: "图片", files: "文件" },

@@ -9,6 +9,7 @@
 import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react"
 import { Linking, Platform, Pressable, StyleSheet, Text, View, type ViewInstance } from "react-native"
 import { hasFileStore, link, useFileLink } from "../lib/fileLinks"
+import { openFile, pdfClick } from "../lib/openFile"
 import { fileLine, kindText, sizeText } from "../lib/files"
 import { columns, counts as countOf, FILES_PAGE, FILE_KINDS, gather, isFileKind, isFileOrder, ofKind, page, sortItems, type FileKind, type FileOrder, type Item } from "../lib/gallery"
 import { dates } from "../lib/i18n"
@@ -218,17 +219,16 @@ function Empty({ q, view, narrowed, onShowAll }: { q?: string; view: string | nu
   )
 }
 
-/** opens a file's address: web in a new tab (or a download), the apps hand it to the system */
+/** opens a file (lib/openFile), or downloads it: web through a link, the apps hand it to the system */
 function useOpen() {
   const { t } = useT()
   const toast = useToast()
   return async (it: Item, v: "full" | "download") => {
+    if (v === "full") return openFile(it.file, toast, t.files) // a PDF inside Orbit, anything else in a new tab
     const url = await link(it.file, v)
     if (!url) return toast(hasFileStore() ? t.files.unavailable : t.files.gone)
-    if (web) {
-      if (v === "download") { const a = document.createElement("a"); a.href = url; a.download = it.file.name; a.target = "_blank"; a.rel = "noopener noreferrer"; document.body.appendChild(a); a.click(); a.remove() }
-      else window.open(url, "_blank", "noopener,noreferrer")
-    } else Linking.openURL(url).catch(() => toast(t.files.unavailable))
+    if (web) { const a = document.createElement("a"); a.href = url; a.download = it.file.name; a.target = "_blank"; a.rel = "noopener noreferrer"; document.body.appendChild(a); a.click(); a.remove() }
+    else Linking.openURL(url).catch(() => toast(t.files.unavailable))
   }
 }
 
@@ -287,7 +287,7 @@ const FileRow = memo(function FileRow({ it, today, withDay, onNote }: { it: Item
   const got = useFileLink(it.file, "full", { off: !web })
   const words = firstLine(it.note.body)
   const soft = softBox(on)
-  const href = web && got.url ? { href: got.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } : { onPress: () => open(it, "full") }
+  const href = web && got.url ? { href: got.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" }, onPress: (e: any) => pdfClick(it.file, e) } : { onPress: () => open(it, "full") }
   const day = dates.listDay(lang, it.at, today, phone).main
   return (
     <View {...hook({ filerow: it.file.id })} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: phone ? 58 : 54, borderTopWidth: 1, borderTopColor: on.hair }}>

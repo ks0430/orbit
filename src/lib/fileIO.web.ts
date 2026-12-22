@@ -237,16 +237,21 @@ function chartPic(k: number, w: number, h: number): HTMLCanvasElement {
   }
   return cv
 }
-/** a one-page PDF with a line of words */
-function pdf(words: string): Blob {
+/** a small PDF of `pages` pages, each with a line of words and its number (the demo's bill: something to scroll) */
+function pdf(words: string, pages = 3): Blob {
   const parts: string[] = ["%PDF-1.4\n"], at: number[] = []
   const obj = (s: string) => { at.push(parts.join("").length); parts.push(`${at.length} 0 obj\n${s}\nendobj\n`) }
-  const text = `BT /F1 20 Tf 72 720 Td (${words.replace(/[()\\]/g, "")}) Tj ET`
+  const clean = words.replace(/[()\\]/g, "")
+  // 1 catalog, 2 pages, 3 font, then a page and its words for each page
+  const kids = Array.from({ length: pages }, (_, i) => `${4 + i * 2} 0 R`).join(" ")
   obj("<< /Type /Catalog /Pages 2 0 R >>")
-  obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-  obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>")
-  obj(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`)
+  obj(`<< /Type /Pages /Kids [${kids}] /Count ${pages} >>`)
   obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+  for (let i = 0; i < pages; i++) {
+    const text = `BT /F1 20 Tf 72 720 Td (${clean}) Tj ET BT /F1 12 Tf 72 690 Td (Page ${i + 1} of ${pages}) Tj ET 0.85 g 72 600 451 60 re f`
+    obj(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${5 + i * 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`)
+    obj(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`)
+  }
   const xref = parts.join("").length
   parts.push(`xref\n0 ${at.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${at.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`)
   return new Blob(parts, { type: "application/pdf" })
