@@ -134,6 +134,13 @@ export function PdfView({ file, onClose }: { file: NoteFile; onClose: () => void
   const onScroll = useCallback(() => { const el = box.current; if (el) setAt(pageAt(tops, el.scrollTop, el.clientHeight)) }, [tops])
   useEffect(onScroll, [onScroll])
 
+  // Esc closes, from the first moment (the Modal's own Esc waits for its fade-in); the page under it does not see it
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose() } }
+    window.addEventListener("keydown", esc, true)
+    return () => window.removeEventListener("keydown", esc, true)
+  }, [onClose])
+
   // ctrl / ⌘ + wheel (a trackpad's pinch comes as one), two fingers, the + and − keys
   useEffect(() => {
     const el = box.current
