@@ -194,7 +194,7 @@ export default function Timeline() {
   }
   useLayoutEffect(() => {
     landUntil.current = Date.now() + 700
-    atBottom.current = true
+    atBottom.current = !(scope === "all" && allView === "list") // All · List opens at its top (its oldest notes)
     landAt.current = wantNote.current
     wantNote.current = null
     land()
@@ -226,7 +226,7 @@ export default function Timeline() {
 
   useEffect(() => { left = { scope, date } }, [scope, date])
   // leaving the day / view / scope (or opening search) ends select mode; Esc cancels it on web
-  useEffect(() => setSelected(null), [date, view, scope, search != null])
+  useEffect(() => setSelected(null), [date, view, scope, allView, search != null])
   useEffect(() => {
     if (Platform.OS !== "web" || !selected) return
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSelected(null)
@@ -265,7 +265,7 @@ export default function Timeline() {
     setDate(next)
   }
   const swipe = Gesture.Pan()
-    .enabled(scope !== "day" && !(phone && scope === "month")) // phones' Month scrolls month after month: no sideways swipe
+    .enabled(scope !== "day" && scope !== "all" && !(phone && scope === "month")) // Day, All: a swipe is the note's (All has no date) // phones' Month scrolls month after month: no sideways swipe
     .activeOffsetX([-30, 30])
     .failOffsetY([-14, 14])
     .onEnd((e) => {
@@ -291,10 +291,19 @@ export default function Timeline() {
     // on a day to come the note is written for that day, and the page stays there
     const ahead = scope === "day" && date > today
     // the filter shows To do (or Important only): the new note is one, so it stays in sight
-    s.add(body, files, ahead ? date : undefined, more)
+    const added = s.add(body, files, ahead ? date : undefined, more)
     att.clear()
     draft.set("")
     if (ahead) return
+    // All · List (EV0-117): the note is today's. The list is oldest first, so it lands at the end (one smooth scroll there),
+    // unless notes planned for days to come follow it: then the page lands on it, tinted, as on a note opened from elsewhere
+    if (scope === "all" && allView === "list") {
+      listCtl.current?.toEnd()
+      if (!matches(added, filter)) return // not one of the notes shown: the page stays where it is
+      if (filtered.some((n) => shownAt(n) > shownAt(added))) findNote(added.id)
+      else justSent.current = true
+      return
+    }
     if (scope !== "day" || dayKey(date) !== dayKey(today)) {
       setScope("day")
       setDate(today)
@@ -399,11 +408,11 @@ export default function Timeline() {
   // web: a mouse drag selects text, so the notes' swipe never hears of the mouse (a finger or pen still swipes)
   useEffect(() => {
     const el = area.current as unknown as HTMLElement | null
-    if (!web || !el?.addEventListener || scope !== "day") return
+    if (!web || !el?.addEventListener || (scope !== "day" && !(scope === "all" && allView === "list"))) return
     const f = (e: PointerEvent) => { if (e.pointerType === "mouse") e.stopPropagation() }
     el.addEventListener("pointerdown", f, true)
     return () => el.removeEventListener("pointerdown", f, true)
-  }, [scope, search != null])
+  }, [scope, allView, search != null])
   const [reader, setReader] = useState(false)
   useEffect(() => {
     if (web) return
@@ -663,7 +672,8 @@ export default function Timeline() {
   const pad = classic ? 18 : EDGE, colRight = classic ? (chat ? 20 : view === "list" ? 50 : 48) : EDGE
   const wordsAt = classic ? (view === "list" ? 40 + 74 : view === "sessions" ? 38 + 45 : 38 + 48) : pad + (view === "tags" ? 22 : 23 + 54)
   const allW = Math.min(Math.min(winW, COLUMN_MAX) - 2 * EDGE, 760) // All: under its column
-  const stripAt = scope === "all" ? { left: (Math.min(winW, COLUMN_MAX) - allW) / 2, width: allW }
+  const stripAt = allList ? { left: (classic ? 18 : th.surface === "glass" ? 12 : EDGE) - 4, width: (listW ?? colW) + 28 } // over the words
+    : scope === "all" ? { left: (Math.min(winW, COLUMN_MAX) - allW) / 2, width: allW }
     : chat ? { right: colRight, width: Math.min(Math.min(winW, COLUMN_MAX) - 2 * colRight, Math.max(560, bubbleMax(winW, false, colRight))) }
     : { left: wordsAt - 14, right: colRight, maxWidth: 840 }
   // the notes' area and Chat's bubbles: measured into refs, as the area changes height on every frame the keyboard moves.
@@ -766,7 +776,7 @@ export default function Timeline() {
           fit.current()
           at.current.h = e.nativeEvent.layout.height
           // the composer grew (a longer draft, the Aa row) or the keyboard came up: the newest note stays in sight
-          if (toEnd && atBottom.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
+          if ((toEnd || allList) && atBottom.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
         }}>
           {phone ? chat && <Backdrop place="chat" crowded={crowded} dim={!!tray} /> : aside && (day || allList) && <Backdrop place={chat ? "chat" : "aside"} />}
           {/* Month scrolls by itself, month after month: it stands in the page's own scroller's place */}
@@ -794,6 +804,8 @@ export default function Timeline() {
               onContentSizeChange={(_w, all) => {
                 at.current.all = all
                 if (Date.now() < landUntil.current && !justSent.current) return land()
+                // All · List: a note just written, at the end of the list: one smooth scroll to it
+                if (allList && justSent.current) { justSent.current = false; atBottom.current = true; return scroll.current?.scrollToEnd({ animated: true }) }
                 if (!toEnd) return
                 if (!atBottom.current && !justSent.current && Date.now() >= pinUntil.current) return
                 // after sending: one smooth scroll; a session growing: stay pinned
@@ -811,7 +823,7 @@ export default function Timeline() {
                 {dayMarks}
                 {day && notesView}
                 {scope === "week" && <WeekView byDay={byDay} ghosts={ghosts} date={date} today={today} room={areaH - padTop - padBottom} onDay={openDay} onAdd={addOn} marks={s.marks} crossed={s.isCrossed} onMark={onMark} />}
-                {allList && <AllList ctl={listCtl} notes={filtered} tags={filter.tags} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
+                {allList && <AllList ctl={listCtl} h={h} notes={filtered} tags={filter.tags} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
                 {scope === "all" && !allList && <AllView notes={filtered} today={today} h={h} onDay={openDay} onMonth={openMonth} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
                 {scope === "files" && <FilesView ctl={filesCtl} notes={filtered} today={today} onDay={openDay} view={viewName} narrowed={narrowed} onShowAll={() => vs.setFilter(NO_FILTER)} />}
                 </LayoutAnimationConfig>
@@ -826,7 +838,7 @@ export default function Timeline() {
         <Animated.View key="select" entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
           {classic ? <SelectBar count={selected.length} onCancel={() => setSelected(null)} onDelete={delSelected} /> : <DeleteBar count={selected.length} onDelete={delSelected} />}
         </Animated.View>
-      ) : day ? (
+      ) : day || allList ? (
         <Enter key="compose" duration={160} layer={false}>
           <View ref={compose} {...({ dataSet: { compose: planDay ? "plan" : "now" } } as object)}>
             <Reworded words={editing ? null : planWords}>

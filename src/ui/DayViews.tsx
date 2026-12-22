@@ -92,8 +92,8 @@ export function StatusMark({ status, tone, onPress, bare }: { status: Status; to
   )
 }
 
-/** in select mode a tap selects the row and `check` shows its moon at the left */
-function NoteRow({ note, h, children, check = true }: { note: Note; h: RowHandlers; children: ReactNode; check?: boolean }) {
+/** in select mode a tap selects the row and `check` shows its moon at the left (also All · List's rows, ui/NoteArc) */
+export function Selectable({ note, h, children, check = true }: { note: Note; h: RowHandlers; children: ReactNode; check?: boolean }) {
   if (!h.selected) return <>{children}</>
   const on = h.selected.has(note.id)
   return (
@@ -199,7 +199,7 @@ function TimelineRows({ notes, traces, h, soft }: { notes: Note[]; traces: Trace
       {items.map(({ key, note: n, trace }, i) => {
         const first = i === 0, last = i === items.length - 1
         if (!n) return <Animated.View key={key} exiting={OUT}><TraceRow trace={trace!} h={h} first={first} last={last} /></Animated.View>
-        const row = <NoteRow note={n} h={h}><TimelineRow note={n} h={h} first={first} last={last} /></NoteRow>
+        const row = <Selectable note={n} h={h}><TimelineRow note={n} h={h} first={first} last={last} /></Selectable>
         return <Animated.View key={key} exiting={OUT}>{soft ? <NewRow on={n.id === h.lastAdded}>{row}</NewRow> : <SlideIn on={n.id === h.lastAdded}>{row}</SlideIn>}</Animated.View>
       })}
     </>
@@ -262,7 +262,7 @@ export const DayList = memo(function DayList({ notes, sessions, traces, h, empty
         {items.map(({ key, note: n, trace }, i) => {
           const top = i > 0 && n && starts.has(n.id) ? 8 : 0 // a little more room between sessions
           if (!n) return <Animated.View key={key} exiting={OUT}><ListTraceRow trace={trace!} h={h} top={0} /></Animated.View>
-          return <Animated.View key={key} exiting={OUT}><SlideIn on={n.id === h.lastAdded}><NoteRow note={n} h={h}><ListRow note={n} h={h} top={top} /></NoteRow></SlideIn></Animated.View>
+          return <Animated.View key={key} exiting={OUT}><SlideIn on={n.id === h.lastAdded}><Selectable note={n} h={h}><ListRow note={n} h={h} top={top} /></Selectable></SlideIn></Animated.View>
         })}
       </View>
     </Surface>
@@ -443,7 +443,7 @@ export const DayTags = memo(function DayTags({ groups, h, empty }: { groups: Tag
         const row = (n: Note, line: boolean, late?: boolean) => (
           <Animated.View key={n.id} entering={late ? FadeIn.duration(200) : undefined} exiting={OUT}>
             <NewRow on={n.id === h.lastAdded}>
-              <NoteRow note={n} h={h}><TagRow note={n} h={h} group={g.id} tag={g.tag} line={line} open={isOpen(n.id)} onOpen={() => toggle(n.id)} /></NoteRow>
+              <Selectable note={n} h={h}><TagRow note={n} h={h} group={g.id} tag={g.tag} line={line} open={isOpen(n.id)} onOpen={() => toggle(n.id)} /></Selectable>
             </NewRow>
           </Animated.View>
         )
@@ -528,9 +528,9 @@ export const DayChat = memo(function DayChat({ sessions, traces, h, empty }: { s
             return (
               <Animated.View key={n.id} exiting={OUT}>
                 <SlideIn on={n.id === h.lastAdded} style={{ marginVertical: phone ? 6 : 4, alignItems: "flex-end" }}>
-                  <NoteRow note={n} h={h}>
+                  <Selectable note={n} h={h}>
                     <SwipeRow note={n} h={h} place={{ key: n.id }} bubble={20}><Words acts="left"><BubbleBox radius={20} style={box} edge={edge}>{inside}</BubbleBox></Words></SwipeRow>
-                  </NoteRow>
+                  </Selectable>
                 </SlideIn>
               </Animated.View>
             )
