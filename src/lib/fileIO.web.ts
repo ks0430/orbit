@@ -7,11 +7,13 @@
  * Without an account (the demo, notes on this device only) nothing is sent: the file stays in this page's memory.
  */
 import { config } from "./config"
-import { cleanType, FILE_MAX_BYTES, fit, isPicture, jpegName, keepsAsIs, PICTURE_MAX, safeName, THUMB_MAX_BYTES, thumbCrop, typeOf } from "./files"
+import { cleanType, drawsHeic, FILE_MAX_BYTES, fit, isPicture, jpegName, keepsAsIs, PICTURE_MAX, safeName, setDrawsHeic, THUMB_MAX_BYTES, thumbCrop, typeOf, uploadAs } from "./files"
 import { filesSession, hasFileStore, keepLocal } from "./fileLinks"
 import type { NoteFile } from "./notes"
 
 export const CAN_ATTACH = true
+// Safari (and every browser on an iPhone) draws HEIC: such a file on a note shows as a picture there
+setDrawsHeic(typeof navigator !== "undefined" && drawsHeic("web", navigator.userAgent ?? ""))
 export type Chosen = File
 export type PickKind = "photos" | "camera" | "file"
 /** why a file did not go up */
@@ -57,7 +59,7 @@ export function pick(kind: PickKind, sink: (files: File[]) => void) {
 // ---- pictures ----
 const typed = (f: File) => typeOf(f.name, f.type)
 /** will it be made smaller before it goes up? (then its size on disk is not what counts) */
-export const shrinks = (f: File): boolean => isPicture({ type: typed(f) }) && !keepsAsIs(typed(f))
+export const shrinks = (f: File): boolean => uploadAs({ name: f.name, type: typed(f) }) !== "file" && !keepsAsIs(typed(f))
 /** something to show while it goes up (to be let go with dropPreview) */
 export const previewOf = (f: File): string | undefined => (isPicture({ type: typed(f) }) ? URL.createObjectURL(f) : undefined)
 export const dropPreview = (url?: string) => { if (url) URL.revokeObjectURL(url) }
@@ -92,9 +94,10 @@ const SMALL = 1024 * 1024
 export async function prepare(file: File): Promise<Ready> {
   const type = typed(file), name = safeName(file.name)
   const asIs: Ready = { blob: file, name, type }
-  if (!isPicture({ type })) return asIs
+  const as = uploadAs({ name, type }), heic = as === "jpeg"
+  if (as === "file") return asIs
   let img: HTMLImageElement
-  try { img = await decode(file) } catch { return { ...asIs, type: type === "image/svg+xml" ? type : "application/octet-stream" } } // not a picture this browser can read: a file
+  try { img = await decode(file) } catch { return heic ? asIs : { ...asIs, type: type === "image/svg+xml" ? type : "application/octet-stream" } } // not a picture this browser can read: a file (a HEIC one keeps its type)
   const nw = img.naturalWidth, nh = img.naturalHeight
   if (!nw || !nh) return asIs // an SVG without a size of its own
   // the small square, on a white ground
@@ -109,15 +112,15 @@ export async function prepare(file: File): Promise<Ready> {
     if (thumb.size > THUMB_MAX_BYTES) thumb = undefined
   } catch { thumb = undefined }
   const size = fit(nw, nh, PICTURE_MAX)
-  const own: Ready = { ...asIs, w: nw, h: nh, thumb }
-  if (keepsAsIs(type) || (size.k === 1 && file.size <= SMALL) || (type === "image/png" && seeThrough(img))) return own
+  const own: Ready = heic ? asIs : { ...asIs, w: nw, h: nh, thumb } // a HEIC photo is never kept as it is: not every device draws it
+  if (!heic && (keepsAsIs(type) || (size.k === 1 && file.size <= SMALL) || (type === "image/png" && seeThrough(img)))) return own
   try {
     const c = canvas(size.w, size.h), g = c.getContext("2d")!
     g.fillStyle = "#fff"
     g.fillRect(0, 0, size.w, size.h)
     g.drawImage(img, 0, 0, size.w, size.h)
     const blob = await jpeg(c, 0.85)
-    if (size.k === 1 && blob.size >= file.size) return own // no smaller for it
+    if (!heic && size.k === 1 && blob.size >= file.size) return own // no smaller for it
     return { blob, name: safeName(jpegName(name)), type: "image/jpeg", w: size.w, h: size.h, thumb }
   } catch { return own }
 }

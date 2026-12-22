@@ -64,13 +64,15 @@ function Lines({ note: saved, place, h }: { note: Note; place: Place; h: TrayHan
         })}
         <NewTag o={o} big />
       </View>
-      <Divider gap={10} />
-      <View style={NO_SELECT}>
+      {/* naming a new tag: the actions step aside, so the sheet is small enough to stay above the keyboard and the
+          field stays in sight (EV0-122) */}
+      {o.fresh == null && <Divider gap={10} />}
+      {o.fresh == null && <View style={NO_SELECT}>
         {o.acts.map((a) => (
           <Row key={a.label} height={50} label={a.label} danger={a.danger} onPress={a.go}
             left={<View style={{ width: 36 }}><Icon name={a.icon} size={20} sw={1.5} color={a.danger ? th.danger : th.ink} /></View>} />
         ))}
-      </View>
+      </View>}
     </View>
   )
 }

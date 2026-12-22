@@ -17,6 +17,7 @@ import {
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { STATUS_PHASE } from "../lib/moon"
+import { keepPlace, keptPlace } from "../lib/scrollKeep"
 import { anyTime, dayKey, firstLine, hhmm, shownAt, startOfDay, type Note, type Status } from "../lib/notes"
 import { clock, starFirst, type Ghost } from "../lib/plan"
 import { covers, isRange, MARK_GREEN, marksOn, weekBands, type Band, type DayMark } from "../lib/marks"
@@ -67,6 +68,9 @@ export type MonthProps = Days & {
   ctl: RefObject<MonthHandle | null>
   /** the page's margins around it */
   pad: { x: number; top: number; bottom: number }
+  /** EV0-119: the filter / view the page is under (lib/scrollKeep): back on Month, at the same month, the list stands
+   *  where it was left */
+  keep?: string
 }
 
 /** phones: so many of a day's notes are listed, the rest is "+N more" */
@@ -213,7 +217,7 @@ const NEAR = 2400
 
 // ---- wide: one list of weeks. The weekday letters stand still, the weeks scroll under them ----
 const LETTERS = 31, SPARE = 6
-function MonthWide({ byDay, ghosts, date, today, onDay, onAdd, onMonth, ctl, pad, marks, crossed, onMark }: MonthProps) {
+function MonthWide({ byDay, ghosts, date, today, onDay, onAdd, onMonth, ctl, pad, marks, crossed, onMark, keep }: MonthProps) {
   const { lang, font } = useT()
   const c = useCal()
   const [first] = useState(() => monthStart(today, -BACK)) // row 0 is its week; kept, so midnight moves nothing
@@ -221,7 +225,11 @@ function MonthWide({ byDay, ghosts, date, today, onDay, onAdd, onMonth, ctl, pad
   const [room, setRoom] = useState(0) // the height the weeks have
   const { rows, h, lines } = monthRows(room), view = rows * h
   const sc = useRef<ScrollViewInstance>(null)
-  const at = useRef(sight()), top = useRef<number | null>(null) // the week at the top (with its part): kept when the height changes
+  // back on Month at the month it was left at: the same week on top (EV0-119; kept in weeks, the rows' height may differ)
+  const [was] = useState(() => { const k = keep != null ? keptPlace("month:wide", keep) : null; return k && k.month === monthStart(date) ? k.y : null })
+  const at = useRef(sight()), top = useRef<number | null>(was) // the week at the top (with its part): kept when the height changes
+  const sig = useRef(keep)
+  sig.current = keep
   const [win, setWin] = useState<[number, number]>([0, -1])
   const cb = useRef({ onDay, onMonth, onAdd, onMark })
   cb.current = { onDay, onMonth, onAdd, onMark }
@@ -237,6 +245,7 @@ function MonthWide({ byDay, ghosts, date, today, onDay, onAdd, onMonth, ctl, pad
     setWin((x) => (x[0] === w[0] && x[1] === w[1] ? x : w))
     const m = monthInSight(first, h, y, view)
     if (m !== at.current.month) { at.current.month = m; cb.current.onMonth(m) }
+    if (sig.current != null && h > 0) keepPlace("month:wide", { y: y / h, sig: sig.current, month: m })
   }
   const go = (y: number, animated: boolean) => {
     const to = Math.max(0, Math.min(count * h - view, y))
@@ -245,7 +254,7 @@ function MonthWide({ byDay, ghosts, date, today, onDay, onAdd, onMonth, ctl, pad
   }
   // opening: the week of `date` is the second in sight (today's, unless another day was open). A new height: the same week on top
   const start = useRef<{ x: number; y: number } | null>(null)
-  if (room > 0 && !start.current) start.current = { x: 0, y: Math.max(0, (weekRow(first, date) - 1) * h) }
+  if (room > 0 && !start.current) start.current = { x: 0, y: was != null ? was * h : Math.max(0, (weekRow(first, date) - 1) * h) }
   useLayoutEffect(() => {
     if (room > 0) go((top.current ?? weekRow(first, date) - 1) * h, false)
   }, [h, room > 0]) // eslint-disable-line react-hooks/exhaustive-deps

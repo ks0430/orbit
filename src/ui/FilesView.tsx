@@ -34,7 +34,8 @@ const TABULAR = { fontVariant: ["tabular-nums"] } as const
 /** the page's widest: as All, a little wider for five tiles a row on a laptop */
 export const FILES_MAX_W = 1100
 
-export type FilesHandle = { more: () => void }
+/** `shown`: how many tiles are drawn (EV0-119: kept with the page's place) */
+export type FilesHandle = { more: () => void; shown: () => number }
 
 /** the kind, the order and the look, as they were left (web: at once, so the first frame is right) */
 function useKept<T extends string>(key: string, ok: (v: unknown) => v is T, start: T): [T, (v: T) => void] {
@@ -44,7 +45,7 @@ function useKept<T extends string>(key: string, ok: (v: unknown) => v is T, star
 }
 const isLook = (v: unknown): v is "words" | "dense" => v === "words" || v === "dense"
 
-export function FilesView({ notes, today, q, onDay, ctl, view, narrowed, onShowAll }: {
+export function FilesView({ notes, today, q, onDay, ctl, view, narrowed, onShowAll, start }: {
   /** every note there is, already through the filter */
   notes: Note[]
   today: number
@@ -58,6 +59,8 @@ export function FilesView({ notes, today, q, onDay, ctl, view, narrowed, onShowA
   narrowed: boolean
   /** "Show all notes" */
   onShowAll: () => void
+  /** so many tiles drawn from the first frame (EV0-119: back on the page, as many as were drawn when it was left) */
+  start?: number
 }) {
   const { t, lang, font } = useT()
   const th = useTheme(), on = useOnBox(), c = useCal()
@@ -69,14 +72,19 @@ export function FilesView({ notes, today, q, onDay, ctl, view, narrowed, onShowA
   const all = useMemo(() => gather(notes, q), [notes, q])
   const counts = useMemo(() => countOf(all), [all])
   const items = useMemo(() => sortItems(ofKind(all, kind), order), [all, kind, order])
-  const [shown, setShown] = useState(FILES_PAGE)
-  useEffect(() => setShown(FILES_PAGE), [kind, order, q, view])
+  const [shown, setShown] = useState(() => Math.max(FILES_PAGE, start ?? 0))
+  // another kind, order, search or view: from the first page again (not on the first frame: `start` stands then)
+  const was = useRef(`${kind}|${order}|${q}|${view}`)
+  useEffect(() => {
+    const k = `${kind}|${order}|${q}|${view}`
+    if (k !== was.current) { was.current = k; setShown(FILES_PAGE) }
+  }, [kind, order, q, view])
   const days = useMemo(() => page(items, shown), [items, shown])
   const left = items.length - Math.min(shown, items.length)
   const more = () => setShown((x) => (x < items.length ? x + FILES_PAGE : x))
-  const act = useRef({ more })
-  act.current = { more }
-  useImperativeHandle(ctl, () => ({ more: () => act.current.more() }), [])
+  const act = useRef({ more, shown })
+  act.current = { more, shown }
+  useImperativeHandle(ctl, () => ({ more: () => act.current.more(), shown: () => act.current.shown }), [])
 
   // the tiles: as many ~200 px as fit (dense: ~120 px, no words; phones: three a row, no words)
   const padIn = boxed ? (phone ? 12 : 22) : 0
