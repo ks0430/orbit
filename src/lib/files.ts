@@ -98,9 +98,33 @@ export const typeOf = (name: string, given?: string): string => {
   return t !== "application/octet-stream" ? t : BY_EXT[ext(name)] ?? t
 }
 
-/** shown as a picture (a square in the note, the full-screen viewer)? Only kinds every browser and the apps can draw:
- *  a HEIC photo is a file */
-export const isPicture = (f: Pick<NoteFile, "type">): boolean => PICTURE.test(f.type)
+// ---- HEIC (an iPhone's photos) ----
+const HEIC = /^image\/hei[cf](-sequence)?$/
+/** an iPhone photo (HEIC/HEIF), by its type or its name's ending */
+export const isHeic = (f: { name?: string; type: string }): boolean => HEIC.test(f.type) || (!!f.name && /^hei[cf]$/.test(ext(f.name)))
+
+/** does this device draw a HEIC picture itself? Apple's do: the iPhone app (`os` "ios"), and on the web every browser
+ *  on an iPhone or iPad from iOS 17 and Safari 17 on a Mac. Chrome, Firefox, Edge elsewhere and Android do not */
+export function drawsHeic(os: string, ua = ""): boolean {
+  if (os === "ios") return true
+  if (os !== "web") return false
+  const ios = /\b(iPhone|iPad|iPod)\b.*? OS (\d+)_/.exec(ua)
+  if (ios) return Number(ios[2]) >= 17
+  const mac = /Macintosh/.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|Android/.test(ua) && /Version\/(\d+)[.\d]* .*Safari/.exec(ua)
+  return !!mac && Number(mac[1]) >= 17 // an iPad that asks for the Mac page says the same
+}
+let heicHere = false
+/** set once at the start (lib/fileIO): this device draws HEIC, so a HEIC file already on a note shows as a picture */
+export const setDrawsHeic = (v: boolean) => { heicHere = v }
+
+/** shown as a picture (a square in the note, the full-screen viewer)? Only kinds every browser and the apps can draw;
+ *  a HEIC photo also where this device draws it (setDrawsHeic), else it is a file. New HEIC photos go up as JPEGs */
+export const isPicture = (f: Pick<NoteFile, "type"> & { name?: string }): boolean => PICTURE.test(f.type) || (heicHere && isHeic(f))
+
+/** what goes up for a chosen file: "file" = its own bytes; "picture" = read as a picture (a small square, maybe made
+ *  smaller); "jpeg" = read and always turned into a JPEG, a HEIC photo (if it cannot be read here: a file, as it is) */
+export const uploadAs = (f: { name: string; type: string }): "file" | "picture" | "jpeg" =>
+  isHeic(f) ? "jpeg" : PICTURE.test(f.type) ? "picture" : "file"
 
 /** a picture that goes up as it is, never through the canvas: GIF (it may move) and SVG (it has no pixels) */
 export const keepsAsIs = (type: string): boolean => type === "image/gif" || type === "image/svg+xml"

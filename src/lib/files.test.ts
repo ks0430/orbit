@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import { demoNotes } from "./demo"
 import {
-  admit, cleanFiles, cleanType, FILE_MAX_BYTES, fileId, fileLine, FILES_MAX, fit, isFileId, isPicture, jpegName, keepsAsIs, kindText, NAME_MAX, pastedName, PICTURE_MAX, safeName, sameFiles,
-  sizeText, splitFiles, squares, thumbCrop, typeOf, type NoteFile,
+  admit, cleanFiles, cleanType, FILE_MAX_BYTES, fileId, fileLine, FILES_MAX, drawsHeic, fit, isFileId, isHeic, isPicture, jpegName, keepsAsIs, kindText, NAME_MAX, pastedName, PICTURE_MAX, safeName, sameFiles,
+  setDrawsHeic, sizeText, splitFiles, squares, thumbCrop, typeOf, uploadAs, type NoteFile,
 } from "./files"
 import { EMPTY, move, record, same, what } from "./history"
 import { fallbackTitle, type Note } from "./notes"
@@ -284,5 +284,59 @@ describe("the viewer", () => {
     expect(swipeTo(10, 120)).toBe("close")
     expect(swipeTo(0, 0)).toBe(0)
     expect(swipeTo(5, -200)).toBe(0)
+  })
+})
+
+describe("HEIC photos (EV0-123)", () => {
+  afterEach(() => setDrawsHeic(false))
+  const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+  const IPHONE_CHROME = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0.6099.119 Mobile/15E148 Safari/604.1"
+  const OLD_IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1"
+  const IPAD = "Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1"
+  const MAC_SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+  const OLD_MAC_SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Safari/605.1.15"
+  const MAC_CHROME = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+  const MAC_FIREFOX = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0"
+  const WIN_CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+  const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+  it("knows a HEIC photo by its type or its name", () => {
+    for (const t of ["image/heic", "image/heif", "image/heic-sequence", "image/heif-sequence"]) expect(isHeic({ type: t })).toBe(true)
+    expect(isHeic({ name: "IMG_4526.HEIC", type: "application/octet-stream" })).toBe(true)
+    expect(isHeic({ name: "a.heif", type: "" })).toBe(true)
+    expect(isHeic({ name: "IMG_4526.jpg", type: "image/jpeg" })).toBe(false)
+    expect(isHeic({ name: "heic", type: "text/plain" })).toBe(false)
+    expect(isHeic({ type: "image/heicx" })).toBe(false)
+  })
+  it("a new HEIC upload is always turned into a JPEG; other pictures and files as before", () => {
+    expect(uploadAs({ name: "IMG_4526.heic", type: "image/heic" })).toBe("jpeg")
+    expect(uploadAs({ name: "IMG_4526.HEIC", type: typeOf("IMG_4526.HEIC", "") })).toBe("jpeg") // Chrome gives no type
+    expect(uploadAs({ name: "IMG_4526.HEIC", type: "image/jpeg" })).toBe("jpeg") // the name says HEIC: read it, never keep it
+    expect(uploadAs({ name: "x.heif", type: "image/heif" })).toBe("jpeg")
+    expect(uploadAs({ name: "coast.jpg", type: "image/jpeg" })).toBe("picture")
+    expect(uploadAs({ name: "a.gif", type: "image/gif" })).toBe("picture")
+    expect(uploadAs({ name: "a.pdf", type: "application/pdf" })).toBe("file")
+    expect(uploadAs({ name: "a.tiff", type: "image/tiff" })).toBe("file")
+    setDrawsHeic(true) // the same where the device draws HEIC
+    expect(uploadAs({ name: "IMG_4526.heic", type: "image/heic" })).toBe("jpeg")
+    expect(jpegName("IMG_4526.HEIC")).toBe("IMG_4526.jpg")
+  })
+  it("Apple devices draw HEIC, others do not", () => {
+    expect(drawsHeic("ios")).toBe(true)
+    expect(drawsHeic("android")).toBe(false)
+    for (const ua of [IPHONE, IPHONE_CHROME, IPAD, MAC_SAFARI]) expect(drawsHeic("web", ua)).toBe(true)
+    for (const ua of [OLD_IPHONE, OLD_MAC_SAFARI, MAC_CHROME, MAC_FIREFOX, WIN_CHROME, ANDROID, ""]) expect(drawsHeic("web", ua)).toBe(false)
+  })
+  it("an old HEIC file shows as a picture only where the device draws it", () => {
+    const heic: NoteFile = { id: idN(3), name: "IMG_4526.heic", type: "image/heic", size: 2_000_000 }
+    const odd: NoteFile = { id: idN(4), name: "IMG_4527.HEIC", type: "application/octet-stream", size: 5 }
+    expect(isPicture(heic)).toBe(false)
+    expect(splitFiles([pic, heic])).toEqual({ pictures: [pic], others: [heic] })
+    setDrawsHeic(true)
+    expect(isPicture(heic)).toBe(true)
+    expect(isPicture(odd)).toBe(true)
+    expect(isPicture({ type: "image/heic" })).toBe(true)
+    expect(isPicture({ type: "application/pdf", name: "a.pdf" })).toBe(false)
+    expect(splitFiles([pdf, pic, heic])).toEqual({ pictures: [pic, heic], others: [pdf] })
   })
 })

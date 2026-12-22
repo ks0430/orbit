@@ -7,7 +7,7 @@
  * Without an account (notes on this device only) nothing is sent: the file stays on the device, where it was picked.
  */
 import { Platform } from "react-native"
-import { cleanType, FILE_MAX_BYTES, fit, isPicture, jpegName, keepsAsIs, PICTURE_MAX, safeName, THUMB_MAX_BYTES, thumbCrop, typeOf } from "./files"
+import { cleanType, drawsHeic, FILE_MAX_BYTES, fit, isPicture, jpegName, keepsAsIs, PICTURE_MAX, safeName, setDrawsHeic, THUMB_MAX_BYTES, thumbCrop, typeOf, uploadAs } from "./files"
 import { config } from "./config"
 import { filesSession, hasFileStore, keepLocal } from "./fileLinks"
 import type { NoteFile } from "./notes"
@@ -23,6 +23,8 @@ const im = need(() => require("expo-image-manipulator") as IM)
 const fs = need(() => require("expo-file-system") as FS)
 
 export const CAN_ATTACH = Platform.OS !== "web" && !!(ip && dp && im && fs)
+// the iPhone app draws HEIC: such a file on a note shows as a picture there
+setDrawsHeic(drawsHeic(Platform.OS))
 /** a picked file: where it is on the device, and what it is */
 export type Chosen = { uri: string; name: string; size: number; type: string }
 export type PickKind = "photos" | "camera" | "file"
@@ -59,7 +61,7 @@ export function pick(kind: PickKind, to: (files: Chosen[]) => void) {
 
 // ---- pictures ----
 const typed = (f: Chosen) => typeOf(f.name, f.type)
-export const shrinks = (f: Chosen): boolean => isPicture({ type: typed(f) }) && !keepsAsIs(typed(f))
+export const shrinks = (f: Chosen): boolean => uploadAs({ name: f.name, type: typed(f) }) !== "file" && !keepsAsIs(typed(f))
 export const previewOf = (f: Chosen): string | undefined => (isPicture({ type: typed(f) }) ? f.uri : undefined)
 export const dropPreview = (_url?: string) => {}
 
@@ -77,9 +79,11 @@ async function jpeg(uri: string, change: (c: ReturnType<IM["ImageManipulator"]["
 async function prepare(f: Chosen): Promise<Ready> {
   const type = typed(f), name = safeName(f.name)
   const asIs: Ready = { uri: f.uri, size: f.size, name, type }
-  if (!isPicture({ type }) || keepsAsIs(type)) return asIs
+  const as = uploadAs({ name, type }), heic = as === "jpeg"
+  if (as === "file" || keepsAsIs(type)) return asIs
   let nw = 0, nh = 0
-  try { const ref = await im!.ImageManipulator.manipulate(f.uri).renderAsync(); nw = ref.width; nh = ref.height } catch { return { ...asIs, type: "application/octet-stream" } }
+  // a HEIC photo this device cannot read stays a file, as it is
+  try { const ref = await im!.ImageManipulator.manipulate(f.uri).renderAsync(); nw = ref.width; nh = ref.height } catch { return heic ? asIs : { ...asIs, type: "application/octet-stream" } }
   if (!nw || !nh) return asIs
   let thumb: Ready["thumb"]
   try {
@@ -88,11 +92,11 @@ async function prepare(f: Chosen): Promise<Ready> {
     thumb = small.size > 0 && small.size <= THUMB_MAX_BYTES ? { uri: small.uri, size: small.size } : undefined
   } catch { thumb = undefined }
   const size = fit(nw, nh, PICTURE_MAX)
-  const own: Ready = { ...asIs, w: nw, h: nh, thumb }
-  if (type === "image/png" || (size.k === 1 && f.size <= SMALL)) return own // a PNG may have see-through parts: it stays a PNG
+  const own: Ready = heic ? asIs : { ...asIs, w: nw, h: nh, thumb } // a HEIC photo is never kept as it is: not every device draws it
+  if (!heic && (type === "image/png" || (size.k === 1 && f.size <= SMALL))) return own // a PNG may have see-through parts: it stays a PNG
   try {
     const out = await jpeg(f.uri, (c) => { if (size.k !== 1) c.resize({ width: size.w, height: size.h }) }, 0.85)
-    if (!out.size || (size.k === 1 && out.size >= f.size)) return own
+    if (!out.size || (!heic && size.k === 1 && out.size >= f.size)) return own
     return { uri: out.uri, size: out.size, name: safeName(jpegName(name)), type: "image/jpeg", w: out.w, h: out.h, thumb }
   } catch { return own }
 }
