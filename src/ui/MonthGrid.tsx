@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { blockInSight, blocksInSight, monthOrder, monthStart, monthsApart, monthTops, monthWeeks, weekStart } from "../lib/calendar"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
+import { keepPlace, keptPlace } from "../lib/scrollKeep"
 import { STATUS_PHASE } from "../lib/moon"
 import { covers, isRange, marksOn, weekBands, type DayMark } from "../lib/marks"
 import { dayKey, hhmm, type Note } from "../lib/notes"
@@ -42,7 +43,7 @@ const CLIP = web ? {} : ({ numberOfLines: 1, ellipsizeMode: "clip" } as const)
 const NOWRAP = web ? ({ whiteSpace: "nowrap" } as object) : null
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
-export function MonthGrid({ byDay, ghosts, date, today, onDay, onAdd, onPick, onMonth, ctl, pad, marks, crossed, onMark, empty }: MonthProps) {
+export function MonthGrid({ byDay, ghosts, date, today, onDay, onAdd, onPick, onMonth, ctl, pad, marks, crossed, onMark, empty, keep }: MonthProps) {
   const { lang, font } = useT()
   const c = useCal()
   const boxed = useBoxed()
@@ -53,6 +54,10 @@ export function MonthGrid({ byDay, ghosts, date, today, onDay, onAdd, onPick, on
   const [open, setOpen] = useState<number | null>(null) // the day whose sheet is open
   const sc = useRef<ScrollViewInstance>(null)
   const at = useRef({ y: 0, month: 0, aim: 0, until: 0 })
+  // back on Month at the month it was left at: the list stands where it was (EV0-119; the rows have fixed heights)
+  const [was] = useState(() => { const k = keep != null ? keptPlace("month:phone", keep) : null; return k && k.month === monthStart(date) ? k.y : null })
+  const sig = useRef(keep)
+  sig.current = keep
   const [win, setWin] = useState<[number, number]>([0, -1])
   const cb = useRef({ onPick, onMonth, onMark })
   cb.current = { onPick, onMonth, onMark }
@@ -73,6 +78,7 @@ export function MonthGrid({ byDay, ghosts, date, today, onDay, onAdd, onPick, on
     setWin((x) => (x[0] === w[0] && x[1] === w[1] ? x : w))
     const m = monthStart(first, blockInSight(tops, y, h))
     if (m !== at.current.month) { at.current.month = m; cb.current.onMonth(m) }
+    if (sig.current != null) keepPlace("month:phone", { y, sig: sig.current, month: m })
   }
   const go = (y: number, animated: boolean) => {
     const to = Math.max(0, Math.min(tops[tops.length - 1] - view, y))
@@ -81,7 +87,7 @@ export function MonthGrid({ byDay, ghosts, date, today, onDay, onAdd, onPick, on
   }
   // opening: the month of `date` (the picked day, today) with its title on top
   const start = useRef<{ x: number; y: number } | null>(null)
-  if (view > 0 && !start.current) start.current = { x: 0, y: placeOf(date, view) }
+  if (view > 0 && !start.current) start.current = { x: 0, y: was ?? placeOf(date, view) }
   useLayoutEffect(() => {
     if (view > 0) { if (at.current.month) look(at.current.y); else go(start.current!.y, false) }
   }, [view]) // eslint-disable-line react-hooks/exhaustive-deps

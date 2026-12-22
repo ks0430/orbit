@@ -71,6 +71,7 @@ import { useToast } from "../ui/Toast"
 import { cjk, EDGE, inter, NO_RING, small } from "../ui/theme"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { KEYBOARD } from "../lib/keyboard"
+import { keepPlace, keptPlace } from "../lib/scrollKeep"
 
 const web = Platform.OS === "web"
 /** web: the scrolling element itself (its position is exact, events come late) */
@@ -78,6 +79,8 @@ const node = (s: ScrollViewInstance | null) => (web ? (((s as any)?.getScrollabl
 
 /** where the notes page was when another page opened (Recap, Board, ...): it comes back there */
 let left: { scope: Span; date: number } | null = null
+/** the last saved view's move to its span that was made (lib/viewState `jump.n`) */
+let jumped = 0
 
 export default function Timeline() {
   const s = useStore()
@@ -138,6 +141,7 @@ export default function Timeline() {
   const words = useWords()
   const viewName = vs.current?.name ?? null
   const scroll = useRef<ScrollViewInstance>(null)
+  const at = useRef({ y: 0, h: 0, all: 0 }) // the list's scroll position, height and content height
   const th = useTheme()
   const { w: winW, phone, short, aside, wideWeb } = useDims()
   const sheet = asSheet(phone, Platform.OS) // a note's options: a sheet from the bottom, not the strip over the notes
@@ -189,14 +193,47 @@ export default function Timeline() {
       }))
       return
     }
+    // back on a page it was left on (EV0-119): where it was
+    if (restoreTo.current != null) return scroll.current?.scrollTo({ y: restoreTo.current, animated: false })
     if (toEnd) scroll.current?.scrollToEnd({ animated: false })
     else scroll.current?.scrollTo({ y: 0, animated: false })
   }
+  // EV0-119: each page remembers where it was scrolled to while the app is open (lib/scrollKeep): Day by its day and
+  // layout, Week by its week, All by its layout, Files (Month keeps its own: ui/MonthGrid, ui/CalendarViews). Under
+  // another filter or saved view, with a note asked for, or a page never seen, it lands as it always did
+  const placeKey = scope === "day" ? `day:${shown}:${view}` : scope === "week" ? `week:${shown}` : scope === "all" ? `all:${allView}` : scope
+  const placeSig = JSON.stringify([vs.current?.id ?? null, filter])
+  const restoreTo = useRef<number | null>(null)
+  /** remember where the page is (`r`: as a scroll event tells it; else read now). Not while the page is landing: the
+   *  browser's late scroll events then tell of the page before, or of a page still growing to its place */
+  const keepNow = (key: string, sig: string, r?: { y: number; h: number; all: number }) => {
+    if (Date.now() < landUntil.current || search != null || !scroll.current) return
+    const el = node(scroll.current)
+    const p = r ?? (el ? { y: el.scrollTop, h: el.clientHeight, all: el.scrollHeight } : at.current)
+    const more = key === "all:list" ? listCtl.current?.shown() : key === "files" ? filesCtl.current?.shown() : undefined
+    keepPlace(key, { y: p.y, sig, bottom: p.y + p.h >= p.all - 48, more })
+  }
+  // another page now: the one left is remembered as it stands (web: its scroller is still the old page while this draws)
+  const placeNow = useRef({ key: placeKey, sig: placeSig })
+  if (placeNow.current.key !== placeKey) {
+    keepNow(placeNow.current.key, placeNow.current.sig)
+    placeNow.current = { key: placeKey, sig: placeSig }
+  } else placeNow.current.sig = placeSig
+  // Board, Recap, a tag page...: the page is remembered as it stands when the notes page closes
+  const keepLast = useRef(keepNow)
+  keepLast.current = keepNow
+  useLayoutEffect(() => () => keepLast.current(placeNow.current.key, placeNow.current.sig), [])
+  // a chunked page (All · List, Files) draws as many rows as it had, from its first frame
+  const keptMore = keptPlace(placeKey, placeSig)?.more
   useLayoutEffect(() => {
     landUntil.current = Date.now() + 700
     atBottom.current = !(scope === "all" && allView === "list") // All · List opens at its top (its oldest notes)
     landAt.current = wantNote.current
     wantNote.current = null
+    const k = landAt.current || search != null ? null : keptPlace(placeKey, placeSig)
+    // at the end of today (the newest note) it lands at the end again, as on a first visit: new notes may have come since
+    restoreTo.current = k && !(k.bottom && toEnd) ? k.y : null
+    if (k && restoreTo.current != null) atBottom.current = !!k.bottom
     land()
     const raf = requestAnimationFrame(land)
     return () => cancelAnimationFrame(raf)
@@ -371,7 +408,6 @@ export default function Timeline() {
 
   // ---- a note's options: the strip above the writing box, or the phones' sheet ----
   const area = useRef<ViewInstance>(null)
-  const at = useRef({ y: 0, h: 0, all: 0 }) // the list's scroll position, height and content height
   const room = () => { const el = node(scroll.current); return el ? { y: el.scrollTop, h: el.clientHeight, all: el.scrollHeight } : at.current }
   const setTray = (place: Place | null, note?: Note, row?: ViewInstance | null) => {
     if ((place?.key ?? null) === tray) return
@@ -556,7 +592,13 @@ export default function Timeline() {
     const sp = vs.current && !params.scope ? vs.spanNow() : undefined
     if (sp && sp !== scope) { expect.current = sp; toSpan.current(sp); setDir(0) }
   }, [vs.ready]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (vs.jump?.span && vs.jump.span !== scope) { expect.current = vs.jump.span; toSpan.current(vs.jump.span); setDir(0) } }, [vs.jump]) // eslint-disable-line react-hooks/exhaustive-deps
+  // each view picked moves to its span once: back from Board or a tag page, the span it was left on (not the view
+  // picked long before); a view picked on another page (Board's menu) still moves when this page opens
+  useEffect(() => {
+    if (!vs.jump || vs.jump.n <= jumped) return
+    jumped = vs.jump.n
+    if (vs.jump?.span && vs.jump.span !== scope) { expect.current = vs.jump.span; toSpan.current(vs.jump.span); setDir(0) }
+  }, [vs.jump]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!settled.current || (expect.current && expect.current !== scope)) return
     expect.current = null
@@ -784,7 +826,7 @@ export default function Timeline() {
             <Enter key="month" hook="content" dx={glide.dx} duration={glide.ms} layer={false} style={{ flex: 1 }}>
               {(() => {
                 const mp = { ctl: monthCtl, byDay, ghosts, date, today, onDay: openDay, onAdd: addOn, marks: s.marks, crossed: s.isCrossed, onMark, onMonth: setMonthAt, empty: viewName ? t.saved.emptyDay(viewName) : narrowed ? noMatch : t.emptyDay,
-                  pad: { x: padX, top: padTop, bottom: padBottom }, onPick: (d: number) => { setDir(0); setWantSession(null); setDate(d) } }
+                  pad: { x: padX, top: padTop, bottom: padBottom }, keep: placeSig, onPick: (d: number) => { setDir(0); setWantSession(null); setDate(d) } }
                 return phone ? <MonthGrid {...mp} /> : <MonthView {...mp} />
               })()}
             </Enter>
@@ -794,9 +836,12 @@ export default function Timeline() {
               keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
               scrollEventThrottle={32}
               onScrollBeginDrag={() => { landUntil.current = 0 }}
+              onScrollEndDrag={() => keepNow(placeKey, placeSig)}
+              onMomentumScrollEnd={() => keepNow(placeKey, placeSig)}
               onScroll={(e) => {
                 const { contentOffset: o, contentSize: c, layoutMeasurement: m } = e.nativeEvent
                 at.current = { y: o.y, h: m.height, all: c.height }
+                keepNow(placeKey, placeSig, at.current)
                 if (Date.now() >= landUntil.current && !tray) atBottom.current = o.y + m.height >= c.height - 48
                 if (scope === "files" && o.y + m.height >= c.height - 400) filesCtl.current?.more()
                 if (allList && o.y + m.height >= c.height - 800) listCtl.current?.more()
@@ -823,9 +868,9 @@ export default function Timeline() {
                 {dayMarks}
                 {day && notesView}
                 {scope === "week" && <WeekView byDay={byDay} ghosts={ghosts} date={date} today={today} room={areaH - padTop - padBottom} onDay={openDay} onAdd={addOn} marks={s.marks} crossed={s.isCrossed} onMark={onMark} />}
-                {allList && <AllList ctl={listCtl} h={h} notes={filtered} tags={filter.tags} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
+                {allList && <AllList ctl={listCtl} start={keptMore} h={h} notes={filtered} tags={filter.tags} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
                 {scope === "all" && !allList && <AllView notes={filtered} today={today} h={h} onDay={openDay} onMonth={openMonth} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
-                {scope === "files" && <FilesView ctl={filesCtl} notes={filtered} today={today} onDay={openDay} view={viewName} narrowed={narrowed} onShowAll={() => vs.setFilter(NO_FILTER)} />}
+                {scope === "files" && <FilesView ctl={filesCtl} start={keptMore} notes={filtered} today={today} onDay={openDay} view={viewName} narrowed={narrowed} onShowAll={() => vs.setFilter(NO_FILTER)} />}
                 </LayoutAnimationConfig>
               </Enter>
             </ScrollView>
