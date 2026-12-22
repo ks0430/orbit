@@ -19,7 +19,7 @@ import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, runOnJS } from "react
 import { dateless, isSpan, SPANS, monthStart, notesByDay, sameSpan, spanKey, weekDays, type Span } from "../lib/calendar"
 import { tidyDraft } from "../lib/compose"
 import { excerpt, highlight } from "../lib/highlight"
-import { DAY_VIEWS, initialDayView, type DayView } from "../lib/dayView"
+import { ALL_VIEWS, DAY_VIEWS, initialAllView, initialDayView, type AllLayout, type DayView } from "../lib/dayView"
 import { dates } from "../lib/i18n"
 import { Reworded, useT } from "../lib/lang"
 import { ghostRange, ghosts as toGhosts, upTo } from "../lib/plan"
@@ -37,6 +37,7 @@ import { asSheet, staysPut, stripTop, type Place } from "../lib/tray"
 import { useAddToNote, useAttachments } from "../ui/Attach"
 import { useTrayOpen } from "../lib/trayPref"
 import { useAlertOpen } from "../ui/Alerts"
+import { AllList, type AllListHandle } from "../ui/AllList"
 import { AllView } from "../ui/AllView"
 import { FilesView, type FilesHandle } from "../ui/FilesView"
 import { Enter, GLIDE, pageFrom } from "../ui/Enter"
@@ -45,6 +46,7 @@ import { Calendar } from "../ui/Calendar"
 import { DayMarksRow, MonthView, WeekView, type MonthHandle } from "../ui/CalendarViews"
 import { MarkSheet, type MarkAt } from "../ui/MarkSheet"
 import { ASIDE, useDims } from "../ui/compact"
+import { useArcWidth } from "../ui/NoteArc"
 import { Composer } from "../ui/Composer"
 import { bubbleMax, DayChat, DayList, DaySessions, DayTags, useDaySessionOpen, type RowHandlers } from "../ui/DayViews"
 import type { Steps } from "../ui/Arrows"
@@ -92,6 +94,8 @@ export default function Timeline() {
   // a saved view opens in the span it was left in from the first frame (web: the views are read at once)
   const [scope, setScope] = useState<Span>(() => isSpan(params.scope) ? params.scope : params.date ? "day" : (vs.ready && vs.current && !left ? vs.spanNow() : undefined) ?? left?.scope ?? "day")
   const [view, setView] = useState<DayView>(() => initialDayView(params.view, prefs.peek("dayView"), prefs.peek("sessionsMode")))
+  // All's layout (EV0-116): Coming up or List, kept on the device as Day's is
+  const [allView, setAllViewNow] = useState<AllLayout>(() => initialAllView(prefs.peek("allView")))
   // how the next page of content comes in: ±1 = a day / week stepped (a longer glide), ±2 = another span or page of the
   // title row (Notes · Board · Recap) to the right / left, 0 = a fade where it stands (a day opened from Week, a search hit)
   const [came] = useState(() => (web ? pageFrom("timeline") : 0)) // web: from Board (1) or Recap: the side it came from
@@ -153,6 +157,7 @@ export default function Timeline() {
   const [monthAt, setMonthAt] = useState(() => monthStart(date))
   const monthCtl = useRef<MonthHandle>(null)
   const filesCtl = useRef<FilesHandle>(null) // Files: 40 more as the page nears its end
+  const listCtl = useRef<AllListHandle>(null) // All · List: the same
   const [chipsFit, setChipsFit] = useState(true) // wide web: false = the filter chips don't fit, the button shows a count
   const justSent = useRef(false)
   const pinUntil = useRef(0) // sessions view: keep the bottom pinned while the new row grows
@@ -195,7 +200,7 @@ export default function Timeline() {
     land()
     const raf = requestAnimationFrame(land)
     return () => cancelAnimationFrame(raf)
-  }, [shown, view, scope, search == null, seek]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, view, allView, scope, search == null, seek]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (Platform.OS !== "web") return
     const stop = () => { landUntil.current = 0 }
@@ -216,6 +221,7 @@ export default function Timeline() {
       }
       if (!params.view) setView(initialDayView(null, v, mode))
     })
+    prefs.get("allView").then((v) => setAllViewNow(initialAllView(v)))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { left = { scope, date } }, [scope, date])
@@ -501,6 +507,14 @@ export default function Timeline() {
     setDir(0)
     setDayView(k as DayView)
   }
+  const ALL_ICON: Record<AllLayout, IconName> = { coming: "boxes", list: "list" }
+  const pickAllView = (k: string) => {
+    Keyboard.dismiss()
+    setDir(0)
+    setTray(null)
+    setAllViewNow(k as AllLayout)
+    prefs.set("allView", k)
+  }
   const goToday = () => {
     Keyboard.dismiss()
     setTray(null)
@@ -639,9 +653,11 @@ export default function Timeline() {
   const undoBelow = phone || winW < 720 // no room for a fourth button at the top: it stands beside the writing box
   const day = scope === "day"
   const chat = day && view === "chat"
+  const allList = scope === "all" && allView === "list"
   const colW = Math.min(winW, COLUMN_MAX) - 2 * EDGE
   // wide: long lines never run under the element (its own column on the right); Chat's bubbles keep to the right themselves
   const textW = phone || chat || classic || !day ? undefined : aside && th.element ? colW - ASIDE : Math.min(colW, 720)
+  const listW = useArcWidth() // All · List: as wide as the tag page's words
   // the strip with a note's options floats over the end of the notes' area: from where the notes' words begin to the end
   // of their column (Chat: under the bubbles, at the right)
   const pad = classic ? 18 : EDGE, colRight = classic ? (chat ? 20 : view === "list" ? 50 : 48) : EDGE
@@ -722,6 +738,7 @@ export default function Timeline() {
             {/* away from today: "Today" leads back (Week and Month: in the free place) */}
             {away && <View style={{ marginRight: classic ? 0 : 8 }}><TodayButton onPress={goToday} /></View>}
             {day ? <View {...tip(t.changeView)} {...({ dataSet: { layoutbtn: view } } as object)}><IconButton icon={VIEW_ICON[view]} label={t.changeView} onPress={() => (Keyboard.dismiss(), setTray(null), setViewMenu(true))} /></View>
+              : scope === "all" ? <View {...tip(t.side.allLayout)} {...({ dataSet: { layoutbtn: `all-${allView}` } } as object)}><IconButton icon={ALL_ICON[allView]} label={t.side.allLayout} onPress={() => (Keyboard.dismiss(), setTray(null), setViewMenu(true))} /></View>
               : away ? null : <View style={{ width: classic ? 38 : 35 }} />}
             {!undoBelow && <View {...tip(t.undoLast)}><IconButton icon="undo" label={t.undoLast} off={!s.undo || !!selected} onPress={() => back()} /></View>}
             {filterBtn}
@@ -729,13 +746,14 @@ export default function Timeline() {
           </>} />
       )}
       {/* phones: the spans, the day's layouts, the views, Board, Recap and Settings are in the side menu */}
-      {phone && <Drawer open={side} onClose={() => setSide(false)} scope={scope} onSpan={(k) => k !== scope && pickSpan(k)} view={view} onView={pickView} onSettings={() => setSettings(true)} />}
+      {phone && <Drawer open={side} onClose={() => setSide(false)} scope={scope} onSpan={(k) => k !== scope && pickSpan(k)} view={view} onView={pickView} allView={allView} onAllView={pickAllView} onSettings={() => setSettings(true)} />}
       {phone && <Menu open={settings} onClose={() => setSettings(false)} only="settings" />}
       {phone ? <Drop open={dateMenu} onClose={() => setDateMenu(false)} top={top + navH}>{dateMenuBody}</Drop>
         : <Popover open={dateMenu} onClose={() => setDateMenu(false)} width={336} pad={16} light origin="top left" at={{ top: top + 62, left: Math.max(8, Math.min(winW - 344, columnLeft(winW) + (classic ? 18 : EDGE) + dateX - 10)) }}>{dateMenuBody}</Popover>}
       {!phone && <Menu open={menu} onClose={() => setMenu(false)} />}
-      {!phone && <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={pickView} right={layoutRight}
-        items={DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: view === k }))} />}
+      {!phone && <PickMenu open={viewMenu} onClose={() => setViewMenu(false)} onPick={scope === "all" ? pickAllView : pickView} right={layoutRight}
+        items={scope === "all" ? ALL_VIEWS.map((k) => ({ key: k, label: t.allViews[k], icon: ALL_ICON[k], on: allView === k }))
+          : DAY_VIEWS.map((k) => ({ key: k, label: t.views[k], icon: VIEW_ICON[k], on: view === k }))} />}
       {phone && !selTop && <FilterStrip filter={chips} onClear={() => vs.setFilter(NO_FILTER)} onOpen={openFilter} />}
       <TextPage note={textOf} onClose={() => setTextOf(null)} />
       {sheet && <NoteSheet at={pickedAt} h={h} onClose={() => setTray(null)} />}
@@ -750,7 +768,7 @@ export default function Timeline() {
           // the composer grew (a longer draft, the Aa row) or the keyboard came up: the newest note stays in sight
           if (toEnd && atBottom.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
         }}>
-          {phone ? chat && <Backdrop place="chat" crowded={crowded} dim={!!tray} /> : aside && day && <Backdrop place={chat ? "chat" : "aside"} />}
+          {phone ? chat && <Backdrop place="chat" crowded={crowded} dim={!!tray} /> : aside && (day || allList) && <Backdrop place={chat ? "chat" : "aside"} />}
           {/* Month scrolls by itself, month after month: it stands in the page's own scroller's place */}
           {scope === "month" ? (
             <Enter key="month" hook="content" dx={glide.dx} duration={glide.ms} layer={false} style={{ flex: 1 }}>
@@ -771,6 +789,7 @@ export default function Timeline() {
                 at.current = { y: o.y, h: m.height, all: c.height }
                 if (Date.now() >= landUntil.current && !tray) atBottom.current = o.y + m.height >= c.height - 48
                 if (scope === "files" && o.y + m.height >= c.height - 400) filesCtl.current?.more()
+                if (allList && o.y + m.height >= c.height - 800) listCtl.current?.more()
               }}
               onContentSizeChange={(_w, all) => {
                 at.current.all = all
@@ -784,7 +803,7 @@ export default function Timeline() {
               }}>
               {/* Enter, not Reanimated's FadeIn presets: on the web those paint the new page fully for a frame first, then
                   hide it and fade it in (the bar's weekday letters / All's blocks blinked when switching spans) */}
-              <Enter key={day ? `${shown}-${view}` : shown} style={textW ? { maxWidth: textW } : null} onLayout={(e) => { chatRef.current = e.nativeEvent.layout.height; if (chat) fit.current() }}
+              <Enter key={day ? `${shown}-${view}` : scope === "all" ? `${shown}-${allView}` : shown} style={allList ? (listW ? { maxWidth: listW } : null) : textW ? { maxWidth: textW } : null} onLayout={(e) => { chatRef.current = e.nativeEvent.layout.height; if (chat) fit.current() }}
                 layer={false} hook="content" dx={glide.dx} duration={glide.ms}>
                 {/* switching view / day unmounts every row at once: skip their per-row exit fades (they are only meant
                     for deleting a note) — on iOS a mass of exit animations here crashed Expo Go */}
@@ -792,7 +811,8 @@ export default function Timeline() {
                 {dayMarks}
                 {day && notesView}
                 {scope === "week" && <WeekView byDay={byDay} ghosts={ghosts} date={date} today={today} room={areaH - padTop - padBottom} onDay={openDay} onAdd={addOn} marks={s.marks} crossed={s.isCrossed} onMark={onMark} />}
-                {scope === "all" && <AllView notes={filtered} today={today} h={h} onDay={openDay} onMonth={openMonth} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
+                {allList && <AllList ctl={listCtl} notes={filtered} tags={filter.tags} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
+                {scope === "all" && !allList && <AllView notes={filtered} today={today} h={h} onDay={openDay} onMonth={openMonth} empty={viewName ? t.saved.emptyAll(viewName) : narrowed ? noMatch : t.allEmpty} />}
                 {scope === "files" && <FilesView ctl={filesCtl} notes={filtered} today={today} onDay={openDay} view={viewName} narrowed={narrowed} onShowAll={() => vs.setFilter(NO_FILTER)} />}
                 </LayoutAnimationConfig>
               </Enter>

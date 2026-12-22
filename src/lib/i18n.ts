@@ -124,7 +124,7 @@ const en = {
   // phones: the side menu (☰) and the Month grid's day sheet
   side: {
     close: "Close menu", account: (sync: string) => `Signed in · ${sync}`, local: "On this device", demo: "Demo notes",
-    layout: "Day layout", openDay: "Open the full day", dayNotes: (day: string, n: number) => `${day}, ${n} ${n === 1 ? "note" : "notes"}`,
+    layout: "Day layout", allLayout: "All layout", openDay: "Open the full day", dayNotes: (day: string, n: number) => `${day}, ${n} ${n === 1 ? "note" : "notes"}`,
   },
   signedIn: "Signed in",
   sync: { syncing: "syncing…", offline: "offline", error: "sign in again", synced: "synced" },
@@ -176,6 +176,8 @@ const en = {
   trayOpenNote: "Long press a note to open its options. To copy its words, use Copy there.",
   // timeline
   views: { list: "List", sessions: "Sessions", tags: "Tags", chat: "Chat" },
+  // All's two layouts (EV0-116): the grouped page, or every note as the tag page shows them
+  allViews: { coming: "Coming up", list: "List" },
   scopes: { day: "Day", week: "Week", month: "Month", all: "All", files: "Files" },
   span: "Day, week, month or all",
   today: "Today",
@@ -500,7 +502,7 @@ const zh: Strings = {
   settings: "设置",
   side: {
     close: "关闭菜单", account: (sync: string) => `已登录 · ${sync}`, local: "仅此设备", demo: "演示数据",
-    layout: "日视图样式", openDay: "打开这一天", dayNotes: (day: string, n: number) => `${day}，${n} 条`,
+    layout: "日视图样式", allLayout: "全部视图样式", openDay: "打开这一天", dayNotes: (day: string, n: number) => `${day}，${n} 条`,
   },
   signedIn: "已登录",
   sync: { syncing: "同步中…", offline: "离线", error: "请重新登录", synced: "已同步" },
@@ -550,6 +552,7 @@ const zh: Strings = {
   trayOpens: { swipe: "左滑", press: "长按" },
   trayOpenNote: "长按笔记打开选项；要复制文字，用选项里的「复制」。",
   views: { list: "列表", sessions: "分段", tags: "标签", chat: "对话" },
+  allViews: { coming: "即将到来", list: "列表" },
   scopes: { day: "日", week: "周", month: "月", all: "全部", files: "文件" },
   span: "日、周、月或全部",
   today: "今天",

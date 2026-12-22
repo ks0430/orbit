@@ -1,5 +1,6 @@
 /** Phones, the Timeline: the side menu behind ☰. It slides in from the left over a shade: Orbit and how you are signed in,
- *  the spans (Day · Week · Month · All · Files; the Day row shows its layout, "List ⌄", which opens a small menu of the four), the saved views with their counts and "New view",
+ *  the spans (Day · Week · Month · All · Files; the Day row shows its layout, "List ⌄", which opens a small menu of the four;
+ *  the All row the same with its two, "Coming up ⌄"), the saved views with their counts and "New view",
  *  then Board, Recap and Settings (the settings part of the old menu). It closes on a tap on the shade, a swipe to the
  *  left, Esc / Android's back, or a pick. Classic: in the colour of its boxes. */
 import { router } from "expo-router"
@@ -9,7 +10,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { SPANS, type Span } from "../lib/calendar"
-import { DAY_VIEWS, type DayView } from "../lib/dayView"
+import { ALL_VIEWS, DAY_VIEWS, type AllLayout, type DayView } from "../lib/dayView"
 import { useT } from "../lib/lang"
 import { live } from "../lib/notes"
 import { useStore } from "../lib/store"
@@ -27,8 +28,9 @@ const web = Platform.OS === "web"
 /** a sheet opened from the menu: on the apps the menu's own modal must be gone first */
 const after = (f: () => void) => (web ? setTimeout(f, 0) : setTimeout(f, 300))
 
-export function Drawer({ open, onClose, scope, onSpan, view, onView, onSettings }: {
+export function Drawer({ open, onClose, scope, onSpan, view, onView, allView, onAllView, onSettings }: {
   open: boolean; onClose: () => void; scope: Span; onSpan: (s: Span) => void; view: DayView; onView: (v: DayView) => void
+  allView: AllLayout; onAllView: (v: AllLayout) => void
   /** Settings: the settings part of the menu, as a sheet */ onSettings: () => void
 }) {
   const winW = useWindowDimensions().width
@@ -38,10 +40,10 @@ export function Drawer({ open, onClose, scope, onSpan, view, onView, onSettings 
   const bar = useModalBar(open, tone.dark) // iOS: the clock stands on the menu
   const x = useSharedValue(-W)
   const [shown, setShown] = useState(open)
-  /** the Day row's layout menu is open: Esc, Android's back or a tap outside it close only that */
-  const [pop, setPop] = useState(false)
+  /** the Day (or All) row's layout menu is open: Esc, Android's back or a tap outside it close only that */
+  const [pop, setPop] = useState<Pop>(null)
   useEffect(() => {
-    if (!open) setPop(false)
+    if (!open) setPop(null)
     if (open) {
       setShown(true)
       x.value = withTiming(0, { duration: 250, easing: Easing.out(Easing.cubic) })
@@ -50,7 +52,7 @@ export function Drawer({ open, onClose, scope, onSpan, view, onView, onSettings 
   // web: Esc closes it
   useEffect(() => {
     if (!web || !open) return
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.isComposing) { if (pop) setPop(false); else onClose() } }
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.isComposing) { if (pop) setPop(null); else onClose() } }
     window.addEventListener("keydown", key)
     return () => window.removeEventListener("keydown", key)
   }, [open, onClose, pop])
@@ -69,7 +71,7 @@ export function Drawer({ open, onClose, scope, onSpan, view, onView, onSettings 
   const classic = !!page.classic
   if (!shown && !open) return null
   return (
-    <Modal visible={!bar.held} onShow={bar.onShow} transparent animationType="none" onRequestClose={() => { if (web) return; if (pop) setPop(false); else onClose() }}>{/* web: Esc is handled above (the modal's own runs on key-up, after the menu has shut, and would close the drawer too) */}
+    <Modal visible={!bar.held} onShow={bar.onShow} transparent animationType="none" onRequestClose={() => { if (web) return; if (pop) setPop(null); else onClose() }}>{/* web: Esc is handled above (the modal's own runs on key-up, after the menu has shut, and would close the drawer too) */}
       <Animated.View style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: classic ? "rgba(20,22,26,0.22)" : page.dim }, shade]}>
         <Pressable style={[{ flex: 1 }, NO_RING]} onPress={onClose} accessibilityLabel={t.side.close} {...({ dataSet: { shade: "1" } } as object)} />
       </Animated.View>
@@ -78,7 +80,7 @@ export function Drawer({ open, onClose, scope, onSpan, view, onView, onSettings 
           style={[{ position: "absolute", left: 0, top: 0, bottom: 0, width: W, backgroundColor: tone.bg, borderTopRightRadius: 22, borderBottomRightRadius: 22, overflow: "hidden",
             boxShadow: tone.dark ? "0px 0px 0px 1px rgba(255,255,255,0.07), 8px 0px 40px rgba(0,0,0,0.45)" : "8px 0px 40px rgba(16,17,20,0.12)" }, panel]}>
           <OnTone tone={tone}>
-            <Body onClose={onClose} scope={scope} onSpan={onSpan} view={view} onView={onView} onSettings={onSettings} pop={pop} setPop={setPop} />
+            <Body onClose={onClose} scope={scope} onSpan={onSpan} view={view} onView={onView} allView={allView} onAllView={onAllView} onSettings={onSettings} pop={pop} setPop={setPop} />
           </OnTone>
         </Animated.View>
       </GestureDetector>
@@ -86,8 +88,9 @@ export function Drawer({ open, onClose, scope, onSpan, view, onView, onSettings 
   )
 }
 
-function Body({ onClose, scope, onSpan, view, onView, onSettings, pop, setPop }: {
-  onClose: () => void; scope: Span; onSpan: (s: Span) => void; view: DayView; onView: (v: DayView) => void; onSettings: () => void; pop: boolean; setPop: (on: boolean) => void
+function Body({ onClose, scope, onSpan, view, onView, allView, onAllView, onSettings, pop, setPop }: {
+  onClose: () => void; scope: Span; onSpan: (s: Span) => void; view: DayView; onView: (v: DayView) => void; allView: AllLayout; onAllView: (v: AllLayout) => void
+  onSettings: () => void; pop: Pop; setPop: (on: Pop) => void
 }) {
   const inset = useSafeAreaInsets()
   const th = useTheme() // the panel's colours (OnTone)
@@ -125,12 +128,15 @@ function Body({ onClose, scope, onSpan, view, onView, onSettings, pop, setPop }:
         </View>
       </View>
       {/* a tap anywhere else while the layout menu is open closes only the menu */}
-      {pop && <Pressable onPress={() => setPop(false)} accessibilityLabel={t.side.close} {...({ dataSet: { popshade: "1" } } as object)} style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 5 }, NO_RING]} />}
-      {/* the spans; the Day row says its layout, which opens the layout menu */}
+      {pop && <Pressable onPress={() => setPop(null)} accessibilityLabel={t.side.close} {...({ dataSet: { popshade: "1" } } as object)} style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 5 }, NO_RING]} />}
+      {/* the spans; the Day and All rows say their layout, which opens the layout menu */}
       {SPANS.map((k) => (
-        <View key={k} style={k === "day" && pop ? { zIndex: 10, elevation: 10 } : null}>
+        <View key={k} style={k === pop ? { zIndex: 10, elevation: 10 } : null}>
           {line({ key: k, icon: SPAN_ICON[k], label: t.scopes[k], on: k === scope, onPress: () => go(() => onSpan(k)), hook: { dataSet: { span: k }, "aria-selected": k === scope } })}
-          {k === "day" && <Layouts view={view} open={pop} setOpen={setPop} onView={(v) => go(() => { onView(v); if (scope !== "day") onSpan("day") })} />}
+          {k === "day" && <Layouts btn="daylayout" label={t.side.layout} items={DAY_VIEWS.map((v) => ({ key: v, label: t.views[v], icon: LAYOUT_ICON[v] }))} value={view}
+            open={pop === "day"} setOpen={(on) => setPop(on ? "day" : null)} onPick={(v) => go(() => { onView(v as DayView); if (scope !== "day") onSpan("day") })} />}
+          {k === "all" && <Layouts btn="alllayout" label={t.side.allLayout} items={ALL_VIEWS.map((v) => ({ key: v, label: t.allViews[v], icon: ALL_ICON[v] }))} value={allView}
+            open={pop === "all"} setOpen={(on) => setPop(on ? "all" : null)} onPick={(v) => go(() => { onAllView(v as AllLayout); if (scope !== "all") onSpan("all") })} />}
         </View>
       ))}
       {/* the views */}
@@ -158,34 +164,40 @@ function Body({ onClose, scope, onSpan, view, onView, onSettings, pop, setPop }:
   )
 }
 
+type Pop = "day" | "all" | null
 const LAYOUT_ICON: Record<DayView, IconName> = { list: "list", sessions: "boxes", tags: "label", chat: "chat" }
+const ALL_ICON: Record<AllLayout, IconName> = { coming: "boxes", list: "list" }
 
-/** on the Day row's right: its layout as quiet text, "List ⌄"; a tap opens a small menu under it with the four layouts
- *  (icon, name, ✓ on the one in use). A pick sets the layout (and Day, if another span is in use) and closes the menu */
-function Layouts({ view, open, setOpen, onView }: { view: DayView; open: boolean; setOpen: (on: boolean) => void; onView: (v: DayView) => void }) {
+/** on the Day (All) row's right: its layout as quiet text, "List ⌄"; a tap opens a small menu under it with its layouts
+ *  (icon, name, ✓ on the one in use). A pick sets the layout (and the span, if another is in use) and closes the menu */
+function Layouts({ btn, label, items, value, open, setOpen, onPick }: {
+  /** data-btn="<btn>" (the browser checks) */ btn: string; label: string
+  items: { key: string; label: string; icon: IconName }[]; value: string; open: boolean; setOpen: (on: boolean) => void; onPick: (k: string) => void
+}) {
   const th = useTheme()
-  const { t, font } = useT()
+  const { font } = useT()
+  const now = items.find((it) => it.key === value) ?? items[0]
   const card = th.dark ? mix(th.bg, "#FFFFFF", 0.07) : "#FFFFFF"
   return (
     <>
-      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityLabel={`${t.side.layout}: ${t.views[view]}`} accessibilityState={{ expanded: open }} hitSlop={6}
-        {...({ dataSet: { btn: "daylayout" } } as object)}
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityLabel={`${label}: ${now.label}`} accessibilityState={{ expanded: open }} hitSlop={6}
+        {...({ dataSet: { btn } } as object)}
         style={({ pressed }) => [{ position: "absolute", right: 4, top: 0, height: 44, paddingHorizontal: 10, flexDirection: "row", alignItems: "center", gap: 3, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-        <Text numberOfLines={1} style={font(400, 12.5, { color: th.sub })}>{t.views[view]}</Text>
+        <Text numberOfLines={1} style={font(400, 12.5, { color: th.sub })}>{now.label}</Text>
         <Icon name="down" size={12} sw={1.6} color={th.sub} />
       </Pressable>
       {open && (
-        <View accessibilityRole="menu" accessibilityLabel={t.side.layout} {...({ dataSet: { layoutmenu: "1" } } as object)}
+        <View accessibilityRole="menu" accessibilityLabel={label} {...({ dataSet: { layoutmenu: "1" } } as object)}
           style={{ position: "absolute", right: 2, top: 44, width: 196, padding: 6, borderRadius: 14, backgroundColor: card, elevation: 12,
             boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.08), 0px 12px 32px rgba(0,0,0,0.5)" : "0px 0px 0px 1px rgba(16,17,20,0.05), 0px 12px 32px rgba(16,17,20,0.16)" }}>
-          {DAY_VIEWS.map((k) => {
-            const on = k === view
+          {items.map(({ key: k, label: name, icon }) => {
+            const on = k === value
             return (
-              <Pressable key={k} onPress={() => onView(k)} accessibilityRole="menuitem" aria-checked={on} accessibilityState={{ checked: on }} {...({ dataSet: { layout: k, on: on ? "1" : "0" } } as object)}
+              <Pressable key={k} onPress={() => onPick(k)} accessibilityRole="menuitem" aria-checked={on} accessibilityState={{ checked: on }} {...({ dataSet: { layout: k, on: on ? "1" : "0" } } as object)}
                 style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 42, paddingHorizontal: 10, borderRadius: 10, opacity: pressed ? 0.5 : 1 },
                   on && { backgroundColor: alpha(th.ink, th.dark ? 0.1 : 0.055) }, NO_RING]}>
-                <Icon name={LAYOUT_ICON[k]} size={18} sw={1.5} color={on ? th.ink : th.sub} />
-                <Text numberOfLines={1} style={font(on ? 600 : 400, 15, { color: th.ink, flex: 1 })}>{t.views[k]}</Text>
+                <Icon name={icon} size={18} sw={1.5} color={on ? th.ink : th.sub} />
+                <Text numberOfLines={1} style={font(on ? 600 : 400, 15, { color: th.ink, flex: 1 })}>{name}</Text>
                 {on && <Icon name="check" size={16} sw={1.8} color={th.ink} />}
               </Pressable>
             )

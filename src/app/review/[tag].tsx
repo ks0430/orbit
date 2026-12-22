@@ -5,25 +5,22 @@ import { router, useLocalSearchParams } from "expo-router"
 import { useMemo, useState } from "react"
 import { Pressable, ScrollView, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { dates } from "../../lib/i18n"
 import { useT } from "../../lib/lang"
-import { arcLine, dayKey, live, notesWithTag, shownAt, stripTrailingTags, tagCounts } from "../../lib/notes"
-import { plain, toggleCheck } from "../../lib/rich"
+import { arcLine, dayKey, live, notesWithTag, shownAt, tagCounts } from "../../lib/notes"
 import { useStore } from "../../lib/store"
 import { Backdrop } from "../../ui/Backdrop"
-import { ASIDE, useDims } from "../../ui/compact"
-import { Enter, pageFrom } from "../../ui/Enter"
-import { NoteFiles } from "../../ui/Files"
-import { Panel, Surface } from "../../ui/Glass"
-import { Bar, Hero, IconButton, TitleButton, TopRow } from "../../ui/Header"
-import { RichText } from "../../ui/RichText"
-import { COLUMN_MAX, Screen } from "../../ui/Screen"
+import { useDims } from "../../ui/compact"
+import { pageFrom } from "../../ui/Enter"
+import { Panel } from "../../ui/Glass"
+import { Bar, IconButton, TitleButton, TopRow } from "../../ui/Header"
+import { NoteArc, useArcWidth } from "../../ui/NoteArc"
+import { Screen } from "../../ui/Screen"
 import { Divider, Row, Sheet, SheetTitle, useSheetTone } from "../../ui/Sheet"
 import { tagTitle, useTagColor } from "../../ui/tagColor"
 import { ColourSwatches } from "../../ui/TagColorPicker"
 import { useOnBox, useTheme } from "../../ui/ThemeProvider"
 import { useToast } from "../../ui/Toast"
-import { cjk, EDGE, inter, NO_RING, small } from "../../ui/theme"
+import { cjk, EDGE, NO_RING, small } from "../../ui/theme"
 
 const back = () => (router.canGoBack() ? router.back() : router.replace("/board"))
 
@@ -35,7 +32,7 @@ export default function Review() {
   const th = useTheme(), on = useOnBox() // `on`: what stands on the Surface (Classic: a box)
   const tone = useSheetTone()
   const { bottom } = useSafeAreaInsets()
-  const { w, phone, short, aside } = useDims()
+  const { phone, short, aside } = useDims()
   const [all, setAll] = useState(false)
   useState(() => pageFrom("review")) // not in the title row: the page opened after it fades in where it stands
   const [merge, setMerge] = useState(false)
@@ -56,7 +53,7 @@ export default function Review() {
     back()
   }
   const moreBtn = <IconButton icon="more" label={tr.colour} onPress={() => setMore(true)} />
-  const textW = phone ? undefined : aside && th.element ? Math.min(w, COLUMN_MAX) - 2 * EDGE - ASIDE : 720
+  const textW = useArcWidth()
 
   return (
     <Screen balls="recap">
@@ -67,35 +64,12 @@ export default function Review() {
         {aside && <Backdrop place="aside" />}
         <ScrollView {...({ dataSet: { scroller: "1" } } as object)} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: EDGE, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
           <View style={textW ? { maxWidth: textW } : null}>
-            {phone ? <Hero title={tag} color={color} number={String(notes.length)} unit={unit} /> : (
-              <>
-                <Text style={inter(th.classic ? 200 : 600, 72, { color: th.ink, letterSpacing: -3.2, lineHeight: 76, marginTop: 18 })}>{notes.length}</Text>
-                <Text style={font(400, 14, { color: th.sub, marginTop: 5 })}>{unit}</Text>
-              </>
-            )}
-            <Enter dy={8} duration={260} layer={false} style={{ marginTop: short ? 14 : 22 }}>
-              {line !== "" && <Text style={cjk(400, 15.5, { color: th.sub, lineHeight: 23.25 })}>{line}</Text>}
-              <Divider gap={short ? 12 : 16} />
-              <Surface pad={10}>
-                {shown.length === 0 && <Text style={cjk(400, 15.5, { color: on.sub, paddingVertical: 8 })}>{tr.noNotesWithTag}</Text>}
-                {shown.map((n) => {
-                  const text = stripTrailingTags(n.body)
-                  return (
-                    <View key={n.id} style={{ paddingVertical: short ? 8 : 11 }}>
-                      <Text style={[small(on.sub, { marginBottom: 5 }), lang === "zh" && cjk(400, 12)]}>{dates.dayTime(lang, shownAt(n))}</Text>
-                      {all ? <RichText text={text || n.body} size={15.5} done={n.status === "done"} onCheck={(line) => s.edit(n.id, toggleCheck(n.body, line))} />
-                        : (text.trim() !== "" || !n.files?.length) && <Text numberOfLines={2} style={cjk(400, 15.5, { color: on.ink, lineHeight: 23.25 })}>{plain(text || n.body)}</Text>}
-                      {!!n.files?.length && <NoteFiles note={n} tone={on} top={text.trim() ? 8 : 2} />}
-                    </View>
-                  )
-                })}
-                {notes.length > 3 && (
-                  <Pressable onPress={() => setAll(!all)} accessibilityRole="button" style={({ pressed }) => [{ paddingVertical: 11, alignSelf: "flex-start", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-                    <Text style={font(400, 13, { color: on.sub })}>{all ? tr.showKey : tr.showAllN(notes.length)}</Text>
-                  </Pressable>
-                )}
-              </Surface>
-            </Enter>
+            <NoteArc count={notes.length} unit={unit} line={line} title={tag} color={color} shown={shown} full={all} empty={tr.noNotesWithTag}
+              footer={notes.length > 3 && (
+                <Pressable onPress={() => setAll(!all)} accessibilityRole="button" style={({ pressed }) => [{ paddingVertical: 11, alignSelf: "flex-start", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+                  <Text style={font(400, 13, { color: on.sub })}>{all ? tr.showKey : tr.showAllN(notes.length)}</Text>
+                </Pressable>
+              )} />
           </View>
         </ScrollView>
       </View>

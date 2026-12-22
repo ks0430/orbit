@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { initialDayView, isDayView } from "./dayView"
+import { initialAllView, initialDayView, isDayView } from "./dayView"
 
 describe("day view prefs", () => {
   it("URL param wins when valid", () => {
@@ -18,5 +18,14 @@ describe("day view prefs", () => {
     expect(initialDayView(undefined, "week")).toBe("list")
     expect(isDayView("tags")).toBe(true)
     expect(isDayView("time")).toBe(false)
+  })
+})
+
+describe("initialAllView (EV0-116)", () => {
+  it("opens Coming up unless List was picked", () => {
+    expect(initialAllView(null)).toBe("coming")
+    expect(initialAllView("coming")).toBe("coming")
+    expect(initialAllView("list")).toBe("list")
+    expect(initialAllView("tags")).toBe("coming")
   })
 })

@@ -13,3 +13,9 @@ export function initialDayView(param: string | null | undefined, saved: string |
   if (saved === "sessions" && sessionsMode === "tags") return "tags"
   return isDayView(saved) ? saved : "list"
 }
+
+/** All's layouts (EV0-116): Coming up (the grouped page: Coming up · Important · Open · Everything) or List (every note,
+ *  as the tag page shows them). Saved on the device as "allView"; anything else opens Coming up */
+export const ALL_VIEWS = ["coming", "list"] as const
+export type AllLayout = (typeof ALL_VIEWS)[number]
+export const initialAllView = (saved: string | null | undefined): AllLayout => (saved === "list" ? "list" : "coming")
