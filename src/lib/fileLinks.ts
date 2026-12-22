@@ -35,8 +35,8 @@ export function keepLocal(id: string, full: string, thumb?: string) {
 export const hasLocal = (id: string) => local.has(id)
 
 /** the address of a file if it is known right now */
-export function linkNow(f: Pick<NoteFile, "id">, v: Variant, now = Date.now()): string | undefined {
-  const mine = local.get(f.id)
+export function linkNow(f: Pick<NoteFile, "id">, v: Variant, now = Date.now(), stored = false): string | undefined {
+  const mine = stored ? undefined : local.get(f.id)
   if (mine) return v === "thumb" ? mine.thumb ?? mine.full : mine.full
   const e = cache.get(key(f.id, v))
   return e && e.until - MARGIN > now ? e.url : undefined
@@ -72,9 +72,10 @@ async function flush() {
   }
 }
 
-/** the address of a file: at once if it is known, else from the API (null = it could not be had) */
-export function link(f: Pick<NoteFile, "id" | "name">, v: Variant): Promise<string | null> {
-  const now = linkNow(f, v)
+/** the address of a file: at once if it is known, else from the API (null = it could not be had); `stored` = the file
+ *  store's own, never this device's copy (the apps cannot hand their file:// copy to a browser or another app) */
+export function link(f: Pick<NoteFile, "id" | "name">, v: Variant, stored = false): Promise<string | null> {
+  const now = linkNow(f, v, Date.now(), stored)
   if (now) return Promise.resolve(now)
   if (!hasFileStore()) return Promise.resolve(null)
   return new Promise((done) => {

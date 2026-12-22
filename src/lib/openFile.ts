@@ -16,7 +16,10 @@ export type OpenSays = { unavailable: string; gone: string }
 /** open `file`; `say` = a toast when it cannot be had */
 export async function openFile(file: NoteFile, say: (s: string) => void, words: OpenSays): Promise<void> {
   // Android, a PDF: its "save it" address too, in the same call to the API (the page's download button)
-  const [url, save] = await Promise.all([link(file, "full"), Platform.OS === "android" && isPdf(file) ? link(file, "download") : null])
+  // just sent from this device, the apps hold a file:// copy that a browser or another app is not given (Android: "Couldn't
+  // open that file", EV0-121): the file store's own address instead, once there is a file store
+  const stored = hasFileStore()
+  const [url, save] = await Promise.all([link(file, "full", stored), Platform.OS === "android" && isPdf(file) ? link(file, "download", stored) : null])
   if (!url) return say(hasFileStore() ? words.unavailable : words.gone)
   const way = openWay(Platform.OS, file, url)
   if (way !== "system") {
