@@ -1,22 +1,28 @@
 /** Opening a note's file (not a picture: those go to the pictures' viewer), in the apps.
- *  A PDF on the file store opens in the in-app browser sheet (expo-web-browser), so closing it is back in Orbit.
+ *  A PDF on the file store opens in the in-app browser (expo-web-browser), so closing it is back in Orbit: on iOS the
+ *  file itself (its sheet shows PDFs); on Android Orbit's own PDF page (src/app/pdf.tsx, lib/pdfPage) with the file's
+ *  address after the "#", because Chrome's in-app tab there cannot show a PDF, it only downloads it.
  *  Anything else, and a file kept on this device only (a file:// address the sheet cannot open), goes to the system as
  *  before. The web's is lib/openFile.web.ts (a PDF opens inside Orbit). */
-import { Linking } from "react-native"
+import { Linking, Platform } from "react-native"
 import * as WebBrowser from "expo-web-browser"
 import { hasFileStore, link } from "./fileLinks"
 import type { NoteFile } from "./notes"
+import { openWay, pdfPageUrl } from "./pdfPage"
 import { isPdf } from "./pdfView"
 
 export type OpenSays = { unavailable: string; gone: string }
 
 /** open `file`; `say` = a toast when it cannot be had */
 export async function openFile(file: NoteFile, say: (s: string) => void, words: OpenSays): Promise<void> {
-  const url = await link(file, "full")
+  // Android, a PDF: its "save it" address too, in the same call to the API (the page's download button)
+  const [url, save] = await Promise.all([link(file, "full"), Platform.OS === "android" && isPdf(file) ? link(file, "download") : null])
   if (!url) return say(hasFileStore() ? words.unavailable : words.gone)
-  if (isPdf(file) && /^https:\/\//i.test(url)) {
+  const way = openWay(Platform.OS, file, url)
+  if (way !== "system") {
     try {
-      await WebBrowser.openBrowserAsync(url, { presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET, controlsColor: "#1C1F24", dismissButtonStyle: "close", enableBarCollapsing: true })
+      const target = way === "page" ? pdfPageUrl({ url, name: file.name, download: save ?? undefined }) : url
+      await WebBrowser.openBrowserAsync(target, { toolbarColor: way === "page" ? "#0E1013" : undefined, presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET, controlsColor: "#1C1F24", dismissButtonStyle: "close", enableBarCollapsing: true })
       return
     } catch { /* no in-app browser: the system's, as before */ }
   }

@@ -6,7 +6,7 @@ import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium"
 import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold"
 import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold"
 import { useFonts } from "expo-font"
-import { Redirect, Stack, usePathname } from "expo-router"
+import { Redirect, Slot, Stack, usePathname } from "expo-router"
 import { StatusBar } from "expo-status-bar"
 import { useEffect } from "react"
 import { Platform, View } from "react-native"
@@ -108,8 +108,12 @@ function Gate() {
 
 export default function Layout() {
   useWebHead()
+  const path = usePathname()
   const [loaded] = useFonts(Platform.OS === "web" ? {} : { Inter_200ExtraLight, Inter_300Light, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold })
   if (!loaded && Platform.OS !== "web") return null
+  // web, /pdf (the Android app's PDF page, src/app/pdf.tsx): only the language, the look (its icons use it) and the safe
+  // area. No notes, no sign-in, no account, no demo: none of it is started
+  if (Platform.OS === "web" && path === "/pdf") return <SafeAreaProvider><LangProvider><ThemeProvider><Slot /></ThemeProvider></LangProvider></SafeAreaProvider>
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>

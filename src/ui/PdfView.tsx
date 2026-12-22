@@ -2,6 +2,6 @@
  *  ui/PdfView.web.tsx */
 import type { NoteFile } from "../lib/notes"
 
-export function PdfView(_: { file: NoteFile; onClose: () => void }) {
+export function PdfView(_: { file: NoteFile; onClose?: () => void; src?: { full: string; download?: string } }) {
   return null
 }

@@ -4,7 +4,9 @@
  *  PDF.js is loaded from our own site (public/pdfjs, scripts/pdfjs-assets.js) the first time a PDF is opened. The file's
  *  bytes are fetched first (a plain GET: the file store's CORS allows the app's own addresses; a file kept on this device
  *  is a blob: address) and handed to PDF.js. If any of that fails, the file opens in a new tab as before, with a toast.
- *  Pages are drawn only near the part in sight, again when the zoom settles. */
+ *  Pages are drawn only near the part in sight, again when the zoom settles.
+ *  The same viewer is also a page of its own (src/app/pdf.tsx, for the Android app's in-app tab): then `src` gives the
+ *  file's addresses, there is no close (the tab's own x closes it), and a PDF that cannot be shown offers a download. */
 import { createElement as h, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ActivityIndicator, Modal, Pressable, Text, useWindowDimensions, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -50,13 +52,23 @@ function pdfjs(): Promise<PdfLib> {
 
 type Size = { w: number; h: number }
 
-export function PdfView({ file, onClose }: { file: NoteFile; onClose: () => void }) {
+type Props = {
+  file: NoteFile
+  /** none = a page of its own (src/app/pdf.tsx): no close button, Esc does nothing */
+  onClose?: () => void
+  /** the file's addresses when they are known already (the page of its own), instead of asking the API */
+  src?: { full: string; download?: string }
+}
+
+export function PdfView({ file, onClose, src }: Props) {
   const { t } = useT()
   const toast = useToast()
   const { top, bottom } = useSafeAreaInsets()
   const { width: W } = useWindowDimensions()
   const phone = isPhone(W)
-  const dl = useFileLink(file, "download", { fresh: true })
+  const asked = useFileLink(file, "download", { fresh: true, off: !!src })
+  const dlUrl = src ? src.download ?? src.full : asked.url
+  const [failed, setFailed] = useState(false)
   const bar = useModalBar(true, true) // the same rule as every Modal (nothing on the web; kept so the rule holds)
   const [doc, setDoc] = useState<PdfDoc | null>(null)
   const [sizes, setSizes] = useState<Size[]>([])
@@ -75,12 +87,13 @@ export function PdfView({ file, onClose }: { file: NoteFile; onClose: () => void
     let gone = false, task: Loading | null = null, url: string | null = null
     const fail = () => {
       if (gone) return
+      if (src) return setFailed(true) // a page of its own: it says so and offers the download
       if (url) window.open(url, "_blank", "noopener,noreferrer")
       toast(url ? t.files.pdfFailed : t.files.unavailable)
-      onClose()
+      onClose?.()
     }
     ;(async () => {
-      url = await link(file, "full")
+      url = src ? src.full : await link(file, "full")
       if (gone) return
       if (!url) return fail()
       const [p, bytes] = await Promise.all([pdfjs(), fetch(url).then((r) => { if (!r.ok) throw new Error(`pdf ${r.status}`); return r.arrayBuffer() })])
@@ -136,6 +149,7 @@ export function PdfView({ file, onClose }: { file: NoteFile; onClose: () => void
 
   // Esc closes, from the first moment (the Modal's own Esc waits for its fade-in); the page under it does not see it
   useEffect(() => {
+    if (!onClose) return
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose() } }
     window.addEventListener("keydown", esc, true)
     return () => window.removeEventListener("keydown", esc, true)
@@ -211,8 +225,8 @@ export function PdfView({ file, onClose }: { file: NoteFile; onClose: () => void
     <Modal visible={!bar.held} onShow={bar.onShow} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View {...({ dataSet: { pdfViewer: file.id } } as object)} accessibilityLabel={`${t.files.pdfViewer}: ${file.name}`} style={{ flex: 1, backgroundColor: PAGE, paddingTop: top }}>
         <View style={{ height: phone ? 48 : 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 6, gap: phone ? 0 : 4 }}>
-          {round("close", t.close, onClose, "pdfClose")}
-          <Text numberOfLines={1} style={[cjk(500, 14, { color: "#FFFFFF" }), { flex: 1, marginLeft: 4 }]}>{file.name}</Text>
+          {onClose && round("close", t.close, onClose, "pdfClose")}
+          <Text numberOfLines={1} style={[cjk(500, 14, { color: "#FFFFFF" }), { flex: 1, marginLeft: onClose ? 4 : 12 }]}>{file.name}</Text>
           {round("minus", t.files.zoomOut, () => zoomTo(pdfStep(k, -1)), "pdfZoomOut", !doc || k <= PDF_MIN + 0.001)}
           <Pressable onPress={() => zoomTo(1)} disabled={!doc || Math.abs(k - 1) < 0.01} accessibilityRole="button" accessibilityLabel={t.files.toFit} {...({ dataSet: { pdfZoom: percent(k) } } as object)}
             style={({ pressed }) => [{ minWidth: phone ? 46 : 52, height: 28, paddingHorizontal: 6, borderRadius: 14, backgroundColor: Math.abs(k - 1) >= 0.01 ? "rgba(255,255,255,0.10)" : "transparent", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
@@ -220,13 +234,19 @@ export function PdfView({ file, onClose }: { file: NoteFile; onClose: () => void
           </Pressable>
           {round("plus", t.files.zoomIn, () => zoomTo(pdfStep(k, 1)), "pdfZoomIn", !doc || k >= PDF_MAX - 0.001)}
           {/* a real link, so the browser saves it under its own name */}
-          <Pressable {...({ href: dl.url, hrefAttrs: { download: file.name, target: "_blank", rel: "noopener noreferrer" }, dataSet: { pdfDownload: "1" } } as object)} disabled={!dl.url} accessibilityRole="link" accessibilityLabel={t.files.download}
-            style={({ pressed }) => [{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: !dl.url ? 0.35 : pressed ? 0.5 : 1 }, NO_RING]}>
+          {/* on the page of its own, in this tab: the download address says "save it", so the page stays */}
+          <Pressable {...({ href: dlUrl, hrefAttrs: { download: file.name, target: src ? "_self" : "_blank", rel: "noopener noreferrer" }, dataSet: { pdfDownload: "1" } } as object)} disabled={!dlUrl} accessibilityRole="link" accessibilityLabel={t.files.download}
+            style={({ pressed }) => [{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: !dlUrl ? 0.35 : pressed ? 0.5 : 1 }, NO_RING]}>
             <Icon name="download" size={20} sw={1.7} color="#FFFFFF" />
           </Pressable>
         </View>
         <View style={{ flex: 1, minHeight: 0 }}>
-          {!doc ? (
+          {failed ? (
+            <View {...({ dataSet: { pdfFailed: "1" } } as object)} style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16, paddingHorizontal: 24 }}>
+              <Text style={[cjk(400, 14, { color: QUIET }), { textAlign: "center" }]}>{t.files.pdfPageFailed}</Text>
+              {dlUrl && <DownloadButton href={dlUrl} name={file.name} label={t.files.download} />}
+            </View>
+          ) : !doc ? (
             <View {...({ dataSet: { pdfLoading: "1" } } as object)} style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }}>
               <ActivityIndicator color="#FFFFFF" />
               <Text style={cjk(400, 13, { color: QUIET })}>{t.files.pdfOpening}</Text>
@@ -250,6 +270,17 @@ export function PdfView({ file, onClose }: { file: NoteFile; onClose: () => void
         </View>
       </View>
     </Modal>
+  )
+}
+
+/** a plain "Download" button, a real link (the page of its own: when the PDF cannot be shown, and on a bad link) */
+export function DownloadButton({ href, name, label }: { href: string; name: string; label: string }) {
+  return (
+    <Pressable {...({ href, hrefAttrs: { download: name, target: "_self", rel: "noopener noreferrer" }, dataSet: { pdfFallback: "1" } } as object)} accessibilityRole="link" accessibilityLabel={label}
+      style={({ pressed }) => [{ height: 44, paddingHorizontal: 20, borderRadius: 22, backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", gap: 8, opacity: pressed ? 0.7 : 1 }, NO_RING]}>
+      <Icon name="download" size={18} sw={1.8} color={PAGE} />
+      <Text style={cjk(600, 14, { color: PAGE })}>{label}</Text>
+    </Pressable>
   )
 }
 

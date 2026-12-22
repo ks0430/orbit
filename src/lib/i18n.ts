@@ -334,6 +334,9 @@ const en = {
     pdfPage: (i: number, n: number) => `Page ${i} / ${n}`,
     pdfOpening: "Opening…",
     pdfFailed: "Couldn't show this PDF here, so it opened in a new tab",
+    // the PDF page of its own (src/app/pdf.tsx, the Android app's in-app tab)
+    pdfPageFailed: "Couldn't show this PDF here. You can download it instead.",
+    pdfBadLink: "This link can't be opened here.",
   },
   // the Files tab (ui/FilesView)
   gallery: {
@@ -707,6 +710,8 @@ const zh: Strings = {
     pdfPage: (i, n) => `第 ${i} / ${n} 页`,
     pdfOpening: "正在打开…",
     pdfFailed: "无法在这里显示这个 PDF，已在新标签页中打开",
+    pdfPageFailed: "无法在这里显示这个 PDF，可以下载查看。",
+    pdfBadLink: "这个链接无法在这里打开。",
   },
   gallery: {
     kinds: { all: "全部", pictures: "图片", files: "文件" },
