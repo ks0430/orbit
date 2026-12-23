@@ -613,7 +613,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
         <Glass dark={th.dark} radius={compact ? 24 : 29} style={{ minHeight: compact ? 48 : 58, paddingLeft: compact ? 18 : 22, paddingRight: compact ? 5 : 7, paddingVertical: compact ? 5 : 7 }}>
           {anyAdds && (
             <Enter duration={160} layer={false} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingTop: compact ? 5 : 6, paddingBottom: 2 }}>
-              <Text style={font(400, 11.5, { color: th.sub, marginRight: 2 })}>{tr.adds}</Text>
+              {autoShown && <Text style={font(400, 11.5, { color: th.sub, marginRight: 2 })}>{tr.adds}</Text>}
               {chips}
             </Enter>
           )}
@@ -671,7 +671,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       )}
       {anyAdds && (
         <Enter duration={160} layer={false} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 6, paddingBottom: 7 }}>
-          <Text style={font(400, 13, { color: th.sub })}>{tr.adds}</Text>
+          {autoShown && <Text style={font(400, 13, { color: th.sub })}>{tr.adds}</Text>}
           {chips}
         </Enter>
       )}
