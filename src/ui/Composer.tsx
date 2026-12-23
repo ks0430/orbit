@@ -3,7 +3,7 @@ import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type 
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
-import { addLink, applyEdit, newLine, newLineTyped, pasteBlocks, pasteUrl, SLASH, slashAtCursor, slashEdit, slashFilter, toggleList, toggleMark, type Edit, type SlashKind } from "../lib/compose"
+import { addLink, applyEdit, isMark, newLine, newLineTyped, pasteBlocks, pasteUrl, SLASH, slashAtCursor, slashEdit, slashExact, slashFilter, slashMarkEdit, slashSpaceTyped, toggleList, toggleMark, type Edit, type SlashItem, type SlashMark } from "../lib/compose"
 import { CAN_ATTACH, pick as pickFiles, readyPickers } from "../lib/fileIO"
 import { hasFileStore } from "../lib/fileLinks"
 import { htmlToMd } from "../lib/htmlToMd"
@@ -15,7 +15,7 @@ import { pasteRaw, rememberCopy, typed, unmark } from "../lib/rawHash"
 import { inFence, isBareMarker, RAW } from "../lib/rich"
 import { useRichEditor } from "../lib/richPref"
 import { useStore } from "../lib/store"
-import { alpha, CARET, chipOn } from "../lib/themes"
+import { alpha, CARET, chipOn, statusOn } from "../lib/themes"
 import { AttachSheet, DropVeil, useFileDrop, usePasteFiles, type Attachments } from "./Attach"
 import { useDims } from "./compact"
 import { Enter } from "./Enter"
@@ -24,7 +24,7 @@ import { Glass } from "./Glass"
 import { Icon, Phase, type IconName } from "./Icon"
 import type { RichField } from "./RichField"
 import type { RichCaret, RichFieldHandle } from "./RichField.types"
-import { SLASH_HINT, SLASH_MAX_H, SLASH_W, SlashIcon, SlashList } from "./SlashMenu"
+import { SLASH_HINT, SLASH_MAX_H, SLASH_W, sepAfter, SlashIcon, SlashList } from "./SlashMenu"
 import { TagChip } from "./TagChip"
 import { useTheme } from "./ThemeProvider"
 import { useToast } from "./Toast"
@@ -51,8 +51,8 @@ const MAC = isWeb && typeof navigator !== "undefined" && /Mac|iP(hone|ad|od)/.te
 const KEEP_FOCUS = isWeb ? ({ onMouseDown: (e: any) => e.preventDefault(), tabIndex: -1 } as object) : null
 
 /** a "/" command is found by its name in either language */
-const SLASH_NAMES = Object.fromEntries(SLASH.map((s) => [s.kind, [STRINGS.en.slash[s.kind], STRINGS.zh.slash[s.kind]]])) as Record<SlashKind, string[]>
-const NONE: SlashKind[] = []
+const SLASH_NAMES = Object.fromEntries(SLASH.map((s) => [s.kind, [STRINGS.en.slash[s.kind], STRINGS.zh.slash[s.kind]]])) as Record<SlashItem, string[]>
+const NONE: SlashItem[] = []
 const COMPOSER = { dataSet: { composer: "1" } } as object
 /** the rich box before it has said where the cursor is */
 const NO_CARET: RichCaret = { before: "", after: "", collapsed: true, atom: true }
@@ -123,9 +123,18 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const adds = editing ? [] : autoTags.filter((t) => !skip.includes(t))
   const [skipMore, setSkipMore] = useState<{ status?: boolean; star?: boolean }>({})
   useEffect(() => setSkipMore({}), [autoStatus, autoStar])
-  const addStatus = editing || skipMore.status ? undefined : autoStatus
-  const addStar = !editing && !skipMore.star && !!autoStar
-  const anyAdds = adds.length > 0 || !!addStatus || addStar
+  // a status / Important picked with "/" (EV0-132): one status at a time, Important beside it; it wins over the filter's.
+  // Editing too: it is set on the note when it is saved (nothing picked = the note's own status stays)
+  const [mark, setMark] = useState<{ status?: Status; star?: boolean }>({})
+  useEffect(() => setMark({}), [editing])
+  const pickMark = (k: SlashMark) => setMark((m) => (k === "star" ? { ...m, star: true } : { ...m, status: k }))
+  const autoSt = editing || skipMore.status ? undefined : autoStatus
+  const autoSr = !editing && !skipMore.star && !!autoStar
+  const addStatus = mark.status ?? autoSt
+  const addStar = !!mark.star || autoSr
+  const autoShown = adds.length > 0 || (!!autoSt && !mark.status) || (autoSr && !mark.star)
+  const picked = !!mark.status || !!mark.star
+  const anyAdds = autoShown || picked
   // ---- files (web) ----
   const toast = useToast()
   const canAttach = CAN_ATTACH && !!attach
@@ -140,6 +149,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     onSend(adds, { status: addStatus, star: addStar })
     setSkip([])
     setSkipMore({})
+    setMark({})
   }
   // web: the browser's scrollHeight never drops below the current height, so measure at 0px each time
   // (otherwise the field grows with Enter but never shrinks back when lines are deleted)
@@ -235,6 +245,13 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       pending.current = { start: e.start, end: e.end }
       return onChange(applyEdit(value, e))
     }
+    // phones: "/done" and a space = Done picked (web keyboards: onKey, before the space goes in)
+    const sp = applying.current || composing ? null : slashSpaceTyped(value, next, SLASH_NAMES)
+    if (sp) {
+      pickMark(sp.mark)
+      pending.current = { start: sp.edit.start, end: sp.edit.end }
+      return onChange(applyEdit(next, sp.edit))
+    }
     const fix = applying.current ? null : typed(value, next)
     if (fix) pending.current = { start: fix.cursor, end: fix.cursor }
     onChange(fix ? fix.text : next)
@@ -246,7 +263,23 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     if (!isWeb) input.current?.focus()
   }
   const toggleFormats = () => { setFormats(!formats); prefs.set("formatRow", formats ? null : "1") }
-  const choose = (kind: SlashKind) => {
+  const choose = (kind: SlashItem) => {
+    if (isMark(kind)) {
+      // the "/word" goes, the mark waits as a chip above the words
+      if (rich) {
+        if (!slashAt) return
+        const gap = (slashAt.start === 0 || /\s/.test(rc.before[slashAt.start - 1])) && /^[ \t\u00a0]/.test(rc.after) ? 1 : 0
+        box.current?.replaceAround(rc.before.length - slashAt.start, gap, "")
+      } else {
+        const { text, start } = now()
+        const at = slashAtCursor(text, start)
+        if (!at) return
+        apply(text, slashMarkEdit(text, at.start, start))
+      }
+      pickMark(kind)
+      if (!isWeb) input.current?.focus()
+      return
+    }
     if (rich) { if (slashAt) box.current?.slash(kind, rc.before.length - slashAt.start); return }
     const { text, start } = now()
     const at = slashAtCursor(text, start)
@@ -254,8 +287,19 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     apply(text, slashEdit(text, at.start, start, kind))
     if (!isWeb) input.current?.focus()
   }
+  // the rich box on a touch screen (no usable key event): a space typed just after a mark's "/word" picks it
+  const richBefore = useRef("")
+  useEffect(() => {
+    const was = richBefore.current
+    richBefore.current = rc.before
+    if (!rich || composing || !rc.collapsed || rc.atom || !/[ \u00a0]$/.test(rc.before) || rc.before.slice(0, -1) !== was) return
+    const at = slashAtCursor(was, was.length), k = at && slashExact(at.query, SLASH_NAMES)
+    if (!at || !k) return
+    box.current?.replaceAround(rc.before.length - at.start, 0, "")
+    pickMark(k)
+  }, [rc]) // eslint-disable-line react-hooks/exhaustive-deps
   // phones with a keyboard: the pill the arrows are on stays in sight
-  const rowScroll = useRef<ScrollViewInstance>(null), pillX = useRef<Partial<Record<SlashKind, number>>>({})
+  const rowScroll = useRef<ScrollViewInstance>(null), pillX = useRef<Partial<Record<SlashItem, number>>>({})
   const onPill = keys && !list ? pills[on] : undefined
   useEffect(() => {
     const x = onPill && pillX.current[onPill]
@@ -382,24 +426,39 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const letter = (f: Format, k = 16) => (
     <Text selectable={false} style={f === "bold" ? inter(700, k, { color: th.ink }) : f === "italic" ? inter(500, k, { color: th.ink, fontStyle: "italic" }) : inter(500, k - 2.5, { color: th.ink })}>{f === "bold" ? "B" : f === "italic" ? "I" : "1."}</Text>
   )
-  const more = (key: "status" | "star", label: string, icon: IconName | Status) => (
-    <Pressable key={key} onPress={() => setSkipMore((x) => ({ ...x, [key]: true }))} accessibilityRole="button" accessibilityLabel={tr.skipAutoTag(label)} hitSlop={6} {...({ dataSet: { autoadd: key } } as object)}
-      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11, backgroundColor: alpha(th.ink, 0.07), opacity: pressed ? 0.45 : 1 }, NO_RING]}>
-      {icon === "todo" || icon === "doing" || icon === "done" ? <Phase r={4.5} f={STATUS_PHASE[icon]} color={th.ink} /> : <Icon name={icon} size={11} sw={1.8} color={th.ink} />}
-      <Text style={font(500, 12, { color: th.ink })}>{label}</Text>
-      <Icon name="close" size={10} color={th.sub} sw={2} />
-    </Pressable>
+  /** a status / Important this note gets: the filter's (`mine` = false) or one picked with "/" (in its own colour, outlined).
+   *  × leaves it off this note */
+  const more = (key: "status" | "star", label: string, icon: IconName | Status, mine = false) => {
+    const st = icon === "todo" || icon === "doing" || icon === "done" ? icon : null
+    const c = mine && st ? statusOn(st, th) : null
+    const off = () => { if (mine) setMark((m) => ({ ...m, [key]: undefined })); setSkipMore((x) => ({ ...x, [key]: true })) }
+    return (
+      <Pressable key={key} onPress={off} accessibilityRole="button" accessibilityLabel={mine ? tr.unmark(label) : tr.skipAutoTag(label)} hitSlop={6} {...({ dataSet: mine ? { mark: key } : { autoadd: key } } as object)}
+        style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11, opacity: pressed ? 0.45 : 1 },
+          mine ? { borderWidth: 1, borderColor: alpha(th.ink, th.dark ? 0.4 : 0.3), paddingHorizontal: 7 } : { backgroundColor: alpha(th.ink, 0.07) }, NO_RING]}>
+        {st ? <Phase r={4.5} f={STATUS_PHASE[st]} color={c?.moon ?? th.ink} ring={c?.moon} /> : <Icon name={mine && icon === "star" ? "starOn" : (icon as IconName)} size={11} sw={1.8} color={th.ink} />}
+        <Text style={font(500, 12, { color: c?.word ?? th.ink })}>{label}</Text>
+        <Icon name="close" size={10} color={th.sub} sw={2} />
+      </Pressable>
+    )
+  }
+  const extraChips = [addStatus && more("status", tr.status[addStatus], addStatus, !!mark.status), addStar && more("star", tr.important, "star", !!mark.star)].filter(Boolean)
+  /** picked with "/" and nothing from the filter: what happens on send, in words, after the chips */
+  const markHint = picked && !autoShown && (
+    <Text key="mark-hint" numberOfLines={1} style={font(400, compact ? 11.5 : 12, { color: th.sub, flexShrink: 1, marginLeft: 2 })}>
+      {tr.markedAs([mark.status && tr.status[mark.status], mark.star && tr.important].filter(Boolean).join(" · "), !!editing)}
+    </Text>
   )
-  const extraChips = [addStatus && more("status", tr.status[addStatus], addStatus), addStar && more("star", tr.important, "star")].filter(Boolean)
   const chips0 = adds.map((t) => (
     <Pressable key={t} onPress={() => setSkip((x) => [...x, t])} accessibilityRole="button" accessibilityLabel={tr.skipAutoTag(t)} hitSlop={6}
       style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
       <TagChip tag={t} on={th} size={13}>{(c) => <View style={{ marginLeft: 4, marginRight: -2 }}><Icon name="close" size={10} color={c} sw={2} /></View>}</TagChip>
     </Pressable>
   ))
-  const chips = [...extraChips, ...chips0]
+  const chips = [...extraChips, ...chips0, markHint]
   // "/" on phones: the commands as small pills in the row above the text (Classic: glass ones, like its other pills)
-  const pill = (k: SlashKind, i: number) => {
+  const pillCut = sepAfter(pills)
+  const pill = (k: SlashItem, i: number) => {
     const lit = keys && i === on
     const inner = (
       <>
@@ -408,14 +467,16 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
         <Text selectable={false} style={inter(400, 11.5, { color: th.sub })}>{SLASH_HINT[k]}</Text>
       </>
     )
-    return (
+    const sep = i === pillCut && <View key="sep" style={{ width: 1, height: 16, marginHorizontal: classic ? 1 : 2, backgroundColor: alpha(th.ink, th.dark ? 0.25 : 0.18) }} />
+    return [
       <Pressable key={k} onPress={() => choose(k)} onLayout={(e) => { pillX.current[k] = e.nativeEvent.layout.x }} accessibilityRole="button" accessibilityLabel={tr.slash[k]} aria-selected={lit}
         hitSlop={{ top: 8, bottom: 8, left: 3, right: 3 }} {...KEEP_FOCUS} style={({ pressed }) => [{ opacity: pressed ? 0.5 : 1 }, NO_RING]}>
         {classic
           ? <Glass dark={th.dark} radius={14} style={[{ flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingHorizontal: 11 }, lit && { boxShadow: `0px 0px 0px 1px ${alpha(th.ink, 0.4)}` }]}>{inner}</Glass>
           : <View style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 24, borderRadius: 12, paddingHorizontal: 10, backgroundColor: lit ? alpha(th.ink, th.dark ? 0.3 : 0.17) : chipOn(undefined, th).fill }}>{inner}</View>}
-      </Pressable>
-    )
+      </Pressable>,
+      sep,
+    ]
   }
   // after the tag pills: how a new tag is made (words, not a button). Classic's row stands on the page, not on the pill.
   // Phones: it keeps the row's end while the pills scroll, or it would be out of sight behind them
@@ -443,6 +504,11 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
     // a #tag being typed: Tab fills in the first one offered (the only one, when one matches) instead of leaving the box
     if (ne.key === "Tab" && !ne.shiftKey && !ne.altKey && !ne.metaKey && !ne.ctrlKey && typing && sugg.length > 0) {
       e.preventDefault?.(); e.stopPropagation?.(); pick(sugg[0]); return true
+    }
+    // "/done" and a space: Done is picked, the "/done" goes (the space never goes in)
+    if (slash && shut !== slash.start && ne.key === " " && !mod && !ne.altKey) {
+      const k = slashExact(slash.query, SLASH_NAMES)
+      if (k) { e.preventDefault?.(); e.stopPropagation?.(); choose(k); return true }
     }
     // the "/" commands: Esc closes them (and nothing else); ↑ ↓ move, Enter or Tab picks instead of sending
     if (slash && cmds.length > 0 && (menu.length > 0 || pills.length > 0)) {

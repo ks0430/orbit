@@ -377,7 +377,7 @@ const en = {
   send: "Send",
   format: { toggle: "Formatting", bold: "Bold", italic: "Italic", bullet: "Bullet list", number: "Numbered list", check: "Checklist", link: "Link" },
   // "/" in the writing box, and making a new tag
-  slash: { title: "Title", bullet: "Bullet list", number: "Numbered list", check: "Checklist", quote: "Quote", code: "Code block", divider: "Divider", bold: "Bold", italic: "Italic", link: "Link" },
+  slash: { todo: "To do", doing: "Doing", done: "Done", star: "Important", title: "Title", bullet: "Bullet list", number: "Numbered list", check: "Checklist", quote: "Quote", code: "Code block", divider: "Divider", bold: "Bold", italic: "Italic", link: "Link" },
   slashMenu: "Formats",
   newTagOr: "or type a new name",
   newTagType: "type a name for a new tag",
@@ -440,6 +440,9 @@ const en = {
   },
   adds: "adds",
   skipAutoTag: (t: string) => `Don't add ${t} to this note`,
+  // a status / Important picked with "/" (EV0-132)
+  markedAs: (s: string, editing: boolean) => `${editing ? "Saves" : "Sends"} as ${s} · tap × to take it off`,
+  unmark: (s: string) => `Take ${s} off this note`,
   nOfM: (n: number, m: number) => `${n} of ${m} notes`,
   nSessions: (n: number) => `${n} ${n === 1 ? "session" : "sessions"}`,
   // recap
@@ -748,7 +751,7 @@ const zh: Strings = {
   save: "保存",
   send: "发送",
   format: { toggle: "格式", bold: "加粗", italic: "斜体", bullet: "项目符号", number: "编号列表", check: "待办清单", link: "链接" },
-  slash: { title: "标题", bullet: "项目符号", number: "编号列表", check: "待办清单", quote: "引用", code: "代码块", divider: "分割线", bold: "加粗", italic: "斜体", link: "链接" },
+  slash: { todo: "待办", doing: "进行中", done: "完成", star: "重要", title: "标题", bullet: "项目符号", number: "编号列表", check: "待办清单", quote: "引用", code: "代码块", divider: "分割线", bold: "加粗", italic: "斜体", link: "链接" },
   slashMenu: "格式",
   newTagOr: "或直接输入新名字",
   newTagType: "直接输入新标签的名字",
@@ -808,6 +811,8 @@ const zh: Strings = {
   },
   adds: "会加上",
   skipAutoTag: (t: string) => `这条不加 ${t}`,
+  markedAs: (s: string, editing: boolean) => `${editing ? "保存" : "发送"}时标为「${s}」· 点 × 取消`,
+  unmark: (s: string) => `这条不标「${s}」`,
   nOfM: (n: number, m: number) => `${m} 条中的 ${n} 条`,
   nSessions: (n) => `${n} 段`,
   thoughts: (n) => `${n} 条念头`,

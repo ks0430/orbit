@@ -209,12 +209,20 @@ export function divider(text: string, start: number, end: number): Edit {
 
 // ---- "/" commands ----
 export type SlashKind = "title" | "bullet" | "number" | "check" | "quote" | "code" | "divider" | "bold" | "italic" | "link"
-/** in the menu's order: what each one types (shown in grey) and other words that find it */
-export const SLASH: readonly { kind: SlashKind; hint: string; keys: readonly string[] }[] = [
+/** the commands that mark the note instead of formatting its words: a status (To do · Doing · Done) or Important */
+export type SlashMark = "todo" | "doing" | "done" | "star"
+export type SlashItem = SlashMark | SlashKind
+export const isMark = (k: SlashItem): k is SlashMark => k === "todo" || k === "doing" || k === "done" || k === "star"
+/** in the menu's order (the marks first): what each one types (shown in grey) and other words that find it */
+export const SLASH: readonly { kind: SlashItem; hint: string; keys: readonly string[] }[] = [
+  { kind: "todo", hint: "/todo", keys: ["todo", "to-do"] },
+  { kind: "doing", hint: "/doing", keys: ["doing", "progress", "wip"] },
+  { kind: "done", hint: "/done", keys: ["done", "finished", "complete"] },
+  { kind: "star", hint: "/star", keys: ["star", "important", "imp"] },
   { kind: "title", hint: "#", keys: ["h1", "heading", "header", "#"] },
   { kind: "bullet", hint: "-", keys: ["ul", "list", "-", "无序列表", "列表"] },
   { kind: "number", hint: "1.", keys: ["ol", "list", "1", "1.", "有序列表"] },
-  { kind: "check", hint: "[ ]", keys: ["todo", "task", "checkbox", "list", "[]", "任务", "清单"] },
+  { kind: "check", hint: "[ ]", keys: ["todo", "task", "checkbox", "check", "list", "[]", "任务", "清单"] },
   { kind: "quote", hint: ">", keys: ["blockquote", ">"] },
   { kind: "code", hint: "```", keys: ["pre", "```", "`"] },
   { kind: "divider", hint: "---", keys: ["hr", "line", "rule", "---", "-", "分隔线", "横线"] },
@@ -222,6 +230,7 @@ export const SLASH: readonly { kind: SlashKind; hint: string; keys: readonly str
   { kind: "italic", hint: "*", keys: ["i", "em", "*"] },
   { kind: "link", hint: "[ ]( )", keys: ["url", "http", "网址"] },
 ]
+const STATUSES = new Set<SlashItem>(["todo", "doing", "done"])
 
 /** the "/word" being typed at the cursor, if any: {start: the slash, query: the letters after it}. Only at the start of a
  *  line or after a space ("and/or", "https://a/b" are not commands), never in code, a link or a URL */
@@ -236,8 +245,9 @@ export function slashAtCursor(text: string, cursor: number): { start: number; qu
 }
 
 /** the commands a query finds, the best first: an exact name or keyword, then names that start with it, then a word of
- *  the name or a keyword that does (Chinese: anywhere in the name). `names` = each command's name in every language */
-export function slashFilter(query: string, names: Record<SlashKind, readonly string[]>): SlashKind[] {
+ *  the name or a keyword that does (Chinese: anywhere in the name). The statuses found stay together, in their own
+ *  order ("/do": To do · Doing · Done), where the best of them ranks. `names` = each command's name in every language */
+export function slashFilter(query: string, names: Record<SlashItem, readonly string[]>): SlashItem[] {
   const q = query.toLowerCase()
   if (!q) return SLASH.map((s) => s.kind)
   const ascii = /^[\x00-\x7f]*$/.test(q)
@@ -248,7 +258,37 @@ export function slashFilter(query: string, names: Record<SlashKind, readonly str
     if (s.keys.some((k) => k.startsWith(q)) || ns.some((n) => (ascii ? n.split(/\s+/).some((w) => w.startsWith(q)) : n.includes(q)))) return 2
     return -1
   }
-  return SLASH.map((s, i) => ({ kind: s.kind, r: rank(s), i })).filter((x) => x.r >= 0).sort((x, y) => x.r - y.r || x.i - y.i).map((x) => x.kind)
+  const found = SLASH.map((s, i) => ({ kind: s.kind, r: rank(s), i })).filter((x) => x.r >= 0)
+  const best = Math.min(...found.filter((x) => STATUSES.has(x.kind)).map((x) => x.r))
+  for (const x of found) if (STATUSES.has(x.kind)) x.r = best
+  return found.sort((x, y) => x.r - y.r || x.i - y.i).map((x) => x.kind)
+}
+
+/** the mark whose own word this is ("done", "完成", "imp"…): typed in full and followed by a space, it is picked */
+export function slashExact(query: string, names: Record<SlashItem, readonly string[]>): SlashMark | null {
+  const q = query.toLowerCase()
+  if (!q) return null
+  const s = SLASH.find((x) => isMark(x.kind) && (x.keys.includes(q) || names[x.kind].some((n) => n.toLowerCase() === q)))
+  return s ? (s.kind as SlashMark) : null
+}
+
+/** a mark picked: the "/word" (start…cursor) goes, and a space after it when there is one before it as well */
+export function slashMarkEdit(text: string, start: number, cursor: number): Edit {
+  const gap = (start === 0 || /\s/.test(text[start - 1])) && /[ \t\u00a0]/.test(text[cursor] ?? "") ? 1 : 0
+  return { from: start, to: cursor + gap, insert: "", start, end: start }
+}
+
+/** phones (no usable key event): was this change a space typed just after a mark's whole "/word"? then the mark and the
+ *  edit that takes the "/word " away again, on `next` */
+export function slashSpaceTyped(prev: string, next: string, names: Record<SlashItem, readonly string[]>): { mark: SlashMark; edit: Edit } | null {
+  if (next.length !== prev.length + 1) return null
+  let i = 0
+  while (i < prev.length && prev[i] === next[i]) i++
+  if (!/[ \u00a0]/.test(next[i]) || next.slice(i + 1) !== prev.slice(i)) return null
+  const at = slashAtCursor(prev, i)
+  const mark = at && slashExact(at.query, names)
+  if (!at || !mark) return null
+  return { mark, edit: { from: at.start, to: i + 1, insert: "", start: at.start, end: at.start } }
 }
 
 /** pick a command: the "/word" (start…cursor) goes and the format is put there, as one edit of the text as it is */

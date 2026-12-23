@@ -56,8 +56,9 @@ type Ctx = {
   /** `files` = what is attached to it (lib/files.ts); `day` = a day to come: the note is written for that day (it stands
    *  at its start, without a clock time) */
   add(body: string, files?: NoteFile[], day?: number, extra?: { status?: Status; star?: boolean }): Note
-  /** new words, and (when given) the files it has from now on: [] takes them all off, undefined leaves them */
-  edit(id: string, body: string, files?: NoteFile[]): () => void
+  /** new words, and (when given) the files it has from now on: [] takes them all off, undefined leaves them. `extra`: a
+   *  status / Important picked while editing ("/done"), set in the same step; nothing given leaves the note's own */
+  edit(id: string, body: string, files?: NoteFile[], extra?: { status?: Status; star?: boolean }): () => void
   remove(id: string): () => void
   /** one batched soft delete; the undo restores them all */
   removeMany(ids: string[]): () => void
@@ -339,13 +340,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return n
   }, [write])
 
-  const edit = useCallback((id: string, body: string, files?: NoteFile[]) => {
+  const edit = useCallback((id: string, body: string, files?: NoteFile[], extra?: { status?: Status; star?: boolean }) => {
     const n = get(id)
     if (!n) return () => {}
     const { files: had, ...rest } = n
     const keep = files === undefined ? had : files
-    if (n.body === body && sameFiles(had, keep)) return () => {}
-    return write([noteRow({ ...rest, body, ...(keep?.length ? { files: keep } : {}), updated: Date.now() })])
+    const status = extra?.status && extra.status !== n.status ? extra.status : undefined
+    const star = !!extra?.star && !n.star
+    if (n.body === body && sameFiles(had, keep) && !status && !star) return () => {}
+    const t = Date.now()
+    let next: Note = { ...rest, body, ...(keep?.length ? { files: keep } : {}), updated: t }
+    if (star) next = withStar(next, true, t)
+    if (!status) return write([noteRow(next)])
+    // a repeating note set to Done makes its next one in the same step, as setStatus does
+    const notes = n.repeat ? Object.values(rowsRef.current).filter((r) => r.kind === "note").map((r) => r.data as Note) : []
+    return write(statusRows(n, withStatus(next, status, t), notes, t).map(noteRow))
   }, [write])
 
   const remove = useCallback((id: string) => {

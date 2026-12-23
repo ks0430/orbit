@@ -317,7 +317,7 @@ export default function Timeline() {
     const body = withAutoTags(tidyDraft(words), editing ? [] : extra).trimStart()
     if (!words.trim() && !files.length) return // a note may be files alone
     if (editing) {
-      const undo = s.edit(editing.id, body, files)
+      const undo = s.edit(editing.id, body, files, more) // a status / Important picked with "/" (EV0-132)
       att.restore()
       setEditing(null)
       draft.set("")

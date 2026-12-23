@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addLink, applyEdit, codeBlock, divider, newLine, newLineTyped, pasteBlocks, pasteUrl, SLASH, slashAtCursor, slashEdit, slashFilter, tidyDraft, toggleBlock, toggleList, toggleMark, type Edit, type SlashKind } from "./compose"
+import { addLink, applyEdit, codeBlock, divider, newLine, newLineTyped, pasteBlocks, pasteUrl, SLASH, slashAtCursor, slashEdit, slashExact, slashFilter, slashMarkEdit, slashSpaceTyped, tidyDraft, toggleBlock, toggleList, toggleMark, type Edit, type SlashItem, type SlashKind } from "./compose"
 import { STRINGS } from "./i18n"
 import { parseRich } from "./rich"
 
@@ -189,10 +189,10 @@ describe("/ commands", () => {
     expect(sl("```\na\n```\n/|")).toEqual({ start: 10, query: "" })
   })
 
-  const names = Object.fromEntries(SLASH.map((s) => [s.kind, [STRINGS.en.slash[s.kind], STRINGS.zh.slash[s.kind]]])) as Record<SlashKind, string[]>
+  const names = Object.fromEntries(SLASH.map((s) => [s.kind, [STRINGS.en.slash[s.kind], STRINGS.zh.slash[s.kind]]])) as Record<SlashItem, string[]>
   const find = (q: string) => slashFilter(q, names)
   it("lists every command in order", () => {
-    expect(find("")).toEqual(["title", "bullet", "number", "check", "quote", "code", "divider", "bold", "italic", "link"])
+    expect(find("")).toEqual(["todo", "doing", "done", "star", "title", "bullet", "number", "check", "quote", "code", "divider", "bold", "italic", "link"])
     expect(SLASH.map((s) => s.kind)).toEqual(find(""))
   })
   it("filters by the English name", () => {
@@ -200,7 +200,7 @@ describe("/ commands", () => {
     expect(find("CHE")).toEqual(["check"])
     expect(find("ti")).toEqual(["title"])
     expect(find("q")).toEqual(["quote"])
-    expect(find("c")).toEqual(["check", "code"])
+    expect(find("c")).toEqual(["check", "code", "done"])
     expect(find("div")).toEqual(["divider"])
     expect(find("num")).toEqual(["number"])
     expect(find("bulletl")).toEqual(["bullet"])
@@ -210,7 +210,8 @@ describe("/ commands", () => {
   })
   it("filters by the Chinese name", () => {
     expect(find("标题")).toEqual(["title"])
-    expect(find("待办")).toEqual(["check"])
+    expect(find("待办")).toEqual(["todo", "check"])
+    expect(find("清单")).toEqual(["check"])
     expect(find("列表")).toEqual(["bullet", "number"])
     expect(find("引")).toEqual(["quote"])
     expect(find("代码")).toEqual(["code"])
@@ -221,15 +222,74 @@ describe("/ commands", () => {
   })
   it("knows the obvious short words, an exact one first", () => {
     expect(find("h1")).toEqual(["title"])
-    expect(find("todo")).toEqual(["check"])
+    expect(find("todo")).toEqual(["todo", "check"])
     expect(find("ul")).toEqual(["bullet"])
     expect(find("ol")).toEqual(["number"])
     expect(find("hr")).toEqual(["divider"])
     expect(find("b")[0]).toBe("bold")
     expect(find("b")).toContain("bullet")
-    expect(find("i")).toEqual(["italic"])
+    expect(find("i")).toEqual(["italic", "star"])
     expect(find("url")).toEqual(["link"])
     expect(find("---")).toEqual(["divider"])
+  })
+  it("statuses and Important (EV0-132)", () => {
+    expect(find("do")).toEqual(["todo", "doing", "done"])
+    expect(find("d")).toEqual(["todo", "doing", "done", "divider"])
+    expect(find("done")).toEqual(["done"])
+    expect(find("doing")).toEqual(["doing"])
+    expect(find("wip")).toEqual(["doing"])
+    expect(find("progress")).toEqual(["doing"])
+    expect(find("finished")).toEqual(["done"])
+    expect(find("complete")).toEqual(["done"])
+    expect(find("star")).toEqual(["star"])
+    expect(find("imp")).toEqual(["star"])
+    expect(find("important")).toEqual(["star"])
+    expect(find("进行")).toEqual(["doing"])
+    expect(find("完成")).toEqual(["done"])
+    expect(find("重要")).toEqual(["star"])
+    // the checklist stays easy to reach
+    expect(find("check")[0]).toBe("check")
+    expect(find("list")).toContain("check")
+    expect(find("[]")).toEqual(["check"])
+  })
+  it("knows a mark's whole word", () => {
+    const ex = (q: string) => slashExact(q, names)
+    expect(ex("todo")).toBe("todo")
+    expect(ex("TODO")).toBe("todo")
+    expect(ex("to do")).toBe("todo")
+    expect(ex("done")).toBe("done")
+    expect(ex("wip")).toBe("doing")
+    expect(ex("imp")).toBe("star")
+    expect(ex("完成")).toBe("done")
+    expect(ex("待办")).toBe("todo")
+    expect(ex("重要")).toBe("star")
+    for (const q of ["", "do", "don", "check", "h1", "b", "待"]) expect(ex(q), q).toBeNull()
+  })
+  it("a picked mark takes the /word away", () => {
+    const { t, a } = at("Pay the water bill /do|"), sl = slashAtCursor(t, a)!
+    expect(out(t, slashMarkEdit(t, sl.start, a))).toBe("Pay the water bill |")
+    const m = at("a /done| b")
+    expect(out(m.t, slashMarkEdit(m.t, 2, m.a))).toBe("a |b")
+    const z = at("/todo| buy milk")
+    expect(out(z.t, slashMarkEdit(z.t, 0, z.a))).toBe("|buy milk")
+    const y = at("x/a /st|ar")
+    expect(out(y.t, slashMarkEdit(y.t, 4, y.a))).toBe("x/a |ar")
+  })
+  it("a space typed after a mark's whole /word picks it (phones)", () => {
+    const sp = (prev: string, next: string) => slashSpaceTyped(prev, next, names)
+    const r = sp("Pay the water bill /done", "Pay the water bill /done ")!
+    expect(r.mark).toBe("done")
+    expect(applyEdit("Pay the water bill /done ", r.edit)).toBe("Pay the water bill ")
+    expect(r.edit.start).toBe(19)
+    const m = sp("/todo\nmore", "/todo \nmore")!
+    expect(m.mark).toBe("todo")
+    expect(applyEdit("/todo \nmore", m.edit)).toBe("\nmore")
+    expect(sp("a /完成", "a /完成 ")!.mark).toBe("done")
+    expect(sp("a /star", "a /star\u00a0")!.mark).toBe("star")
+    for (const [p, n] of [["a /do", "a /do "], ["a /done", "a /doneX"], ["a /check", "a /check "], ["a/done", "a/done "], ["```\n/done", "```\n/done "],
+      ["`x /done", "`x /done "], ["[a /done](https://x.y)", "[a /done ](https://x.y)"], ["see https://x.y/done", "see https://x.y/done "], ["a /done", "a /done  "]]) {
+      expect(sp(p, n), p).toBeNull()
+    }
   })
   it("nothing for other words", () => {
     for (const q of ["x", "zzz", "usr", "checklists", "。"]) expect(find(q), q).toEqual([])
