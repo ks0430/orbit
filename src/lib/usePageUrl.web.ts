@@ -45,7 +45,10 @@ export function usePageUrl(p: PageUrl): (month: number | null) => void {
     const { now, today, panel, views } = last.current
     const q = encodePage(m.aim == null ? now : { ...now, month: m.aim }, today), key = pageQuery(q), chosen = chosenNow()
     const gone = m.saved != null && !views.includes(m.saved)
-    const acted = chosen !== m.chosen && Date.now() > m.quietTill && !gone
+    // the first write is always the landing, however late it comes (a slow device): never a step; the quiet starts again
+    const first = m.chosen === ""
+    if (first) m.quietTill = Date.now() + LANDING
+    const acted = !first && chosen !== m.chosen && Date.now() > m.quietTill && !gone
     m.chosen = chosen
     m.saved = now.saved
     const before = m.key
