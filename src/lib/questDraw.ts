@@ -138,6 +138,42 @@ export function drawMap(b: Book, cam: Cam, w: number, h: number, look: MapLook, 
   return { w, h, under: g.take((k) => !k.startsWith("t")).sort(order), icons, over: g.take((k) => k.startsWith("t")).sort(order), glows, runs }
 }
 
+// ---- when it is drawn anew ----
+export type Room = { w: number; h: number; /** how much is drawn beyond the window on each side, as a part of it */ pad: number }
+/** the room around the window: 0.3, less where the drawing (w × h at `density`) would be too big a picture */
+export const padFor = (w: number, h: number, density: number, most = 24e6) => Math.max(0.1, Math.min(0.3, (Math.sqrt(most / (w * h * density * density)) - 1) / 2))
+/** the drawing's size. An even number of px more than the window, so it lies on whole px around it */
+export const drawnSize = (r: Room) => ({ w: r.w + 2 * Math.round(r.w * r.pad), h: r.h + 2 * Math.round(r.h * r.pad) })
+/** the window has used up `part` of the room around the drawing made for `d`, or that drawing has grown soft */
+export function past(d: Cam, c: Cam, r: Room, part: number): boolean {
+  "worklet"
+  const k = c.z / d.z, far = 0.5 + r.pad * part
+  return k > 2.2 || r.w / 2 / k + Math.abs(c.x - d.x) * d.z > r.w * far || r.h / 2 / k + Math.abs(c.y - d.y) * d.z > r.h * far
+}
+/** while it moves a new drawing is begun here, before its edge is in sight */
+export const SOON = 0.7
+const alike = (d: Cam, c: Cam) => Math.abs(d.z / c.z - 1) < 0.002
+/** the map rests at `c`: the drawing made for `d` still does, if it is as sharp and has room left for the next drag */
+export const serves = (d: Cam, c: Cam, r: Room) => alike(d, c) && !past(d, { ...c, z: d.z }, r, 0.6)
+/** where the map rests so that the drawing lies on whole px of the screen, and is sharp */
+export function onPixels(d: Cam, c: Cam, density: number): Cam {
+  const k = d.z * density, by = (v: number) => Math.round(v * k) / k
+  return { x: d.x + by(c.x - d.x), y: d.y + by(c.y - d.y), z: d.z }
+}
+/** the place to draw for while the map moves: where it is going, if that drawing has the window in it already; else a little
+ *  ahead of it, the way it came from the last one */
+export function drawAhead(d: Cam, c: Cam, r: Room, goal: Cam | null): Cam {
+  if (goal && !past(goal, c, r, SOON)) return goal
+  const lead = (by: number, side: number) => Math.max(-1, Math.min(1, (by * c.z) / (side * r.pad))) * ((side * r.pad) / 2 / c.z)
+  return { x: c.x + lead(c.x - d.x, r.w), y: c.y + lead(c.y - d.y, r.h), z: c.z }
+}
+/** about how far a flick rolls on, in px: what withDecay makes of its speed (px a second). Reanimated slows it by the whole
+ *  time since the start at every frame, so it ends like a bell curve, not like an exponential */
+export function rollsOn(speed: number, deceleration: number): number {
+  "worklet"
+  return (speed / 2000) * Math.sqrt((2 * Math.PI * (1000 / 60)) / (0.1 * (1 - deceleration)))
+}
+
 // ---- the sky ----
 const rnd = (s: number) => { const x = Math.sin(s * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) }
 /** a tile of stars, by brightness; drawn 2 × 2 so it can move on for ever */
@@ -150,7 +186,7 @@ export function stars(n: number, w: number, h: number, seed: number): { o: numbe
   return d.map((x, i) => ({ o: [0.25, 0.39, 0.53][i], d: x }))
 }
 /** the soft colour behind the areas (grid units). Neighbours of one colour share a cloud: two over each other would shine */
-type Cloud = { color: AreaColor; x: number; y: number; rx: number; ry: number }
+export type Cloud = { color: AreaColor; x: number; y: number; rx: number; ry: number }
 export function clouds(b: Book): Cloud[] {
   const out: Cloud[] = []
   for (const a of b.areas) {
