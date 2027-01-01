@@ -243,7 +243,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         for (const s of res.changes) {
           const k = `${s.kind}:${s.id}`
           const local = cur[k]
-          if (local && local.data.updated >= s.updated) continue
+          if (local && (local.data.updated > s.updated || (local.data.updated === s.updated && s.kind !== "view"))) continue // a view of the same age: mergeView
           const { kind, id, ...data } = s
           if (kind === "note" && data.files) data.files = cleanFiles(data.files)
           if (kind === "note") changed.push({ kind, id, data: { id, ...data }, dirty: false })

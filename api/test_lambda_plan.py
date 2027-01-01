@@ -28,6 +28,10 @@ class _Table:
             raise _Failed()
         self.items[(Item["pk"], Item["sk"])] = dict(Item)
 
+    def get_item(self, Key):
+        i = self.items.get((Key["pk"], Key["sk"]))
+        return {"Item": dict(i)} if i else {}
+
     def query(self, **kw):
         pk = kw["KeyConditionExpression"]
         return {"Items": [dict(i) for (p, _), i in sorted(self.items.items()) if p == pk]}

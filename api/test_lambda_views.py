@@ -37,6 +37,45 @@ class CleanView(unittest.TestCase):
         self.assertNotIn("filter", api._clean("note", {"kind": "note", "id": "a", "body": "x", "created": 1, "updated": 2, "filter": {}, "span": "day"}))
 
 
+class Chats(unittest.TestCase):
+    """EV0-142: a chat = a view with a picture and a pin"""
+    FILE = {"id": "0f8fad5b-d9cb-469f-a165-70867728950e", "name": "me.jpg", "type": "image/jpeg", "size": 1000, "w": 10, "h": 10, "thumb": True}
+
+    def setUp(self):
+        TABLE.items.clear()
+
+    def sync(self, changes, since=0):
+        return json.loads(api.sync("user#1", {"since": since, "changes": changes})["body"])
+
+    def view(self):
+        return self.sync([])["changes"][0]
+
+    def test_picture_and_pin_are_cleaned(self):
+        c = lambda **k: api._clean("view", {**VIEW, **k})
+        self.assertEqual(c(picture={"emoji": "🏠", "color": "#f3e0ce", "x": 1}, pinned=True)["picture"], {"emoji": "🏠", "color": "#F3E0CE"})
+        self.assertEqual(c(picture={"file": self.FILE})["picture"]["file"], self.FILE)
+        for bad in (None, "x", 3, [], {}, {"color": "red"}, {"emoji": 4}, {"file": {"id": "../x"}}):
+            self.assertIsNone(c(picture=bad)["picture"], bad)
+        for bad in (None, 1, "true"):
+            self.assertNotIn("pinned", c(pinned=bad), bad)
+        self.assertNotIn("picture", c())
+
+    def test_they_reach_another_device(self):
+        self.sync([{**VIEW, "picture": {"emoji": "🏠"}, "pinned": True}])
+        self.assertEqual((self.view()["picture"], self.view()["pinned"]), ({"emoji": "🏠"}, True))
+
+    def test_an_older_app_does_not_take_them_off(self):
+        self.sync([{**VIEW, "picture": {"emoji": "🏠"}, "pinned": True}])
+        res = self.sync([{**VIEW, "name": "New", "updated": 3000}])
+        self.assertEqual(res["changes"][0]["picture"], {"emoji": "🏠"})
+        self.assertEqual((self.view()["name"], self.view()["picture"], self.view()["pinned"]), ("New", {"emoji": "🏠"}, True))
+
+    def test_taking_them_off_is_kept(self):
+        self.sync([{**VIEW, "picture": {"emoji": "🏠"}, "pinned": True}])
+        self.sync([{**VIEW, "picture": None, "pinned": False, "updated": 3000}])
+        self.assertEqual((self.view()["picture"], self.view()["pinned"]), (None, False))
+
+
 class SyncViews(unittest.TestCase):
     def setUp(self):
         TABLE.items.clear()

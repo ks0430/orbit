@@ -135,6 +135,9 @@ export function mergeView(local: View | undefined, id: string, remote: unknown):
   const v = cleanView(id, remote)
   if (!v) return null
   if (!local) return v
+  // our own version back from the server, with a picture or pin set on another device that this one had not heard of
+  if (local.updated === v.updated && !local.deleted && ((local.picture === undefined && v.picture !== undefined) || (local.pinned === undefined && v.pinned !== undefined)))
+    return { ...local, picture: local.picture === undefined ? v.picture : local.picture, pinned: local.pinned ?? v.pinned }
   if (local.updated >= v.updated) return null
   if (v.picture === undefined && local.picture !== undefined) v.picture = local.picture
   if (v.pinned === undefined && local.pinned !== undefined) v.pinned = local.pinned

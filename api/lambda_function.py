@@ -87,7 +87,7 @@ FILES_BUCKET = os.environ.get("FILES_BUCKET", "")
 NOTE_FIELDS = {"body", "created", "updated", "deleted", "status", "at", "log", "files", "timed", "repeat", "star", "alert"}
 ALERTS = {"day", "1h", "1d", "1w"}
 TAG_FIELDS = {"state", "merged_into", "color", "updated", "deleted"}
-VIEW_FIELDS = {"name", "filter", "span", "order", "updated", "deleted"}
+VIEW_FIELDS = {"name", "filter", "span", "order", "picture", "pinned", "updated", "deleted"}
 MARK_FIELDS = {"name", "icon", "color", "from", "to", "yearly", "updated", "deleted"}
 DAY_FIELDS = {"crossed", "updated", "deleted"}
 KINDS = ("note", "tag", "view", "mark", "day")
@@ -239,8 +239,25 @@ def _view_filter(v):
     return {"tags": tags, "statuses": [s for s in VIEW_STATUSES if s in st], "star": v.get("star") is True}
 
 
+def _picture(v):
+    """a chat's picture (EV0-142) with only what we know: a photo from the file store, an emoji, a colour; None = none"""
+    v, out = v if isinstance(v, dict) else {}, {}
+    file, emoji = _files([v.get("file")]), _plain(v.get("emoji"), MAX_ICON)
+    if file:
+        out["file"] = file[0]
+    if emoji:
+        out["emoji"] = emoji
+    if _hex(v.get("color")):
+        out["color"] = v["color"].upper()
+    return out or None
+
+
 def _clean_view(c):
     out = {k: v for k, v in c.items() if k in VIEW_FIELDS}
+    if "picture" in out:  # None is said too: back to the picture it gets by itself
+        out["picture"] = _picture(out["picture"])
+    if not isinstance(out.get("pinned"), bool):
+        out.pop("pinned", None)
     out["name"] = str(out.get("name") or "").strip()[:MAX_VIEW_NAME]
     out["filter"] = _view_filter(out.get("filter"))
     if not isinstance(out.get("span"), str) or out["span"] not in SPANS:
@@ -483,6 +500,17 @@ def files_links(sub, body):
     return _json({"links": out, "expires": LINK_TTL})
 
 
+def _keep_chat(pk, sk, item):
+    """an app from before Chats leaves a view's picture and pin out: the stored ones stay. True = something was kept"""
+    missing = [k for k in ("picture", "pinned") if k not in item]
+    if item["deleted"] or not missing:
+        return False
+    old = TABLE.get_item(Key={"pk": pk, "sk": sk}).get("Item") or {}
+    kept = {k: old[k] for k in missing if k in old}
+    item.update(kept)
+    return bool(kept)
+
+
 def _put_newer(pk, sk, item):
     """write only if this version is newer than what is stored (last write wins)"""
     try:
@@ -531,9 +559,11 @@ def sync(pk, body):
         if kind == "mark" and not item["from"] and not item["deleted"]:  # a mark stands on a day
             continue
         item["updated"] = min(item["updated"], now + 60000)  # no notes from the far future
+        kept = kind == "view" and _keep_chat(pk, f"view#{id_}", item)
         if _put_newer(pk, f"{kind}#{id_}", item):
             accepted += 1
-            sent.add((kind, id_, item["updated"]))
+            if not kept:  # with what was kept it is news to the sender too
+                sent.add((kind, id_, item["updated"]))
     rows = [r for r in (_row(i) for i in _all(pk)) if r and int(r.get("updated", 0)) > since]
     rows = [r for r in rows if (r["kind"], r["id"], int(r["updated"])) not in sent]
     return _json({"now": now, "accepted": accepted, "changes": rows, "kinds": list(KINDS)})

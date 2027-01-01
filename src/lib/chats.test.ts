@@ -145,6 +145,10 @@ describe("the view's new fields", () => {
   it("one that says so takes them off; an older row changes nothing", () => {
     expect(mergeView(mine, "v", { ...old, updated: 9, picture: null, pinned: false })).toMatchObject({ picture: null, pinned: false })
     expect(mergeView(mine, "v", { ...old, updated: 5 })).toBeNull()
+    // our own version back, with what another device had set
+    const plain = cleanView("v", { ...old, updated: 9 })!
+    expect(mergeView(plain, "v", { ...old, updated: 9, picture: { emoji: "🏠" }, pinned: true })).toMatchObject({ picture: { emoji: "🏠" }, pinned: true })
+    expect(mergeView(plain, "v", { ...old, updated: 9 })).toBeNull()
   })
 })
 
