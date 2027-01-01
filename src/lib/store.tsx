@@ -8,7 +8,8 @@ import { AppState, Platform } from "react-native"
 import { config } from "./config"
 import { db } from "./db"
 import type { Row } from "./db.types"
-import { demoDays, demoMarks, demoNotes, demoViews } from "./demo"
+import { useChatsLook } from "./chatsPref"
+import { demoChats, demoDays, demoMarks, demoNotes, demoViews } from "./demo"
 import { cleanMark, crossedOn, fromServer, toggledDay, type DayMark, type DayState } from "./marks"
 import { seedDemoFiles } from "./fileIO"
 import { forgetEmailAlerts } from "./alertSettings"
@@ -55,7 +56,8 @@ type Ctx = {
   lastAdded: string | null
   /** `files` = what is attached to it (lib/files.ts); `day` = a day to come: the note is written for that day (it stands
    *  at its start, without a clock time) */
-  add(body: string, files?: NoteFile[], day?: number, extra?: { status?: Status; star?: boolean }): Note
+  /** `extra.plan` = its date, time, repeat and alert, set with it (one step to undo) */
+  add(body: string, files?: NoteFile[], day?: number, extra?: { status?: Status; star?: boolean; plan?: Plan }): Note
   /** new words, and (when given) the files it has from now on: [] takes them all off, undefined leaves them. `extra`: a
    *  status / Important picked while editing ("/done"), set in the same step; nothing given leaves the note's own */
   edit(id: string, body: string, files?: NoteFile[], extra?: { status?: Status; star?: boolean }): () => void
@@ -302,6 +304,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const views = useMemo(() => liveViews(Object.values(rows).filter((r) => r.kind === "view").map((r) => r.data as View)), [rows])
   const putViews = useCallback((vs: View[]) => { if (vs.length) put(vs.map((v) => ({ kind: "view", id: v.id, data: v, dirty: true }))) }, [put])
 
+  // the demo, with the Chats look on (or turned on): a few more notes and chats to look at (EV0-142), once
+  const chatsLook = useChatsLook(), moreDemo = useRef(false)
+  useEffect(() => {
+    if (mode !== "demo" || !chatsLook || moreDemo.current) return
+    moreDemo.current = true
+    const more = demoChats()
+    put([...more.notes.map((n): Row => ({ kind: "note", id: n.id, data: n, dirty: false })), ...more.views.map((v): Row => ({ kind: "view", id: v.id, data: v, dirty: false }))])
+  }, [mode, chatsLook, put])
+
   // ---- day marks ----
   const marks = useMemo(() => Object.values(rows).filter((r) => r.kind === "mark" && !r.data.deleted).map((r) => r.data as DayMark), [rows])
   const days = useMemo(() => {
@@ -329,11 +340,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const noteRow = (n: Note): Row => ({ kind: "note", id: n.id, data: n, dirty: true })
   const get = (id: string) => rowsRef.current[`note:${id}`]?.data as Note | undefined
 
-  const add = useCallback((body: string, files?: NoteFile[], day?: number, extra?: { status?: Status; star?: boolean }) => {
+  const add = useCallback((body: string, files?: NoteFile[], day?: number, extra?: { status?: Status; star?: boolean; plan?: Plan }) => {
     const t = Date.now()
     // a status / important from the filter in use comes with the note itself: one step to undo
     const made: Note = { id: newId(), body, created: t, updated: t, ...(files?.length ? { files } : {}), ...(extra?.status ? { status: extra.status } : {}), ...(extra?.star ? { star: true } : {}) }
-    const n = day != null ? onDay(made, day) : made
+    const n = extra?.plan ? withPlan(made, extra.plan, t) : day != null ? onDay(made, day) : made
     setLastAdded(n.id)
     setTimeout(() => setLastAdded((x) => (x === n.id ? null : x)), 1800) // only the slide-in + glow
     write([noteRow(n)])

@@ -9,6 +9,7 @@ import Animated, { Easing, useAnimatedStyle, useDerivedValue, withTiming } from 
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
 import { PHOTO_OK, removePhoto, savePhoto } from "../lib/photo"
+import { setChats, useChatsLook } from "../lib/chatsPref"
 import { RICH_OK, setRichEditor, useRichEditor } from "../lib/richPref"
 import { setTrayOpen, TRAY_OPENS, useTrayOpen } from "../lib/trayPref"
 import { BOX_PRESETS, BUBBLE_PRESETS, BUBBLE_STYLES, CHEMISTRY, ELEMENTS, PRESETS, SPACE, TILE, type BgMode, type ThemeId } from "../lib/themes"
@@ -121,6 +122,7 @@ export default function Appearance() {
   const [mixing, setMixing] = useState(ownBubble) // the bubbles' own colour picker is open
   useState(() => pageFrom("appearance")) // not in the title row: the page opened after it fades in where it stands
   const rich = useRichEditor()
+  const chats = useChatsLook() === true
   const trayOpen = useTrayOpen()
   const width = phone ? w - 2 * EDGE : aside ? Math.min(w, COLUMN_MAX) - 2 * EDGE - ASIDE : Math.min(w - 2 * EDGE, 560)
   const cols = phone ? 3 : 5, gap = 14, inset = th.classic ? (phone ? 8 : 28) : 0 // the panel around it all
@@ -251,6 +253,15 @@ export default function Appearance() {
           <Switch on={look.element} label={t.showElement} onPress={() => setLook({ element: !look.element })} />
         </View>
       </>}
+      {/* the Chats look (EV0-142): off until turned on */}
+      <Divider gap={20} />
+      <View {...({ dataSet: { chatslook: chats ? "on" : "off" } } as object)} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 34, gap: 16 }}>
+        <View style={{ flexShrink: 1 }}>
+          <Text style={cjk(400, 15.5, { color: th.ink })}>{t.chats.title}</Text>
+          <Text style={font(400, 12.5, { color: th.sub, marginTop: 3 })}>{t.chats.lookNote}</Text>
+        </View>
+        <Switch on={chats} label={t.chats.title} onPress={() => setChats(!chats)} />
+      </View>
       {/* web only: the writing box shows Markdown as it is typed (ui/RichField); off until turned on */}
       {RICH_OK && <>
         <Divider gap={20} />

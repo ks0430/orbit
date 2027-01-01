@@ -12,6 +12,7 @@ import { useEffect } from "react"
 import { Platform, View } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { SafeAreaProvider } from "react-native-safe-area-context"
+import { chatsOn } from "../lib/chatsPref"
 import { LangProvider } from "../lib/lang"
 import { StoreProvider, useStore } from "../lib/store"
 import { Alerts } from "../ui/Alerts"
@@ -22,6 +23,7 @@ import { DOCUMENT_CSS, ThemeProvider, useTheme } from "../ui/ThemeProvider"
 import { ToastProvider } from "../ui/Toast"
 import { FileViewer } from "../ui/FileViewer"
 import { PdfViewer } from "../ui/PdfViewer"
+import { RailBeside } from "../ui/chats/Rail"
 import { ViewSheets } from "../ui/ViewSheets"
 import { setPageBarDark } from "../ui/modalBar"
 
@@ -79,7 +81,7 @@ function useWebHead() {
 function usePreloadPages() {
   useEffect(() => {
     if (Platform.OS !== "web") return
-    const t = setTimeout(() => { import("./board"); import("./recap"); import("./review/[tag]"); import("./appearance") }, 1200)
+    const t = setTimeout(() => { import("./board"); import("./recap"); import("./review/[tag]"); import("./appearance"); if (chatsOn()) { import("./chats/_layout"); import("./chats/index"); import("./chats/[id]") } }, 1200)
     return () => clearTimeout(t)
   }, [])
 }
@@ -100,6 +102,7 @@ function Gate() {
       <StatusBar style={top ? "light" : "dark"} />
       <Alerts />
       <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: theme.page } }} />
+      <RailBeside />{/* web, the Chats look: the side bar beside the other pages */}
       <FileViewer />{/* one viewer for every page: Day, Files, a tag page */}
       <PdfViewer />{/* web: PDFs inside Orbit, over the pictures' viewer when opened from it */}
     </>

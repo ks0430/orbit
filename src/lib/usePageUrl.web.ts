@@ -5,6 +5,7 @@
  *  scroll: only when the parts of `now` change. */
 import { router, useFocusEffect, useNavigation } from "expo-router"
 import { useCallback, useEffect, useRef } from "react"
+import { chatsOn } from "./chatsPref"
 import { decodePage, encodePage, PAGE_KEYS, pageQuery, readQuery, saysPage, type Params, type UrlPage } from "./pageUrl"
 import type { PageUrl } from "./usePageUrl"
 import { addEntry, setEntry, setPage, stepBack, takeReturning, whenStill } from "./webHistory.web"
@@ -43,7 +44,7 @@ export function usePageUrl(p: PageUrl): (month: number | null) => void {
     m.timer = undefined
     if (!nav.isFocused() || location.pathname !== "/") return // under Appearance: when it is back in front
     const { now, today, panel, views } = last.current
-    const q = encodePage(m.aim == null ? now : { ...now, month: m.aim }, today), key = pageQuery(q), chosen = chosenNow()
+    const q = encodePage(m.aim == null ? now : { ...now, month: m.aim }, today, chatsOn()), key = pageQuery(q), chosen = chosenNow()
     const gone = m.saved != null && !views.includes(m.saved)
     // the first write is always the landing, however late it comes (a slow device): never a step; the quiet starts again
     const first = m.chosen === ""

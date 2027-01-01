@@ -35,9 +35,10 @@ const two = (n: number) => String(n).padStart(2, "0")
 const monthKey = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}` }
 
 /** every key of PAGE_KEYS, `undefined` where the default stands (so it also clears what was there) */
-export function encodePage(p: PageNow, today: number): Params {
+/** `sayDay`: Day is named too (the Chats look: a bare "/" opens the chats there, EV0-142) */
+export function encodePage(p: PageNow, today: number, sayDay = false): Params {
   const out: Params = Object.fromEntries(PAGE_KEYS.map((k) => [k, undefined]))
-  if (p.scope !== "day") out.scope = p.scope
+  if (p.scope !== "day" || sayDay) out.scope = p.scope
   if (p.scope === "month") { if (p.month !== monthStart(today)) out.date = monthKey(p.month) }
   else if (!dateless(p.scope) && !sameSpan(p.scope, p.date, today)) out.date = dayKey(p.date)
   if (p.scope === "day" && p.view !== "list") out.view = p.view

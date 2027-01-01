@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance, type ViewStyle } from "react-native"
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../lib/lang"
@@ -25,8 +25,9 @@ import { Icon, Phase, type IconName } from "./Icon"
 import type { RichField } from "./RichField"
 import type { RichCaret, RichFieldHandle } from "./RichField.types"
 import { SLASH_HINT, SLASH_MAX_H, SLASH_W, sepAfter, SlashIcon, SlashList } from "./SlashMenu"
+import { tip } from "./NoteTray"
 import { TagChip } from "./TagChip"
-import { useTheme } from "./ThemeProvider"
+import { OnTone, useTheme } from "./ThemeProvider"
 import { useToast } from "./Toast"
 import { cjk, EDGE, inter, NO_RING } from "./theme"
 import { KEYBOARD } from "../lib/keyboard"
@@ -65,7 +66,7 @@ const NO_CARET: RichCaret = { before: "", after: "", collapsed: true, atom: true
  *  Web: a paperclip at the left attaches files (phones: a sheet with Photos · Take a photo · File; wide screens: the
  *  file chooser), and so do a picture pasted into the box and files dropped on the page. They wait above the words
  *  (ui/Files: WaitingFiles) and the note is sent once they have all gone up; a note may be files alone. */
-export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [], autoStatus, autoStar, onUndo, attach }: {
+export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit, autoTags = [], autoStatus, autoStar, onUndo, attach, look, reminder, pad }: {
   value: string
   onChange: (s: string) => void
   /** extra: the filter's tags to append to this new note (minus the ones × removed for this message) */
@@ -83,11 +84,18 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   onUndo?: () => void
   /** the files chosen for this note (ui/Attach: useAttachments) */
   attach?: Attachments
+  /** a chat's writing box (EV0-142): "line" = the clip, one rounded line and the send button; "wide" = a box of two lines
+   *  with the tools under the words. What the chat gives a note by itself is not said again on every note */
+  look?: "line" | "wide"
+  /** the reminder this note gets: its words once it is set, a tap on the bell, × on its chip */
+  reminder?: { label: string | null; open: () => void; clear: () => void }
+  /** `look`: the margin at each side */
+  pad?: number
 }) {
   const bottom = useSafeAreaInsets().bottom
   const { phone: compact, short, w: winW, h: winH } = useDims()
   const page = useTheme(), { classic } = page
-  const th = classic ? { ...page, ...classic.panel } : page // the words stand on the pill
+  const th = classic ? { ...page, ...classic.panel } : look && page.bgMode === "photo" && page.surface !== "glass" ? { ...page, ...page.softTone } : page // the words stand on the pill
   const glass = th.surface === "glass"
   const [focused, setFocused] = useState(false)
   const { t: tr, font } = useT()
@@ -132,8 +140,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const autoSr = !editing && !skipMore.star && !!autoStar
   const addStatus = mark.status ?? autoSt
   const addStar = !!mark.star || autoSr
-  const autoShown = adds.length > 0 || (!!autoSt && !mark.status) || (autoSr && !mark.star)
-  const picked = !!mark.status || !!mark.star
+  const autoShown = !look && (adds.length > 0 || (!!autoSt && !mark.status) || (autoSr && !mark.star))
+  const picked = !!mark.status || !!mark.star || !!(!editing && reminder?.label)
   const anyAdds = autoShown || picked
   // ---- files (web) ----
   const toast = useToast()
@@ -442,14 +450,22 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       </Pressable>
     )
   }
-  const extraChips = [addStatus && more("status", tr.status[addStatus], addStatus, !!mark.status), addStar && more("star", tr.important, "star", !!mark.star)].filter(Boolean)
+  const bellChip = !editing && reminder?.label ? (
+    <Pressable key="bell" onPress={reminder.clear} accessibilityRole="button" accessibilityLabel={tr.chats.remindOff} hitSlop={6} {...({ dataSet: { mark: "bell" } } as object)}
+      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 7, borderRadius: 11, borderWidth: 1, borderColor: alpha(th.ink, th.dark ? 0.4 : 0.3), opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+      <Icon name="bell" size={11} sw={1.8} color={th.ink} />
+      <Text style={font(500, 12, { color: th.ink })}>{reminder.label}</Text>
+      <Icon name="close" size={10} color={th.sub} sw={2} />
+    </Pressable>
+  ) : null
+  const extraChips = [addStatus && (!look || !!mark.status) && more("status", tr.status[addStatus], addStatus, !!mark.status), addStar && (!look || !!mark.star) && more("star", tr.important, "star", !!mark.star), bellChip].filter(Boolean)
   /** picked with "/" and nothing from the filter: what happens on send, in words, after the chips */
-  const markHint = picked && !autoShown && (
+  const markHint = picked && !autoShown && !look && (
     <Text key="mark-hint" numberOfLines={1} style={font(400, compact ? 11.5 : 12, { color: th.sub, flexShrink: 1, marginLeft: 2 })}>
       {tr.markedAs([mark.status && tr.status[mark.status], mark.star && tr.important].filter(Boolean).join(" · "), !!editing)}
     </Text>
   )
-  const chips0 = adds.map((t) => (
+  const chips0 = (look ? [] : adds).map((t) => (
     <Pressable key={t} onPress={() => setSkip((x) => [...x, t])} accessibilityRole="button" accessibilityLabel={tr.skipAutoTag(t)} hitSlop={6}
       style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
       <TagChip tag={t} on={th} size={13}>{(c) => <View style={{ marginLeft: 4, marginRight: -2 }}><Icon name="close" size={10} color={c} sw={2} /></View>}</TagChip>
@@ -548,7 +564,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       onBlur={() => setFocused(false)}
       multiline
       onKeyPress={(e: any) => { onKey(e.nativeEvent, e) }}
-      style={[cjk(classic ? 300 : 400, 15, { color: th.ink, lineHeight: 22 }), { flex: 1, ...(Platform.OS === "web" ? { height: h } : NATIVE_H), marginBottom: !classic ? 7 : compact ? 8 : 11, paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]}
+      style={[cjk(classic ? 300 : 400, 15, { color: th.ink, lineHeight: 22 }), { flex: 1, ...(Platform.OS === "web" ? { height: h } : NATIVE_H), marginBottom: look ? 0 : !classic ? 7 : compact ? 8 : 11, paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0, outlineStyle: "none", backgroundColor: "transparent" } as any]}
       accessibilityLabel={tr.write}
     />
   )
@@ -561,7 +577,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       placeholderColor={classic && !th.dark && !classic.fill ? "#5D6575" : th.sub}
       label={tr.write}
       maxHeight={maxH}
-      marginBottom={!classic ? 7 : compact ? 8 : 11}
+      marginBottom={look ? 0 : !classic ? 7 : compact ? 8 : 11}
       tone={th}
       classic={classic}
       weight={classic ? 300 : 400}
@@ -574,6 +590,7 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       onBlur={() => setFocused(false)}
     />
   ) : plainField
+  if (look) return lookBox()
   // Classic: the big white pill with a round dark button, "Aa" always beside it; suggestions, the format buttons and
   // "Editing" are small glass pills above it
   if (classic) {
@@ -638,43 +655,8 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
   const padTop = short ? 10 : 13
   const body = (
     <>
-      {row && (
-        <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ flexDirection: "row", alignItems: "center", minHeight: 24, marginBottom: 9, gap: 14 }}>
-          {editing && (
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Text style={font(600, 13, { color: th.ink })}>{tr.editing}</Text>
-              <Pressable onPress={onCancelEdit} accessibilityRole="button" accessibilityLabel={tr.cancelEdit} hitSlop={10} style={[{ marginLeft: 5 }, NO_RING]}>
-                <Icon name="close" size={14} color={th.sub} />
-              </Pressable>
-            </View>
-          )}
-          <ScrollView ref={rowScroll} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flex: 1 }} contentContainerStyle={{ gap: !fmt ? 8 : compact ? 14 : 12, alignItems: "center", paddingRight: 8 }}>
-            {fmt && FORMATS.map(([f, icon], i) => (
-              <Pressable key={f} onPress={() => format(f)} accessibilityRole="button" accessibilityLabel={tr.format[f]} hitSlop={{ top: 8, bottom: 8, left: 5, right: 5 }} {...KEEP_FOCUS}
-                style={({ pressed }) => [{ minWidth: i ? 28 : 18, height: 24, alignItems: i ? "center" : "flex-start", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
-                {icon ? <Icon name={icon} size={17} /> : letter(f)}
-              </Pressable>
-            ))}
-            {sugg.map((t, i) => (
-              <Enter key={t} dy={4} duration={160} layer={false}>
-                <Pressable onPress={() => pick(t)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} {...KEEP_FOCUS} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
-                  <TagChip tag={t} on={th} size={14} />{i === 0 && tabKey}
-                </Pressable>
-              </Enter>
-            ))}
-            {pills.map(pill)}
-            {!hintOut && hint}
-          </ScrollView>
-          {hintOut && !!hint && <View style={{ flexShrink: 0 }}>{hint}</View>}
-          {fmt && aa}
-        </Animated.View>
-      )}
-      {anyAdds && (
-        <Enter duration={160} layer={false} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 6, paddingBottom: 7 }}>
-          {autoShown && <Text style={font(400, 13, { color: th.sub })}>{tr.adds}</Text>}
-          {chips}
-        </Enter>
-      )}
+      {rowView()}
+      {chipsView()}
       {waitRow}
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
         {clip(36, narrow ? 8 : 10, glass ? 10 : 0)}
@@ -705,4 +687,118 @@ export function Composer({ value, onChange, onSend, tags, editing, onCancelEdit,
       </View>
     </View>
   )
+
+  /** above the words while they are there: "Editing", the tags offered, the formats, the "/" pills */
+  function rowView() {
+    return row && (
+        <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ flexDirection: "row", alignItems: "center", minHeight: 24, marginBottom: 9, gap: 14 }}>
+          {editing && (
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Text style={font(600, 13, { color: th.ink })}>{tr.editing}</Text>
+              <Pressable onPress={onCancelEdit} accessibilityRole="button" accessibilityLabel={tr.cancelEdit} hitSlop={10} style={[{ marginLeft: 5 }, NO_RING]}>
+                <Icon name="close" size={14} color={th.sub} />
+              </Pressable>
+            </View>
+          )}
+          <ScrollView ref={rowScroll} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flex: 1 }} contentContainerStyle={{ gap: !fmt ? 8 : compact ? 14 : 12, alignItems: "center", paddingRight: 8 }}>
+            {fmt && FORMATS.map(([f, icon], i) => (
+              <Pressable key={f} onPress={() => format(f)} accessibilityRole="button" accessibilityLabel={tr.format[f]} hitSlop={{ top: 8, bottom: 8, left: 5, right: 5 }} {...KEEP_FOCUS}
+                style={({ pressed }) => [{ minWidth: i ? 28 : 18, height: 24, alignItems: i ? "center" : "flex-start", justifyContent: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+                {icon ? <Icon name={icon} size={17} /> : letter(f)}
+              </Pressable>
+            ))}
+            {sugg.map((t, i) => (
+              <Enter key={t} dy={4} duration={160} layer={false}>
+                <Pressable onPress={() => pick(t)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} {...KEEP_FOCUS} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", opacity: pressed ? 0.45 : 1 }, NO_RING]}>
+                  <TagChip tag={t} on={th} size={14} />{i === 0 && tabKey}
+                </Pressable>
+              </Enter>
+            ))}
+            {pills.map(pill)}
+            {!hintOut && hint}
+          </ScrollView>
+          {hintOut && !!hint && <View style={{ flexShrink: 0 }}>{hint}</View>}
+          {fmt && aa}
+        </Animated.View>
+      )
+  }
+  /** what this note gets, each with its × */
+  function chipsView() {
+    return anyAdds && (
+      <Enter duration={160} layer={false} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 6, paddingBottom: 7 }}>
+          {autoShown && <Text style={font(400, 13, { color: th.sub })}>{tr.adds}</Text>}
+          {chips}
+        </Enter>
+      )
+  }
+  /** a chat's writing box (EV0-142), in every theme: the same field, rows and buttons, another frame */
+  function lookBox() {
+    const wide = look === "wide", solid = page.bgMode === "photo"
+    const soft = { backgroundColor: solid ? page.soft : alpha(page.ink, page.dark ? 0.1 : 0.07) }
+    const out = solid ? page.softTone : page // what stands beside the box is on the page
+    const sendBtn = (
+      <Pressable onPress={() => canSend && send()} accessibilityRole="button" accessibilityLabel={sendLabel} aria-busy={uploading || undefined} hitSlop={6}
+        style={({ pressed }) => [{ width: 38, height: 38, borderRadius: 19, backgroundColor: page.inverse.bg, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.9 : 1 }] }, NO_RING]}>
+        {sendIcon(18, page.inverse.ink, 2)}
+      </Pressable>
+    )
+    const tool = (key: string, icon: IconName, label: string, on: boolean, press: () => void) => (
+      <Pressable key={key} {...tip(label)} {...KEEP_FOCUS} {...({ dataSet: { tool: key } } as object)} onPress={press} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} hitSlop={4}
+        style={({ pressed }) => [{ width: 32, height: 32, marginRight: 8, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: on ? alpha(th.ink, th.dark ? 0.16 : 0.09) : undefined, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+        <Icon name={icon} size={20} sw={1.6} color={on ? th.ink : th.sub} />
+      </Pressable>
+    )
+    const hash = () => {
+      if (rich) { box.current?.focus(); return box.current?.replaceAround(0, 0, rc.before && !/\s$/.test(rc.before) ? " #" : "#") }
+      const { text, start, end } = now(), insert = start > 0 && !/\s/.test(text[start - 1]) ? " #" : "#", c = start + insert.length
+      apply(text, { from: start, to: end, insert, start: c, end: c })
+      if (!isWeb) input.current?.focus()
+    }
+    const todo = () => { if (mark.status === "todo") setMark((m) => ({ ...m, status: undefined })); else if (!mark.status && addStatus === "todo") setSkipMore((x) => ({ ...x, status: true })); else pickMark("todo") }
+    // the words are on one line beside "Aa" (phones: only while writing)
+    const words = (
+      <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+        {field}
+        {!wide && writing && !(row && fmt) && <View style={{ height: 22, justifyContent: "center", marginLeft: 12 }}>{aa}</View>}
+      </View>
+    )
+    const inside = <>{rowView()}{chipsView()}{!!waitRow && <View style={{ marginLeft: -6 }}>{waitRow}</View>}{words}</>
+    const tone = classic ? classic.panel : solid && !glass ? page.softTone : null
+    const frame = (style: ViewStyle & { borderRadius: number }, children: ReactNode) => {
+      const body = tone ? <OnTone tone={tone}>{children}</OnTone> : children
+      return glass ? <Glass dark={th.dark} radius={style.borderRadius} style={style}>{body}</Glass> : <View style={[style, soft]}>{body}</View>
+    }
+    const side = pad ?? 14
+    return (
+      <View {...COMPOSER} {...({ dataSet: { composer: "1", look } } as object)} style={wide ? { paddingHorizontal: side, paddingTop: 14, paddingBottom: Math.max(bottom, 20) } : { paddingHorizontal: side, paddingTop: 10, paddingBottom: compact ? bottom + 10 : Math.max(bottom, 20) }}>
+        {extras}
+        {floating(wide ? side + 18 : side + 48 + 15, 2)}
+        {wide ? frame({ borderRadius: 22, paddingTop: 14, paddingRight: 12, paddingBottom: 10, paddingLeft: 18 }, (
+          <>
+            {inside}
+            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 12, marginLeft: -6 }}>
+              {canAttach && <View {...({ dataSet: { attach: "1" } } as object)}>{tool("clip", "clip", tr.files.attach, false, openAttach)}</View>}
+              {tool("tag", "hash", tr.chats.tool.tag, false, hash)}
+              {tool("todo", "todo", tr.chats.tool.todo, addStatus === "todo", todo)}
+              {!editing && reminder && tool("bell", "bell", tr.chats.tool.remind, !!reminder.label, reminder.open)}
+              {writing && !(row && fmt) && <View style={{ marginLeft: 4 }}>{aa}</View>}
+              <View style={{ flex: 1 }} />
+              {sendBtn}
+            </View>
+          </>
+        )) : (
+          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10 }}>
+            {canAttach && (
+              <Pressable onPress={openAttach} accessibilityRole="button" accessibilityLabel={tr.files.attach} aria-haspopup={compact ? "dialog" : undefined} hitSlop={4} {...KEEP_FOCUS} {...({ dataSet: { attach: "1" } } as object)}
+                style={({ pressed }) => [{ width: 38, height: 38, borderRadius: 19, marginBottom: 2, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, soft, NO_RING]}>
+                <Icon name="clip" size={18} sw={1.7} color={out.ink} />
+              </Pressable>
+            )}
+            {frame({ flex: 1, minWidth: 0, borderRadius: 20, paddingVertical: 10, paddingHorizontal: 15 }, inside)}
+            <View style={{ marginBottom: 2 }}>{sendBtn}</View>
+          </View>
+        )}
+      </View>
+    )
+  }
 }

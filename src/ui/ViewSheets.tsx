@@ -10,6 +10,7 @@ import { live, tagCounts } from "../lib/notes"
 import { useStore } from "../lib/store"
 import { alpha, CARET, mix, sheetTone } from "../lib/themes"
 import { useViews } from "../lib/viewState"
+import { calendarPath, chatsOn } from "../lib/chatsPref"
 import { openPage } from "../lib/webHistory"
 import { IMPORTANT, isEmpty, matches, NO_FILTER, sameFilter, STATUS_PICKS, suggestName, summary, toggleStatus, toggleTag, type Filter, type StatusPick, type Words } from "../lib/views"
 import { usePhone } from "./compact"
@@ -326,7 +327,7 @@ export function ViewsBlock({ onClose }: { onClose: () => void }) {
   const go = (id: string | null) => {
     onClose()
     vs.pick(id)
-    if (path !== "/" && path !== "/index") openPage("/")
+    if (path !== "/" && path !== "/index") openPage(chatsOn() && id ? `/?saved=${encodeURIComponent(id)}` : calendarPath(chatsOn() ? "day" : undefined))
   }
   const row = (key: string, id: string | null, name: string, sub: string, n: number, star?: boolean) => {
     const on = vs.active === id

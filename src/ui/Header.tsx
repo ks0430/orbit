@@ -5,6 +5,7 @@ import { SPANS, type Span } from "../lib/calendar"
 import { useT } from "../lib/lang"
 import { ELEMENTS, mix } from "../lib/themes"
 import { useStore } from "../lib/store"
+import { calendarPath } from "../lib/chatsPref"
 import { openPage } from "../lib/webHistory"
 import { Arrows, type Steps } from "./Arrows"
 import { ClassicBar, ClassicHero, ClassicTitle, RoundButton, Segmented, Strip, useBarTone } from "./Classic"
@@ -383,7 +384,7 @@ export function PageRow({ page, big, small, right }: { page: "board" | "recap"; 
     <>
       <TopRow left={<TitleButton big={big} small={small} label={t.menu} onPress={() => setMenu(true)} />} right={right}
         centre={<Tabs value={page as "timeline" | "board" | "recap"} size={14} gap={28} items={PAGES.map((p) => ({ key: p.key, label: t.menuItems[p.key] }))}
-          onChange={(k) => { if (k !== page) openPage(PAGES.find((p) => p.key === k)!.path) }} />} />
+          onChange={(k) => { if (k !== page) openPage(k === "timeline" ? calendarPath() : PAGES.find((p) => p.key === k)!.path) }} />} />
       <Menu open={menu} onClose={() => setMenu(false)} />
     </>
   )

@@ -199,5 +199,3 @@ export function showsLine(f: Filter, w: { status: Record<Status, string>; none: 
 export const CHATS = "/chats"
 /** only the chat's id: never a name, a tag or a word */
 export const chatPath = (id: string) => `${CHATS}/${encodeURIComponent(id)}`
-/** the calendar's address while the look is on: "/" alone opens the chats, so Day says so */
-export const calendarPath = (on: boolean, scope: string = "day") => (on || scope !== "day" ? `/?scope=${scope}` : "/")

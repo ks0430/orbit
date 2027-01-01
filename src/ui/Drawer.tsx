@@ -16,6 +16,8 @@ import { useStore } from "../lib/store"
 import { alpha, mix, sheetTone } from "../lib/themes"
 import { useViews } from "../lib/viewState"
 import { IMPORTANT, matches, NO_FILTER } from "../lib/views"
+import { CHATS } from "../lib/chats"
+import { useChatsLook } from "../lib/chatsPref"
 import { openPage, useBackCloses } from "../lib/webHistory"
 import { Icon, type IconName } from "./Icon"
 import { Orb } from "./Orb"
@@ -28,10 +30,11 @@ const web = Platform.OS === "web"
 /** a sheet opened from the menu: on the apps the menu's own modal must be gone first */
 const after = (f: () => void) => (web ? setTimeout(f, 0) : setTimeout(f, 300))
 
-export function Drawer({ open, onClose, scope, onSpan, view, onView, allView, onAllView, onSettings }: {
-  open: boolean; onClose: () => void; scope: Span; onSpan: (s: Span) => void; view: DayView; onView: (v: DayView) => void
+export function Drawer({ open, onClose, scope, onSpan, view, onView, allView, onAllView, onSettings, onSaved }: {
+  open: boolean; onClose: () => void; /** null = on the chats (EV0-142) */ scope: Span | null; onSpan: (s: Span) => void; view: DayView; onView: (v: DayView) => void
   allView: AllLayout; onAllView: (v: AllLayout) => void
   /** Settings: the settings part of the menu, as a sheet */ onSettings: () => void
+  /** on the chats: a saved view picked opens the calendar with it */ onSaved?: (id: string | null) => void
 }) {
   const winW = useWindowDimensions().width
   const W = Math.min(300, Math.round(winW * 0.82))
@@ -81,7 +84,7 @@ export function Drawer({ open, onClose, scope, onSpan, view, onView, allView, on
           style={[{ position: "absolute", left: 0, top: 0, bottom: 0, width: W, backgroundColor: tone.bg, borderTopRightRadius: 22, borderBottomRightRadius: 22, overflow: "hidden",
             boxShadow: tone.dark ? "0px 0px 0px 1px rgba(255,255,255,0.07), 8px 0px 40px rgba(0,0,0,0.45)" : "8px 0px 40px rgba(16,17,20,0.12)" }, panel]}>
           <OnTone tone={tone}>
-            <Body onClose={onClose} scope={scope} onSpan={onSpan} view={view} onView={onView} allView={allView} onAllView={onAllView} onSettings={onSettings} pop={pop} setPop={setPop} />
+            <Body onClose={onClose} scope={scope} onSpan={onSpan} view={view} onView={onView} allView={allView} onAllView={onAllView} onSettings={onSettings} onSaved={onSaved} pop={pop} setPop={setPop} />
           </OnTone>
         </Animated.View>
       </GestureDetector>
@@ -89,14 +92,15 @@ export function Drawer({ open, onClose, scope, onSpan, view, onView, allView, on
   )
 }
 
-function Body({ onClose, scope, onSpan, view, onView, allView, onAllView, onSettings, pop, setPop }: {
-  onClose: () => void; scope: Span; onSpan: (s: Span) => void; view: DayView; onView: (v: DayView) => void; allView: AllLayout; onAllView: (v: AllLayout) => void
-  onSettings: () => void; pop: Pop; setPop: (on: Pop) => void
+function Body({ onClose, scope, onSpan, view, onView, allView, onAllView, onSettings, onSaved, pop, setPop }: {
+  onClose: () => void; scope: Span | null; onSpan: (s: Span) => void; view: DayView; onView: (v: DayView) => void; allView: AllLayout; onAllView: (v: AllLayout) => void
+  onSettings: () => void; onSaved?: (id: string | null) => void; pop: Pop; setPop: (on: Pop) => void
 }) {
   const inset = useSafeAreaInsets()
   const th = useTheme() // the panel's colours (OnTone)
   const s = useStore()
   const vs = useViews()
+  const chatsLook = useChatsLook()
   const { t, lang, font } = useT()
   const notes = useMemo(() => live(s.notes), [s.notes])
   const counts = useMemo(() => new Map(vs.views.map((v) => [v.id, notes.filter((n) => matches(n, v.filter)).length])), [vs.views, notes])
@@ -114,8 +118,9 @@ function Body({ onClose, scope, onSpan, view, onView, allView, onAllView, onSett
       {right != null && <Text style={font(400, 13, { color: th.sub, fontVariant: ["tabular-nums"] })}>{right}</Text>}
     </Pressable>
   )
+  const mine = scope == null ? undefined : vs.active // on the chats no saved view is in use
   const go = (f: () => void) => { onClose(); f() }
-  const view_ = (id: string | null) => go(() => vs.pick(id))
+  const view_ = (id: string | null) => go(() => { vs.pick(id); onSaved?.(id) })
   const dot = (on: boolean, star?: boolean) => star ? <Icon name={on ? "starOn" : "star"} size={14} sw={1.5} color={on ? th.ink : th.sub} />
     : <View style={{ width: 9, height: 9, marginLeft: 3, transform: [{ rotate: "45deg" }], borderWidth: 1.4, borderColor: on ? th.ink : th.sub, backgroundColor: on ? th.ink : "transparent" }} />
   return (
@@ -130,6 +135,8 @@ function Body({ onClose, scope, onSpan, view, onView, allView, onAllView, onSett
       </View>
       {/* a tap anywhere else while the layout menu is open closes only the menu */}
       {pop && <Pressable onPress={() => setPop(null)} accessibilityLabel={t.side.close} {...({ dataSet: { popshade: "1" } } as object)} style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 5 }, NO_RING]} />}
+      {/* the Chats look: the chats come first */}
+      {chatsLook && line({ key: "chats", icon: "chats", label: t.chats.title, on: scope == null, onPress: () => go(() => { if (scope != null) openPage(CHATS) }), hook: { dataSet: { menurow: "chats" } } })}
       {/* the spans; the Day and All rows say their layout, which opens the layout menu */}
       {SPANS.map((k) => (
         <View key={k} style={k === pop ? { zIndex: 10, elevation: 10 } : null}>
@@ -142,9 +149,9 @@ function Body({ onClose, scope, onSpan, view, onView, allView, onAllView, onSett
       ))}
       {/* the views */}
       {head(t.saved.views)}
-      {line({ key: "all", label: t.saved.allNotes, on: vs.active == null, onPress: () => view_(null), right: String(notes.length), left: <View style={{ marginLeft: 2, width: 11, height: 11, borderRadius: 6, borderWidth: 1.4, borderColor: vs.active == null ? th.ink : th.sub }} />, hook: { dataSet: { viewrow: t.saved.allNotes, on: vs.active == null ? "1" : "0" } } })}
-      {vs.views.map((v) => line({ key: v.id, label: v.name, on: vs.active === v.id, onPress: () => view_(v.id), right: String(counts.get(v.id) ?? 0), left: dot(vs.active === v.id), hook: { dataSet: { viewrow: v.name, on: vs.active === v.id ? "1" : "0" } } }))}
-      {line({ key: IMPORTANT, label: t.important, on: vs.active === IMPORTANT, onPress: () => view_(IMPORTANT), right: String(stars), left: dot(vs.active === IMPORTANT, true), hook: { dataSet: { viewrow: t.important, on: vs.active === IMPORTANT ? "1" : "0" } } })}
+      {line({ key: "all", label: t.saved.allNotes, on: scope != null && vs.active == null, onPress: () => view_(null), right: String(notes.length), left: <View style={{ marginLeft: 2, width: 11, height: 11, borderRadius: 6, borderWidth: 1.4, borderColor: mine == null && scope != null ? th.ink : th.sub }} />, hook: { dataSet: { viewrow: t.saved.allNotes, on: mine == null && scope != null ? "1" : "0" } } })}
+      {vs.views.map((v) => line({ key: v.id, label: v.name, on: mine === v.id, onPress: () => view_(v.id), right: String(counts.get(v.id) ?? 0), left: dot(mine === v.id), hook: { dataSet: { viewrow: v.name, on: mine === v.id ? "1" : "0" } } }))}
+      {line({ key: IMPORTANT, label: t.important, on: mine === IMPORTANT, onPress: () => view_(IMPORTANT), right: String(stars), left: dot(mine === IMPORTANT, true), hook: { dataSet: { viewrow: t.important, on: mine === IMPORTANT ? "1" : "0" } } })}
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         <View style={{ flex: 1 }}>
           {line({ key: "new", label: t.saved.newView, onPress: () => go(() => after(() => vs.open({ k: "edit", id: null, filter: vs.active ? NO_FILTER : vs.filter }))), left: <Icon name="plus" size={16} sw={1.6} color={th.sub} />, hook: { dataSet: { btn: "newview" } } })}

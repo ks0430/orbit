@@ -1,0 +1,421 @@
+/** one chat (EV0-142): every note it shows, across the days, as bubbles at the right with their time beside them, a quiet
+ *  separator for each day, and the reminders that are due as messages from the chat at the left. It opens at the newest
+ *  and draws more as the reader comes near the top, without a jump. Writing, editing, a note's options, select mode, files
+ *  and undo are the notes page's own (ui/useNotePage, ui/Draft, ui/DayViews: Said). */
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Keyboard, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native"
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { onItsDay } from "../../lib/alerts"
+import { chatGives, dayIndex, inChat, lastPart, messages, newer, older, ownTag, partAt, plannedFor, saidAt, showsLine, withDays, type Chat, type ChatItem, type Part } from "../../lib/chats"
+import { calendarPath } from "../../lib/chatsPref"
+import { tidyDraft } from "../../lib/compose"
+import { dates } from "../../lib/i18n"
+import { Reworded, useT } from "../../lib/lang"
+import { addDays, anyTime, dayKey, firstLine, hhmm, shownAt, startOfDay, withAutoTags, type Note, type Status } from "../../lib/notes"
+import { planAt, type Plan } from "../../lib/plan"
+import { prefs } from "../../lib/prefs"
+import { useStore } from "../../lib/store"
+import { alpha, type Tone } from "../../lib/themes"
+import { useViews } from "../../lib/viewState"
+import { openPage, useBackCloses } from "../../lib/webHistory"
+import { useAttachments } from "../Attach"
+import { Calendar } from "../Calendar"
+import { useDims } from "../compact"
+import { OUT, Said, Selectable, SlideIn, type RowHandlers } from "../DayViews"
+import { LiveComposer, useDraft } from "../Draft"
+import { Bubble, Glass, Panel } from "../Glass"
+import { Icon, type IconName } from "../Icon"
+import { PickMenu } from "../Menu"
+import { SwipeRow, Words } from "../NoteRow"
+import { tip, TrayStrip } from "../NoteTray"
+import { PlanSheet } from "../PlanSheet"
+import { searchNotes, SearchPanel } from "../SearchPanel"
+import { DeleteBar, SelectBar } from "../SelectBars"
+import { Drop, Popover } from "../Sheet"
+import { useTheme } from "../ThemeProvider"
+import { useToast } from "../Toast"
+import { cjk, inter, NO_RING } from "../theme"
+import { NoteSheets, useNotePage } from "../useNotePage"
+import { useWords } from "../ViewSheets"
+import { ChatPicture } from "./ChatPicture"
+import { useChats } from "./ChatsData"
+import { RoundButton } from "./ChatList"
+import { softOf, WIDE_BOX } from "./tones"
+
+const web = Platform.OS === "web"
+const node = (s: ScrollViewInstance | null) => (web ? (((s as any)?.getScrollableNode?.() ?? null) as HTMLElement | null) : null)
+/** more is drawn this far before the end of what is there */
+const NEAR = 900
+/** the chat is landing (the rows measure, the pictures' places come): the landing is repeated for so long */
+const LAND = 700
+const MINE = { borderBottomRightRadius: 5 }, THEIRS = { borderBottomLeftRadius: 5 }
+
+export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how wide the chat is */ width: number; /** phones: back to the list */ onBack?: () => void; onEdit: () => void }) {
+  const { sorted, now, recent, want, wanted } = useChats()
+  const s = useStore()
+  const vs = useViews()
+  const toast = useToast()
+  const words = useWords()
+  const { t, lang } = useT()
+  const th = useTheme()
+  const { w: winW, phone } = useDims()
+  const top = useSafeAreaInsets().top
+  const pad = phone ? 14 : winW >= WIDE_BOX ? 36 : 24
+  const today = startOfDay(now)
+
+  const notes = useMemo(() => sorted.filter(inChat(chat.filter)), [sorted, chat.filter])
+  const items = useMemo(() => messages(notes, chat.filter, now), [notes, chat.filter, now])
+
+  // ---- what is drawn of it ----
+  const [part, setPart] = useState<Part>(() => lastPart(items.length))
+  const drawn = useMemo(() => withDays(items, part.from, part.to ?? items.length), [items, part])
+  const scroll = useRef<ScrollViewInstance>(null)
+  const at = useRef({ y: 0, h: 0, all: 0 })
+  const bottom = useRef(true) // the reader is at the newest: what comes stays in sight
+  const landUntil = useRef(Date.now() + LAND), target = useRef<string | null>(null) // the message to land on; null = the newest
+  const hold = useRef<{ top: number; all: number } | null>(null) // web: where the page was when older ones were drawn above
+  const growing = useRef(false)
+  const justSent = useRef(false)
+  const ys = useRef(new Map<string, number>()) // apps: where each message stands
+  const [away, setAway] = useState(false) // far from the newest: a button leads back
+  const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
+  const [seek, setSeek] = useState(0)
+  useEffect(() => { if (!flash) return; const k = setTimeout(() => setFlash(null), 2600); return () => clearTimeout(k) }, [flash])
+
+  const land = () => {
+    const key = target.current, sc = node(scroll.current)
+    if (!key) return scroll.current?.scrollToEnd({ animated: false })
+    if (sc) {
+      const el = sc.querySelector<HTMLElement>(`[data-msg="${key.replace(/["\\]/g, "")}"]`)
+      if (!el) return
+      const r = el.getBoundingClientRect(), box = sc.getBoundingClientRect()
+      sc.scrollTop += r.top - box.top - Math.max(16, Math.min(140, (box.height - r.height) / 3))
+    } else {
+      const y = ys.current.get(key)
+      if (y != null) scroll.current?.scrollTo({ y: Math.max(0, y - 100), animated: false })
+    }
+  }
+  useLayoutEffect(() => {
+    const el = node(scroll.current)
+    if (el) el.style.setProperty("overflow-anchor", "none") // the place is kept by hand below, in every browser alike
+  }, [])
+  useLayoutEffect(() => {
+    growing.current = false
+    const h = hold.current, el = node(scroll.current)
+    hold.current = null
+    if (h && el) el.scrollTop = h.top + el.scrollHeight - h.all
+  }, [part])
+  useLayoutEffect(() => {
+    landUntil.current = Date.now() + LAND
+    land()
+    const raf = requestAnimationFrame(land)
+    return () => cancelAnimationFrame(raf)
+  }, [seek])
+  // web: the landing ends as soon as the reader does something
+  useEffect(() => {
+    if (!web) return
+    const stop = () => { landUntil.current = 0 }
+    const on = ["wheel", "touchmove", "keydown"] as const
+    for (const e of on) window.addEventListener(e, stop, { passive: true, capture: true })
+    return () => { for (const e of on) window.removeEventListener(e, stop, { capture: true }) }
+  }, [])
+  const grow = (up: boolean) => {
+    if (growing.current) return
+    const next = up ? older(part) : newer(part, items.length)
+    if (next === part) return
+    growing.current = true
+    const el = node(scroll.current)
+    if (up && el) hold.current = { top: el.scrollTop, all: el.scrollHeight }
+    setPart(next)
+  }
+  const toNewest = () => {
+    target.current = null
+    bottom.current = true
+    setPart(lastPart(items.length))
+    setSeek((k) => k + 1)
+  }
+  /** to a message: it is drawn with those around it, in sight, and tinted for a moment */
+  const jump = (i: number, tint = true) => {
+    const x = items[i]
+    if (!x) return
+    target.current = x.key
+    bottom.current = false
+    setPart(partAt(i, items.length))
+    if (tint && x.k === "note") setFlash({ id: x.note.id, at: Date.now() })
+    setSeek((k) => k + 1)
+  }
+  const jumpTo = (id: string) => jump(items.findIndex((x) => x.key === id))
+  // a note asked for from elsewhere: a search hit, a reminder (then its message, while it is due)
+  useEffect(() => {
+    if (!want || want.chat !== chat.id) return
+    wanted()
+    const due = items.findIndex((x) => x.key === `due:${want.note}`)
+    if (due >= 0) jump(due)
+    else jumpTo(want.note)
+  }, [want]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- writing ----
+  const slot = chat.me ? "draft" : `chat:${chat.id}` // "Me" shares the calendar's: both take any note
+  const draft = useDraft()
+  const att = useAttachments()
+  useEffect(() => { prefs.get(slot).then((d) => d && !draft.get() && draft.set(d)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [plan, setPlan] = useState<Plan | null>(null)
+  const [planFor, setPlanFor] = useState<Note | null>(null) // the reminder's sheet is open, for the note to come
+  const [search, setSearch] = useState<string | null>(null)
+  const page = useNotePage({
+    all: sorted, recent, draft, att, flash, searching: search != null, swipes: true,
+    stays: inChat(chat.filter),
+    onTrayShut: () => {},
+  })
+  const { h, editing, selected, setSelected } = page
+  const send = (extra: string[] = [], more: { status?: Status; star?: boolean } = {}) => {
+    const files = att.files(), text = draft.get()
+    const body = withAutoTags(tidyDraft(text), editing ? [] : extra).trimStart()
+    if (!text.trim() && !files.length) return
+    if (editing) return page.saveEdit(body, files, more)
+    const n = s.add(body, files, undefined, { ...more, ...(plan ? { plan } : {}) })
+    att.clear()
+    draft.set("")
+    setPlan(null)
+    if (!inChat(chat.filter)(n)) return toast(t.chats.inMe)
+    if (part.to != null) return toNewest()
+    justSent.current = true // one smooth scroll when the bubble is there
+  }
+  const gives = chatGives(chat.filter)
+  const placeholder = useMemo(() => { const x = chat.me ? t.chats.messageMe : t.chats.message(chat.name); return { writePlaceholder: x, write: x } }, [chat.me, chat.name, t])
+  const askPlan = () => {
+    Keyboard.dismiss()
+    const c = Date.now(), d = plan?.day ?? startOfDay(addDays(c, 1))
+    setPlanFor({ id: "new", body: draft.get() || t.chats.reminder, created: c, updated: c, at: planAt(plan ?? { day: d }), alert: plan ? plan.alert : "day", ...(plan?.time != null ? { timed: true } : {}), ...(plan?.repeat ? { repeat: plan.repeat } : {}) })
+  }
+
+  // ---- a reminder's buttons ----
+  const done = useCallback((n: Note) => {
+    const next = s.setStatus(n.id, "done")
+    toast(next ? t.plan.nextOn(dates.dayBar(lang, shownAt(next), false)) : t.alert.done, () => backRef.current())
+  }, [s.setStatus, toast, t, lang])
+  const backRef = useRef(() => {})
+  backRef.current = () => page.back()
+  const later = useCallback((n: Note) => toast(t.alert.movedTomorrow, s.toTomorrow(n.id)), [s.toTomorrow, toast, t])
+  const findRef = useRef((_: string) => {})
+  findRef.current = jumpTo
+  const find = useCallback((n: Note) => findRef.current(n.id), [])
+
+  // ---- search, the calendar, more ----
+  useBackCloses(search != null && phone, () => setSearch(null))
+  const q = search?.trim().toLowerCase() ?? ""
+  const results = useMemo(() => searchNotes(notes, q), [notes, q])
+  const [cal, setCal] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const calNotes = useMemo(() => (cal ? notes.map((n) => ({ ...n, at: saidAt(n) })) : []), [cal, notes])
+  const calendar = cal && <Calendar notes={calNotes} date={bottom.current ? today : startOfDay(items[Math.min(part.from, items.length - 1)]?.t ?? today)} today={today} span="month" onDay={(d) => { setCal(false); jump(dayIndex(items, d), false) }} />
+  const more: { key: string; label: string; icon: IconName; on: boolean; go: () => void }[] = [
+    ...(chat.me ? [] : [
+      { key: "edit", label: t.chats.editChat, icon: "edit" as const, on: false, go: onEdit },
+      { key: "pin", label: chat.pinned ? t.chats.unpin : t.chats.keepTop, icon: "pin" as const, on: false, go: () => vs.update(chat.id, { pinned: !chat.pinned }) },
+    ]),
+    { key: "calendar", label: t.chats.inCalendar, icon: "dates", on: false, go: () => { vs.pick(chat.me ? null : chat.id); openPage(chat.me ? calendarPath("day") : `/?saved=${encodeURIComponent(chat.id)}`) } },
+    { key: "select", label: t.select, icon: "check", on: false, go: () => { page.setTray(null); setSelected([]) } },
+    ...(s.undo ? [{ key: "undo", label: t.undoLast, icon: "undo" as const, on: false, go: () => page.back() }] : []),
+  ]
+
+  const headIcon = (icon: IconName, label: string, hook: string, press: () => void) => (
+    <Pressable {...tip(label)} {...({ dataSet: { chatbtn: hook } } as object)} onPress={() => { Keyboard.dismiss(); page.setTray(null); press() }} accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 8, bottom: 8 }}
+      style={({ pressed }) => [{ width: 38, height: 36, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+      <Icon name={icon} size={20} sw={1.7} color={th.ink} />
+    </Pressable>
+  )
+  const shows = showsLine(chat.filter, words)
+  const classic = !!th.classic
+  const max = phone ? Math.round((width - 2 * pad) * 0.76) : Math.round(Math.min((width - 2 * pad) * 0.74, width - 2 * pad - 200))
+  const own = ownTag(chat.filter)
+  const spoken = drawn.length === 0
+  const list = useMemo(() => drawn.map((x) => <Message key={x.key} x={x} chat={chat} h={h} max={max} own={own} today={today} lang={lang} onDone={done} onLater={later} onFind={find} keep={ys.current} />), [drawn, chat, h, max, own, today, lang, done, later, find])
+  const planLabel = plan ? `${dates.dayBar(lang, plan.day, dayKey(plan.day) === dayKey(today))}${plan.time != null ? ` · ${hhmm(planAt(plan))}` : ""}` : null
+
+  return (
+    <View {...({ dataSet: { chat: chat.id } } as object)} style={{ flex: 1 }}>
+      <View style={[{ flex: 1 }, search != null && (web ? ({ visibility: "hidden" } as any) : { opacity: 0 })]} aria-hidden={search != null}>
+        {/* the picture, the name and what it shows; selecting: how many, and Cancel */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingTop: top + (phone ? 12 : 14), paddingBottom: phone ? 12 : 14, paddingLeft: phone ? 8 : 24, paddingRight: phone ? 5 : 15, borderBottomWidth: 1, borderBottomColor: th.hair, minHeight: top + (phone ? 65 : 69) }}>
+          {onBack && (
+            <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t.back} hitSlop={8} {...({ dataSet: { chatbtn: "back" } } as object)} style={({ pressed }) => [{ width: 32, height: 40, marginRight: -6, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+              <Icon name="left" size={23} sw={1.7} color={th.ink} />
+            </Pressable>
+          )}
+          {selected && !classic ? <>
+            <Text style={cjk(600, 16.5, { color: th.ink, flex: 1 })}>{selected.length ? t.selected(selected.length) : t.selectThoughts}</Text>
+            <Pressable onPress={() => setSelected(null)} accessibilityRole="button" accessibilityLabel={t.cancelSelection} hitSlop={12} style={({ pressed }) => [{ paddingRight: 10, opacity: pressed ? 0.5 : 1 }, NO_RING]}><Text style={cjk(400, 14.5, { color: th.sub })}>{t.cancel}</Text></Pressable>
+          </> : <>
+            <Pressable onPress={onEdit} disabled={chat.me} accessibilityRole={chat.me ? undefined : "button"} accessibilityLabel={chat.me ? undefined : `${chat.name}, ${t.chats.editChat}`} {...({ dataSet: { chatbtn: "head" } } as object)}
+              style={({ pressed }) => [{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10, opacity: pressed ? 0.6 : 1 }, NO_RING]}>
+              <ChatPicture chat={chat} size={38} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={cjk(600, 16.5, { color: th.ink, lineHeight: 22 })}>{chat.name}</Text>
+                <Text numberOfLines={1} {...({ dataSet: { chatsub: "1" } } as object)} style={cjk(400, 12.5, { color: th.sub, marginTop: 1, lineHeight: 17 })}>{[shows, t.nNotes(notes.length)].filter(Boolean).join(" · ")}</Text>
+              </View>
+            </Pressable>
+            <View style={{ flexDirection: "row" }}>
+              {headIcon("search", t.chats.searchIn(chat.name), "search", () => setSearch(""))}
+              {headIcon("dates", t.chats.goTo, "calendar", () => setCal(true))}
+              {headIcon("more", t.more, "more", () => setMenu(true))}
+            </View>
+          </>}
+        </View>
+
+        <View ref={page.area} style={{ flex: 1 }} onLayout={(e) => {
+          at.current.h = e.nativeEvent.layout.height
+          if (bottom.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false })) // the writing box grew, the keyboard came
+        }}>
+          <ScrollView ref={scroll} {...({ dataSet: { scroller: "1", messages: String(items.length) } } as object)} style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
+            contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", paddingHorizontal: pad, paddingTop: 10, paddingBottom: 12 }}
+            {...(web ? null : { maintainVisibleContentPosition: { minIndexForVisible: 0 } })}
+            onScrollBeginDrag={() => { landUntil.current = 0 }}
+            onScroll={(e) => {
+              const { contentOffset: o, contentSize: c, layoutMeasurement: m } = e.nativeEvent
+              at.current = { y: o.y, h: m.height, all: c.height }
+              const left = c.height - o.y - m.height
+              if (Date.now() >= landUntil.current) {
+                if (!page.tray) bottom.current = left <= 48 && part.to == null
+                if (o.y < NEAR) grow(true)
+                else if (left < NEAR) grow(false)
+              }
+              const far = left > m.height * 1.2 || (part.to != null && left > 48)
+              if (far !== away) setAway(far) // only as it crosses over, not on every event
+            }}
+            onContentSizeChange={(_w, all) => {
+              at.current.all = all
+              if (justSent.current) { justSent.current = false; bottom.current = true; return scroll.current?.scrollToEnd({ animated: true }) }
+              if (Date.now() < landUntil.current) return land()
+              if (bottom.current) scroll.current?.scrollToEnd({ animated: false })
+            }}>
+            <LayoutAnimationConfig skipExiting>{list}</LayoutAnimationConfig>
+            {spoken && <Text style={cjk(400, 14.5, { color: th.sub, textAlign: "center", marginBottom: 40, alignSelf: "center" })}>{t.chats.emptyChat}</Text>}
+          </ScrollView>
+          {away && !page.tray && (
+            <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={{ position: "absolute", right: pad, bottom: 12, borderRadius: 18, backgroundColor: th.sheet, boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.10), 0px 6px 18px rgba(0,0,0,0.4)" : "0px 4px 16px rgba(16,17,20,0.14)" }}>
+              <RoundButton icon="down" label={t.chats.newest} onPress={toNewest} hook="newest" />
+            </Animated.View>
+          )}
+          {!page.sheet && <TrayStrip at={page.pickedAt} h={h} top={page.popTop} style={{ right: pad, width: Math.min(width - 2 * pad, 600) }} />}
+        </View>
+
+        {selected ? (classic ? <SelectBar count={selected.length} onCancel={() => setSelected(null)} onDelete={page.delSelected} /> : <DeleteBar count={selected.length} onDelete={page.delSelected} />) : (
+          <View {...({ dataSet: { compose: "chat" } } as object)}>
+            <Reworded words={editing ? null : placeholder}>
+              <LiveComposer slot={slot} draft={draft} onSend={send} tags={recent} autoTags={gives.tags} autoStatus={gives.status} autoStar={gives.star} editing={!!editing} onCancelEdit={page.cancelEdit} attach={att}
+                look={!phone && winW >= WIDE_BOX ? "wide" : "line"} pad={pad} reminder={{ label: planLabel, open: askPlan, clear: () => setPlan(null) }} />
+            </Reworded>
+          </View>
+        )}
+      </View>
+
+      {search != null && (
+        <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}>
+          <SearchPanel q={search} setQ={setSearch} results={results} placeholder={t.chats.searchIn(chat.name)} plain pad={phone ? 14 : 24} textW={phone ? undefined : 720} onClose={() => setSearch(null)} onPick={(n) => { setSearch(null); jumpTo(n.id) }} />
+        </View>
+      )}
+      {phone ? <Drop open={cal} onClose={() => setCal(false)} top={top + 65}>{calendar}</Drop>
+        : <Popover open={cal} onClose={() => setCal(false)} width={336} pad={16} light origin="top right" at={{ top: top + 62, right: 50 }}>{calendar}</Popover>}
+      <PickMenu open={menu} onClose={() => setMenu(false)} items={more} onPick={(k) => { const f = more.find((x) => x.key === k)?.go; if (!f) return; if (web) f(); else setTimeout(f, 350) /* the sheet's modal must be gone first */ }} right={14} width={232} />
+      <NoteSheets page={page} all={sorted} notes={notes} today={today} />
+      <PlanSheet note={planFor} today={today} notes={notes} onClose={() => setPlanFor(null)} onSave={(_n, p) => { setPlan(p); setPlanFor(null) }} onRemove={() => { setPlan(null); setPlanFor(null) }} />
+    </View>
+  )
+}
+
+const time = (color: string) => inter(400, 11, { color, lineHeight: 14, fontVariant: ["tabular-nums"] })
+
+/** one message. Drawn again only when it, or what can be done with the notes, changes */
+const Message = memo(function Message({ x, chat, h, max, own, today, lang, onDone, onLater, onFind, keep }: {
+  x: ChatItem; chat: Chat; h: RowHandlers; max: number; own: string | null; today: number; lang: "en" | "zh"
+  onDone: (n: Note) => void; onLater: (n: Note) => void; onFind: (n: Note) => void; keep: Map<string, number>
+}) {
+  const th = useTheme()
+  const { t } = useT()
+  const place = web ? null : { onLayout: (e: any) => { keep.set(x.key, e.nativeEvent.layout.y) } }
+  const photo = th.bgMode === "photo", quiet = photo ? th.softTone.sub : th.sub
+  const box = photo ? { backgroundColor: th.soft, borderRadius: 8, paddingHorizontal: 6, overflow: "hidden" as const } : null
+  if (x.k === "day") return (
+    <View {...place} {...({ dataSet: { msgday: dayKey(x.t) } } as object)} style={{ alignItems: "center", marginTop: 18, marginBottom: 6 }}>
+      <Text accessibilityRole="header" style={[cjk(400, 12, { color: quiet, lineHeight: 16 }), box]}>{dates.dayBar(lang, x.t, dayKey(x.t) === dayKey(today))}</Text>
+    </View>
+  )
+  const n = x.note
+  if (x.k === "due") return <Animated.View {...place} exiting={OUT}><Due n={n} at={x.t} chat={chat} max={max} quiet={quiet} box={box} onDone={onDone} onLater={onLater} onFind={onFind} off={!!h.selected} /></Animated.View>
+  const day = plannedFor(n)
+  const stamp = anyTime(n) && n.at === x.t ? "" : hhmm(x.t) // moved to a day by hand: no clock time there
+  return (
+    <Animated.View {...place} {...({ dataSet: { msg: x.key } } as object)} exiting={OUT}>
+      <SlideIn on={n.id === h.lastAdded} style={{ marginTop: 8, alignItems: "flex-end" }}>
+        <Selectable note={n} h={h}>
+          <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "flex-end", gap: 7 }}>
+            <Text style={[time(quiet), { marginBottom: 3 }, box]}>{stamp}</Text>
+            <SwipeRow note={n} h={h} place={{ key: n.id }} bubble={19}>
+              <Words acts="left" beside={42}>
+                <Bubble radius={19} corner={MINE} style={{ maxWidth: max, paddingVertical: 10, paddingHorizontal: 14 }}>
+                  <MineSaid note={n} h={h} own={own} day={day == null ? null : t.chats.forDay(dates.dayBar(lang, day, dayKey(day) === dayKey(today)))} />
+                </Bubble>
+              </Words>
+            </SwipeRow>
+          </View>
+        </Selectable>
+      </SlideIn>
+    </Animated.View>
+  )
+})
+function MineSaid({ note, h, own, day }: { note: Note; h: RowHandlers; own: string | null; day: string | null }) {
+  const th = useTheme()
+  return <Said note={note} tone={th as Tone} h={h} size={15.5} hideTag={own} day={day} />
+}
+
+/** a reminder that is due: a message from the chat, with its picture, at the time it rang. Done and Tomorrow do what the
+ *  notification's buttons do; a tap on the words goes to the note */
+function Due({ n, at, chat, max, quiet, box, onDone, onLater, onFind, off }: { n: Note; at: number; chat: Chat; max: number; quiet: string; box: object | null; onDone: (n: Note) => void; onLater: (n: Note) => void; onFind: (n: Note) => void; off: boolean }) {
+  const { t, lang, font } = useT()
+  const th = useTheme()
+  const day = dayKey(shownAt(n)) !== dayKey(at) ? dates.dayBar(lang, shownAt(n), false) : null // rang ahead of its day
+  return (
+    <View {...({ dataSet: { msg: `due:${n.id}`, due: n.id } } as object)} style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 10 }}>
+      <ChatPicture chat={chat} size={30} />
+      <Theirs style={{ maxWidth: max, flexShrink: 1, paddingVertical: 10, paddingHorizontal: 14 }}>
+        <DueBody>
+          {(ink, sub, soft) => (
+            <>
+              <Pressable disabled={off} onPress={() => onFind(n)} accessibilityRole="button" style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }, NO_RING]}>
+                <Text style={font(400, 12.5, { color: sub, lineHeight: 17 })}>{[t.chats.reminder, day].filter(Boolean).join(" · ")}</Text>
+                <Text numberOfLines={4} style={cjk(400, 15.5, { color: ink, lineHeight: 22 })}>{firstLine(n.body) || n.files?.[0]?.name || t.untitled}</Text>
+              </Pressable>
+              {!off && (
+                <View style={{ flexDirection: "row", gap: 8, marginTop: 9 }}>
+                  {([["done", t.alert.done, onDone], ...(onItsDay({ note: n, at }) ? [["later", t.alert.later, onLater]] : [])] as [string, string, (n: Note) => void][]).map(([k, label, f]) => (
+                    <Pressable key={k} onPress={() => f(n)} accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 6, bottom: 6 }} {...({ dataSet: { duebtn: k } } as object)}
+                      style={({ pressed }) => [{ borderRadius: 12, paddingVertical: 5, paddingHorizontal: 12, backgroundColor: soft, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+                      <Text style={font(500, 13.5, { color: ink, lineHeight: 20 })}>{label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </>
+          )}
+        </DueBody>
+      </Theirs>
+      <Text style={[time(quiet), { marginBottom: 3 }, box]}>{hhmm(at)}</Text>
+    </View>
+  )
+}
+/** the left bubble: the theme's sheet (white, a lifted dark), glass in the glass themes */
+function Theirs({ style, children }: { style: object; children: ReactNode }) {
+  const th = useTheme()
+  if (th.classic) return <Panel radius={19} corner={THEIRS} style={style}>{children}</Panel>
+  if (th.surface === "glass") return <Glass dark={th.dark} radius={19} corner={THEIRS} style={style}>{children}</Glass>
+  // on a white page a white bubble needs a hair around it
+  const same = th.sheet.toUpperCase() === th.page.toUpperCase()
+  return <View style={[{ borderRadius: 19, ...THEIRS, backgroundColor: th.sheet, boxShadow: same || !th.dark ? `0px 0px 0px 1px ${alpha(th.ink, same ? 0.09 : 0.03)}` : undefined }, style]}>{children}</View>
+}
+/** the words on it, in the colours of what they stand on */
+function DueBody({ children }: { children: (ink: string, sub: string, soft: string) => ReactNode }) {
+  const th = useTheme()
+  return <>{children(th.ink, th.sub, softOf(th))}</>
+}

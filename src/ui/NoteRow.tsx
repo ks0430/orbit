@@ -315,7 +315,7 @@ function useMouseDrag(ref: { current: ViewInstance | null }, enabled: boolean, o
 
 /** the words, which move with the finger. `clip` = they slide under the timeline at the left
  *  (and at the right up to the page's edge, or this far); a chat bubble moves whole */
-export function Words({ children, clip, style, acts }: { children: ReactNode; clip?: boolean | number; style?: StyleProp<ViewStyle>; /** where the mouse icons go */ acts?: "left" | number }) {
+export function Words({ children, clip, style, acts, beside }: { children: ReactNode; clip?: boolean | number; style?: StyleProp<ViewStyle>; /** where the mouse icons go */ acts?: "left" | number; /** "left": what already stands at the left of the words, in px (a bubble's time) */ beside?: number }) {
   const c = useContext(C)
   const th = useTheme()
   const x = c?.x
@@ -326,7 +326,7 @@ export function Words({ children, clip, style, acts }: { children: ReactNode; cl
     <View style={style} onLayout={(e) => { if (c) c.height.current = e.nativeEvent.layout.height }}>
       {clip ? <View style={[CLIP, { marginLeft: -4, paddingLeft: 4, marginRight: -over, paddingRight: over, marginVertical: -3, paddingVertical: 3 }]}>{words}</View> : words}
       {c?.hint && <Hints x={c.x} {...c.hint} />}
-      {c && acts != null && !c.h.selected && (web ? c.h.tray !== c.place.key && <Acts note={c.note} h={c.h} open={c.open} at={acts} /> : c.h.reader && <More c={c} />)}
+      {c && acts != null && !c.h.selected && (web ? c.h.tray !== c.place.key && <Acts note={c.note} h={c.h} open={c.open} at={acts} beside={beside} /> : c.h.reader && <More c={c} />)}
     </View>
   )
 }
@@ -360,7 +360,7 @@ const More = ({ c }: { c: Ctx }) => {
 
 /** web: Done · Edit · …, shown by CSS (app/_layout) while the mouse is over the note (and a moment longer, to get here) or a key has put the focus here. Never over
  *  the words: when they reach that far the icons move out to the free space at the right, or into the gap under the note */
-const Acts = memo(function Acts({ note, h, open, at }: { note: Note; h: SwipeHandlers; open: () => void; at: "left" | number }) {
+const Acts = memo(function Acts({ note, h, open, at, beside = 0 }: { note: Note; h: SwipeHandlers; open: () => void; at: "left" | number; beside?: number }) {
   const { t } = useT()
   const th = useTheme()
   const { phone } = useDims()
@@ -397,7 +397,7 @@ const Acts = memo(function Acts({ note, h, open, at }: { note: Note; h: SwipeHan
   )
   return (
     <View ref={me} {...({ dataSet: { acts: "1" } } as object)} style={[{ position: "absolute", flexDirection: "row", zIndex: 3 },
-      at === "left" ? { right: "100%", paddingRight: 6, top: 0, paddingVertical: 5 } : spot === "gap" ? { right: -4, top: "100%" } : { top: at, right: spot === "in" ? -4 : spot }]}>
+      at === "left" ? { right: "100%", paddingRight: 6 + beside, top: 0, paddingVertical: 5 } : spot === "gap" ? { right: -4, top: "100%" } : { top: at, right: spot === "in" ? -4 : spot }]}>
       {btn(done ? "undo" : "done", done ? t.markUndone : t.markDone, () => h.onDone(note))}
       {btn("edit", t.edit, () => h.onEdit(note))}
       {btn("trash", t.delete, () => h.onDelete(note))}

@@ -7,6 +7,8 @@ import { router } from "expo-router"
 export const openPage = (href: string) => router.replace(href as never)
 /** a page over this one (a tag's, Appearance): the system's back closes it */
 export const openOver = (href: string) => router.push(href as never)
+/** web: now, or once a step back of our own has arrived */
+export const whenStill = (f: () => void) => f()
 /** web: the address with what must stay in it (?demo=1) */
 export const stay = (href: string) => href
 /** web: while `open`, the browser's Back closes it (`close`) and stays on the page */

@@ -10,7 +10,7 @@ import { newId } from "./notes"
 import { prefs } from "./prefs"
 import { filterOf, readSpanFilters, storeSpanFilters, withSpanFilter, type SpanFilters } from "./spanFilters"
 import { useStore } from "./store"
-import { IMPORTANT, isEmpty, moveView, nextOrder, NO_FILTER, sameFilter, storedFilter, uniqueName, withSpan, type Filter, type View } from "./views"
+import { IMPORTANT, isEmpty, moveView, nextOrder, NO_FILTER, sameFilter, storedFilter, uniqueName, withSpan, type Filter, type View, type ViewPicture } from "./views"
 
 /** what is open: the filter, the list of views to edit, a new view, or one view's editor */
 export type Panel = null | { k: "filter" } | { k: "list" } | { k: "edit"; id: string | null; filter?: Filter; back?: "list" }
@@ -45,7 +45,8 @@ type Ctx = {
   rememberSpan(span: Span): void
   /** a new view of this filter, opened at once */
   save(name: string, filter: Filter): View
-  update(id: string, patch: { name?: string; filter?: Filter }): void
+  /** `picture` and `pinned`: the Chats look (EV0-142) */
+  update(id: string, patch: { name?: string; filter?: Filter; picture?: ViewPicture | null; pinned?: boolean }): void
   remove(id: string): void
   move(id: string, dir: -1 | 1): void
   panel: Panel
@@ -192,12 +193,12 @@ export function ViewsProvider({ children }: { children: ReactNode }) {
     return v
   }, [s.putViews]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const update = useCallback((id: string, patch: { name?: string; filter?: Filter }) => {
+  const update = useCallback((id: string, patch: { name?: string; filter?: Filter; picture?: ViewPicture | null; pinned?: boolean }) => {
     const v = find(id)
     if (!v) return
     const name = patch.name?.trim() ? patch.name.trim() : v.name
     const others = viewsRef.current.filter((x) => x.id !== id)
-    const next: View = { ...v, name: name === v.name ? name : uniqueName(name, others), ...(patch.filter ? { filter: patch.filter } : {}), updated: Date.now() }
+    const next: View = { ...v, name: name === v.name ? name : uniqueName(name, others), ...(patch.filter ? { filter: patch.filter } : {}), ...(patch.picture !== undefined ? { picture: patch.picture } : {}), ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}), updated: Date.now() }
     s.putViews([next])
     // the view in use takes its new filter at once
     if (id === active && patch.filter) { setFilterRaw(patch.filter); keep(patch.filter, id) }

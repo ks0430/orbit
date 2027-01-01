@@ -482,15 +482,16 @@ export const bubbleMax = (winW: number, phone: boolean, pad: number): number => 
   return Math.round(phone ? col * 0.88 : Math.min(col * 0.8, col - 122))
 }
 /** what is in a bubble: the words, then the status and (a moved note) where it came from, on one quiet line */
-function Said({ note: n, tone, h }: { note: Note; tone: Tone; h: RowHandlers }) {
+export function Said({ note: n, tone, h, size = 16.5, hideTag, day }: { note: Note; tone: Tone; h: RowHandlers; size?: number; /** a tag not to repeat */ hideTag?: string | null; /** "for Fri 18 Dec", when it stands on another day */ day?: string | null }) {
   const from = useOrigin(n, tone, !!h.selected)
   return (
     <>
       {/* the apps: the tags under the words (see RichText) */}
-      <Body note={n} tone={tone} size={16.5} h={h} stack={Platform.OS !== "web"} />
-      {(n.status || from.label) && (
+      <Body note={n} tone={tone} size={size} h={h} hideTag={hideTag} stack={Platform.OS !== "web"} />
+      {(n.status || from.label || day) && (
         <View style={{ marginTop: 4, marginBottom: 1, alignSelf: "flex-start", flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4 }}>
           {n.status && <StatusMark status={n.status} tone={tone} onPress={h.selected ? undefined : () => h.onStatus(n)} />}
+          {day && <Text style={small(tone.sub)}>{day}</Text>}
           {from.label}
         </View>
       )}

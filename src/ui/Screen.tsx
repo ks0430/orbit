@@ -50,16 +50,18 @@ const COLUMN = { flex: 1, width: "100%", maxWidth: COLUMN_MAX, alignSelf: "cente
 /** left edge of the centred column in window coordinates (overlays such as the menu anchor to it) */
 export const columnLeft = (windowWidth: number) => Math.max(0, (windowWidth - COLUMN_MAX) / 2)
 
-export function Screen({ children, balls, still }: { children: ReactNode; /** Classic: which page's two balls */ balls?: Balls
+export function Screen({ children, balls, still, full }: { children: ReactNode; /** Classic: which page's two balls */ balls?: Balls
   /** web: no entrance for the whole page: it came from a page of the title row (Notes · Board · Recap), the top bar
    *  stays where it was and the page glides its own content in */
-  still?: boolean }) {
+  still?: boolean
+  /** web: as wide as the window, no column (the Chats look) */
+  full?: boolean }) {
   const kb = useWebKeyboardBox()
   const inner = (
     <View style={{ flex: 1, overflow: "hidden" }}>
       <Background balls={balls} />
       {/* web page switch: the new page fades in with a short rise (native uses the Stack's own fade) */}
-      {Platform.OS === "web" ? still ? <View style={COLUMN}>{children}</View> : <Enter dy={12} duration={280} layer={false} style={COLUMN}>{children}</Enter> : children}
+      {Platform.OS === "web" ? full ? <View style={{ flex: 1 }}>{children}</View> : still ? <View style={COLUMN}>{children}</View> : <Enter dy={12} duration={280} layer={false} style={COLUMN}>{children}</Enter> : children}
     </View>
   )
   if (Platform.OS === "web")

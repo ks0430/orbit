@@ -197,3 +197,28 @@ export function demoMarks(): DayMark[] {
 export function demoDays(): DayState[] {
   return []
 }
+
+/** the Chats look (EV0-142): a few more notes, one of them with a reminder that was due this morning, and chats with a
+ *  picture each. Only there while the look is on, so the demo without it stays as it is */
+export function demoChats(): { notes: Note[]; views: View[] } {
+  const at = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).getTime()
+  const note = (id: string, t: number, body: string, more: Partial<Note> = {}): Note => ({ id, body, created: t, updated: t, ...more })
+  const view = (id: string, order: number, name: string, tags: string[], picture: View["picture"], more: Partial<View> = {}): View => ({ id, name, filter: { tags, statuses: [], star: false }, order, picture, updated: at(15, 9, 1), ...more })
+  const [trading] = demoViews()
+  return {
+    notes: [
+      note("cwalk", at(12, 10, 12), "Coast walk on Tuesday if it stays dry #travel"),
+      note("ctrain", at(13, 18, 20), "Book the train before prices go up #travel", { status: "todo", at: at(15, 9), timed: true, alert: "day" }),
+      note("cseat", at(13, 18, 21), "Window seat, left side for the sea #travel"),
+      note("cidea", at(9, 21, 5), "A box by the door for keys and post #ideas"),
+      note("cnook", at(12, 16, 40), "A reading corner by the window #ideas"),
+    ],
+    views: [
+      { ...trading, picture: { emoji: "📈", color: "#DCE7DC" }, updated: at(15, 9, 1) },
+      view("demo-travel", 2, "Travel", ["travel"], { file: DEMO_PICTURES[0] }, { pinned: true }),
+      view("demo-home", 3, "Home & bills", ["bills"], { emoji: "🏠", color: "#F3E3D3" }),
+      view("demo-mind", 4, "心态", ["心态"], { color: "#3F4A5E" }),
+      view("demo-ideas", 5, "Ideas", ["ideas"], { emoji: "💡", color: "#F5EDC9" }),
+    ],
+  }
+}

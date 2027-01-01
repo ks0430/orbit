@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
-  calendarPath, chatGives, chatOf, chatPath, chatRows, dayIndex, faceOf, inChat, keepsNew, lastLine, lastPart, ME, meChat, messages, newer, nextTurn, older,
+  chatGives, chatOf, chatPath, chatRows, dayIndex, faceOf, inChat, keepsNew, lastLine, lastPart, ME, meChat, messages, newer, nextTurn, older,
   ownTag, partAt, PICTURE_COLORS, plannedFor, rowTime, said, saidAt, showsLine, tagFor, withDays, type Chat, type FileWords,
 } from "./chats"
 import { demoNotes, demoViews } from "./demo"
@@ -121,7 +121,7 @@ describe("writing and pictures", () => {
     expect([tagFor("Home & bills"), tagFor("旅行"), tagFor("2026"), tagFor("  ")]).toEqual(["home-bills", "旅行", null, null])
     const words = { status: { todo: "To do", doing: "Doing", done: "Done" }, none: "No status", important: "Important" }
     expect(showsLine(f({ tags: ["a", "b"], statuses: ["done", "todo"], star: true }), words)).toBe("#a #b · To do · Done · ★ Important")
-    expect([chatPath("a/b"), calendarPath(true), calendarPath(false), calendarPath(false, "week")]).toEqual(["/chats/a%2Fb", "/?scope=day", "/", "/?scope=week"])
+    expect([chatPath("a/b")]).toEqual(["/chats/a%2Fb"])
   })
 })
 

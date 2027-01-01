@@ -11,7 +11,7 @@
  *  Web: what the page shows is in its address, and Back and Forward step through it (lib/usePageUrl, EV0-141).
  *  In Day a swipe belongs to the note under it (ui/NoteRow); in Week and Month it changes the date (not in the phones'
  *  Month: it scrolls up and down, a swipe to the side would fight it). */
-import { router, useLocalSearchParams } from "expo-router"
+import { Redirect, router, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Keyboard, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance, type ViewInstance } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
@@ -63,9 +63,12 @@ import { NoteSheets, useNotePage } from "../ui/useNotePage"
 import { cjk, EDGE, inter, NO_RING } from "../ui/theme"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { keepPlace, keptPlace } from "../lib/scrollKeep"
-import type { UrlPage } from "../lib/pageUrl"
+import { encodePage, saysPage, type UrlPage } from "../lib/pageUrl"
 import { pageAtOpen, usePageUrl } from "../lib/usePageUrl"
-import { useBackCloses } from "../lib/webHistory"
+import { stay, useBackCloses } from "../lib/webHistory"
+import { CHATS } from "../lib/chats"
+import { calendarIs, useChatsLook } from "../lib/chatsPref"
+import { Background } from "../ui/Background"
 
 const web = Platform.OS === "web"
 /** web: the scrolling element itself (its position is exact, events come late) */
@@ -76,7 +79,19 @@ let left: { scope: Span; date: number } | null = null
 /** the last saved view's move to its span that was made (lib/viewState `jump.n`) */
 let jumped = 0
 
-export default function Timeline() {
+/** the address "/": the notes page, or (with the Chats look on, EV0-142) the chats, unless the address says which page of
+ *  the calendar it wants. The look turned on in Appearance, over this page: the chats too, on the way back */
+export default function Home() {
+  const look = useChatsLook()
+  const q = useLocalSearchParams()
+  const [bare] = useState(() => !saysPage(q) && !q.session)
+  const off = useRef(false) // it was off on this page
+  if (look === false) off.current = true
+  if (look == null) return <View style={{ flex: 1 }}><Background /></View>
+  return look && (bare || off.current) ? <Redirect href={stay(CHATS) as never} /> : <Timeline />
+}
+
+function Timeline() {
   const s = useStore()
   const { t, lang } = useT()
   const params = useLocalSearchParams<{ date?: string; view?: string; scope?: string; session?: string; from?: string }>()
@@ -482,6 +497,8 @@ export default function Timeline() {
     today, panel: vs.panel?.k === "filter", views: useMemo(() => [IMPORTANT, ...vs.views.map((v) => v.id)], [vs.views]), show,
   })
   useBackCloses(search != null, () => setSearch(null))
+  // the Chats look: its side bar's Calendar leads back to this page as it stands (EV0-142)
+  useEffect(() => calendarIs(encodePage({ scope, date, month: monthAt, view, allView, saved: vs.current?.id ?? null, edited: vs.edited, filter }, today)), [scope, date, monthAt, view, allView, vs.current?.id, vs.edited, filter, today])
 
   /** an empty day to come opens ready to write (web: the cursor is in the writing box) */
   const compose = useRef<ViewInstance>(null)

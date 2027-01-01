@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { Lang } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { useStore } from "../lib/store"
+import { CHATS } from "../lib/chats"
+import { calendarPath, useChatsLook } from "../lib/chatsPref"
 import { openOver, openPage } from "../lib/webHistory"
 import { applyNewest, checkForNewest, versionInfo, type CheckResult } from "../lib/appVersion"
 import { alpha, sheetTone, softBox } from "../lib/themes"
@@ -42,6 +44,7 @@ export function Menu({ open, onClose, only }: { open: boolean; onClose: () => vo
 function Lines({ onClose, only }: { onClose: () => void; only?: "settings" }) {
   const phone = usePhone()
   const path = usePathname()
+  const chatsLook = useChatsLook()
   const s = useStore()
   const toast = useToast()
   const th = useTheme() // the panel's colours (OnTone)
@@ -52,7 +55,7 @@ function Lines({ onClose, only }: { onClose: () => void; only?: "settings" }) {
   const ver = versionInfo()
   const go = (p: string) => {
     onClose()
-    if (p !== path) openPage(p)
+    if (p !== path) openPage(p === "/" ? calendarPath() : p)
   }
   const out = async () => {
     onClose()
@@ -91,6 +94,7 @@ function Lines({ onClose, only }: { onClose: () => void; only?: "settings" }) {
   return (
     <View {...({ dataSet: { menu: only ?? "main" } } as object)}>
       {only ? <SheetTitle>{t.settings}</SheetTitle> : <>
+      {chatsLook && <View {...({ dataSet: { menurow: "chats" } } as object)}><Row compact={c} height={H} label={t.chats.title} onPress={() => go(CHATS)} left={icon("chats")} /></View>}
       <ViewsBlock onClose={onClose} />
       <Divider gap={c ? 8 : 10} />
       {PAGES.map((it) => {
@@ -222,7 +226,7 @@ export type PickItem = { key: string; label: string; icon: IconName; on: boolean
 
 /** the layout button's choices (List · Sessions · Tags · Chat): a sheet on phones, a small panel under the button on wide
  *  screens (`right` = how far its right edge is from the window's) */
-export function PickMenu({ open, onClose, items, onPick, right = 10 }: { open: boolean; onClose: () => void; items: PickItem[]; onPick: (key: string) => void; right?: number }) {
+export function PickMenu({ open, onClose, items, onPick, right = 10, width = 184 }: { open: boolean; onClose: () => void; items: PickItem[]; onPick: (key: string) => void; right?: number; width?: number }) {
   const page = useTheme()
   const tone = sheetTone(page)
   const top = useSafeAreaInsets().top
@@ -234,7 +238,7 @@ export function PickMenu({ open, onClose, items, onPick, right = 10 }: { open: b
         left={<View style={{ width: classic || !phone ? 28 : 32 }}><Icon name={it.icon} color={it.on ? tone.ink : tone.sub} /></View>} right={it.on ? <AccentDot /> : undefined} />
     </View>
   ))
-  if (!phone) return <Popover open={open} onClose={onClose} width={184} pad={16} origin="top right" at={{ top: top + 62, right }}>{body}</Popover>
-  if (classic) return <Popover open={open} onClose={onClose} width={176} pad={16} origin="top right" at={{ top: top + 50, right: 10 }}>{body}</Popover>
+  if (!phone) return <Popover open={open} onClose={onClose} width={width} pad={16} origin="top right" at={{ top: top + 62, right }}>{body}</Popover>
+  if (classic) return <Popover open={open} onClose={onClose} width={Math.max(176, width - 8)} pad={16} origin="top right" at={{ top: top + 50, right: 10 }}>{body}</Popover>
   return <Sheet open={open} onClose={onClose}>{body}</Sheet>
 }
