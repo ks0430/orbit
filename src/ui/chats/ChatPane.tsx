@@ -353,7 +353,7 @@ const Message = memo(function Message({ x, chat, h, max, own, today, lang, onDon
   const stamp = anyTime(n) && n.at === x.t ? "" : hhmm(x.t) // moved to a day by hand: no clock time there
   return (
     <Animated.View {...place} {...({ dataSet: { msg: x.key } } as object)} exiting={OUT}>
-      <SlideIn on={n.id === h.lastAdded} style={{ marginTop: 8, alignItems: "flex-end" }}>
+      <SlideIn on={n.id === h.lastAdded} style={{ marginTop: 14, alignItems: "flex-end" }}>
         <Selectable note={n} h={h}>
           <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "flex-end", gap: 7 }}>
             <Text style={[time(quiet), { marginBottom: 3 }, box]}>{stamp}</Text>
@@ -382,7 +382,7 @@ function Due({ n, at, chat, max, quiet, box, onDone, onLater, onFind, off }: { n
   const th = useTheme()
   const day = dayKey(shownAt(n)) !== dayKey(at) ? dates.dayBar(lang, shownAt(n), false) : null // rang ahead of its day
   return (
-    <View {...({ dataSet: { msg: `due:${n.id}`, due: n.id } } as object)} style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 10 }}>
+    <View {...({ dataSet: { msg: `due:${n.id}`, due: n.id } } as object)} style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 14 }}>
       <ChatPicture chat={chat} size={30} />
       <Theirs style={{ maxWidth: max, flexShrink: 1, paddingVertical: 10, paddingHorizontal: 14 }}>
         <DueBody>
