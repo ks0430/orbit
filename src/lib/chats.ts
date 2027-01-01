@@ -1,7 +1,7 @@
 /**
  * The Chats look (EV0-142; pure, unit-tested in chats.test.ts): the notes as chats. A chat is a saved view (lib/views)
  * with a picture and a pin; "Me" is every note, always first. Here: the list's rows (order, last words, time, open
- * to-dos), a chat's messages (day separators, notes, the reminders that are due), which of them are drawn, what a new
+ * to-dos), a chat's messages (the times between them, notes, the reminders that are due), which of them are drawn, what a new
  * note written in a chat is given, and the chats' addresses.
  *
  * Where a note stands in a chat: a chat is read as it was written, so a note stands at the moment it was sent. One
@@ -10,7 +10,7 @@
  */
 import { alertAt } from "./alerts"
 import { dates, type Lang } from "./i18n"
-import { dayKey, firstLine, hhmm, parseTags, shownAt, startOfDay, type Note, type Status } from "./notes"
+import { addDays, anyTime, dayKey, firstLine, hhmm, parseTags, shownAt, startOfDay, type Note, type Status } from "./notes"
 import { isEmpty, MAX_NAME, NO_FILTER, STATUS_PICKS, type Filter, type View, type ViewPicture } from "./views"
 
 /** the chat with every note: not stored, never deleted */
@@ -106,10 +106,13 @@ export function rowTime(at: number | null, now: number, lang: Lang): string {
 }
 
 // ---- one chat ----
-/** a day's separator, a note, or a reminder that is due (`note` = the one it is for) */
-export type ChatItem = { key: string; t: number } & ({ k: "day" } | { k: "note"; note: Note } | { k: "due"; note: Note })
+/** the time a group of messages stands under (EV0-145): `first` = the day's first (it says the day too), `clock` = it has a
+ *  clock time (not what was given a day by hand: that stands at its start) */
+export type TimeLine = { first: boolean; clock: boolean }
+/** a time, a note, or a reminder that is due (`note` = the one it is for) */
+export type ChatItem = { key: string; t: number } & (({ k: "time" } & TimeLine) | { k: "note"; note: Note } | { k: "due"; note: Note })
 
-/** the notes of a chat and its due reminders in the order of time, without the separators (`sorted` = said(notes)) */
+/** the notes of a chat and its due reminders in the order of time, without the times between them (`sorted` = said(notes)) */
 export function messages(sorted: readonly Note[], f: Filter, now: number): ChatItem[] {
   const ok = inChat(f), out: ChatItem[] = [], due: ChatItem[] = []
   for (const n of sorted) {
@@ -122,15 +125,35 @@ export function messages(sorted: readonly Note[], f: Filter, now: number): ChatI
   return [...out, ...due].sort((a, b) => a.t - b.t || Number(a.k === "due") - Number(b.k === "due") || a.key.localeCompare(b.key))
 }
 
-/** the messages from `from` up to `to` (not included) with a separator before each day */
-export function withDays(items: readonly ChatItem[], from = 0, to = items.length): ChatItem[] {
-  const out: ChatItem[] = []
-  let day = ""
-  for (let i = Math.max(0, from); i < Math.min(to, items.length); i++) {
-    const k = dayKey(items[i].t)
-    if (k !== day) out.push({ key: `day:${k}`, t: startOfDay(items[i].t), k: "day" })
+/** a message more than this after the last time shown gets a time of its own: no bubble is further from the one above it */
+export const TIME_GAP = 5 * 60_000
+const clocked = (x: ChatItem): boolean => x.k !== "note" || !(anyTime(x.note) && x.note.at === x.t)
+/** which messages have a time above them: one for each. Worked out for the whole chat, not for the part that is drawn, so
+ *  no time comes, goes or changes when older ones are drawn */
+export function timesOf(items: readonly ChatItem[]): (TimeLine | null)[] {
+  let day = "", shown = 0, clock = true
+  return items.map((x) => {
+    const k = dayKey(x.t), first = k !== day, c = clocked(x)
+    if (!first && x.t - shown <= TIME_GAP && (clock || !c)) return null
     day = k
-    out.push(items[i])
+    shown = x.t
+    clock = c
+    return { first, clock: c }
+  })
+}
+/** the message whose time the message `i` stands under */
+export function timeOver(times: readonly (TimeLine | null)[], i: number): number {
+  while (i > 0 && !times[i]) i--
+  return i
+}
+
+/** the messages from `from` up to `to` (not included) with the times that stand above them */
+export function withTimes(items: readonly ChatItem[], times: readonly (TimeLine | null)[], from = 0, to = items.length): ChatItem[] {
+  const out: ChatItem[] = []
+  for (let i = Math.max(0, from); i < Math.min(to, items.length); i++) {
+    const x = items[i], line = times[i]
+    if (line) out.push({ key: `time:${x.key}`, t: x.t, k: "time", ...line })
+    out.push(x)
   }
   return out
 }
@@ -160,6 +183,13 @@ export function nextTurn(notes: readonly Note[], now: number): number {
   let t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime()
   for (const n of notes) { const at = alertAt(n); if (at != null && at > now && at < t) t = at }
   return t
+}
+
+/** "Today 09:00", "Yesterday 22:55", "Sun 13 Dec 18:20": a moment with its day; `clock` false = the day alone */
+export function dayTime(t: number, now: number, lang: Lang, clock = true): string {
+  const k = dayKey(t)
+  const day = k === dayKey(addDays(now, -1)) ? dates.yesterday(lang) : dates.dayBar(lang, t, k === dayKey(now))
+  return clock ? `${day} ${hhmm(t)}` : day
 }
 
 // ---- writing in a chat ----

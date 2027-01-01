@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
-  asList, chatGives, chatOf, chatPath, chatRows, dayIndex, faceOf, inChat, keepsNew, lastLine, lastPart, listFor, mainRows, ME, meChat, messages, newer, nextTurn, older,
-  ownTag, partAt, PICTURE_COLORS, plannedFor, rowTime, said, saidAt, showsGroup, showsLine, tagFor, tuckedRows, tuckedTodos, withDays, type Chat, type FileWords,
+  asList, chatGives, chatOf, chatPath, chatRows, dayIndex, dayTime, faceOf, inChat, keepsNew, lastLine, lastPart, listFor, mainRows, ME, meChat, messages, newer, nextTurn, older,
+  ownTag, partAt, PICTURE_COLORS, plannedFor, rowTime, said, saidAt, showsGroup, showsLine, tagFor, timeOver, timesOf, TIME_GAP, tuckedRows, tuckedTodos, withTimes, type Chat, type FileWords,
 } from "./chats"
 import { demoChats, demoNotes, demoViews } from "./demo"
 import { startOfDay, type Note } from "./notes"
@@ -73,11 +73,6 @@ describe("one chat", () => {
   it("a reminder set for a moment already past stands right after its note", () => {
     const x = n("late", at(15, 11), { at: at(15, 8), timed: true, alert: "day" })
     expect(messages([x], NO_FILTER, NOW).map((i) => i.k)).toEqual(["note", "due"])
-  })
-  it("a separator before each day, also where the drawn part begins", () => {
-    const m = messages(said([n("a", at(13)), n("b", at(13, 10)), n("c", at(15))]), NO_FILTER, NOW)
-    expect(withDays(m).map((x) => x.k)).toEqual(["day", "note", "note", "day", "note"])
-    expect(withDays(m, 1, 2).map((x) => x.k)).toEqual(["day", "note"])
   })
   it("the drawn part: the end first, more above, and back down", () => {
     expect(lastPart(100, 40)).toEqual({ from: 60, to: null })
@@ -209,5 +204,44 @@ describe("tucked away (EV0-144)", () => {
     expect(showsGroup("else", true, true)).toBe(true)
     expect([listFor(true, true), listFor(false, false), listFor(true, false), listFor(false, true)]).toEqual([undefined, undefined, "tucked", "main"])
     expect([asList("main"), asList(["tucked"]), asList(undefined)]).toEqual(["main", undefined, undefined])
+  })
+})
+
+describe("the times between the messages (EV0-145)", () => {
+  const of = (...ts: number[]) => messages(said(ts.map((t) => n("x", t))), NO_FILTER, NOW)
+  const marks = (...ts: number[]) => timesOf(of(...ts)).map((x) => (x ? (x.first ? "day" : "time") : ""))
+  it("one for messages within five minutes of it, a new one after more than that", () => {
+    expect(marks(at(13, 10), at(13, 10, 4), at(13, 10, 5), at(13, 10, 6), at(13, 10, 9))).toEqual(["day", "", "", "time", ""])
+    expect(marks(at(13, 10), at(13, 10) + TIME_GAP + 1)).toEqual(["day", "time"])
+  })
+  it("a chain four minutes apart: counted from the last time shown, not from the last message", () => {
+    expect(marks(...[0, 4, 8, 12, 16].map((m) => at(13, 10, m)))).toEqual(["day", "", "time", "", "time"])
+  })
+  it("midnight starts anew, however close", () => {
+    expect(marks(at(13, 23, 59), at(14, 0, 1), at(14, 0, 3))).toEqual(["day", "day", ""])
+  })
+  it("a reminder is a message like the others", () => {
+    const due = n("ring", at(13, 8), { at: at(15, 9), timed: true, alert: "day" })
+    const t = (more: number) => timesOf(messages(said([due, n("after", at(15, 9, more))]), NO_FILTER, NOW))
+    expect(t(3)).toEqual([{ first: true, clock: true }, { first: true, clock: true }, null])
+    expect(t(6)[2]).toEqual({ first: false, clock: true })
+  })
+  it("a note given a day by hand has no clock time, and the next one that has gets its own", () => {
+    const m = messages(said([n("by hand", at(14), { at: startOfDay(at(12)) }), n("late", at(12, 0, 2)), n("b", at(12, 0, 4))]), NO_FILTER, NOW)
+    expect(timesOf(m)).toEqual([{ first: true, clock: false }, { first: false, clock: true }, null])
+  })
+  it("the drawn part has the whole chat's times, wherever it begins", () => {
+    const m = of(...Array.from({ length: 60 }, (_, i) => at(13, 10) + i * 4 * 60_000)), times = timesOf(m), all = withTimes(m, times)
+    for (let from = 0; from < 60; from += 7) {
+      const part = withTimes(m, times, from)
+      expect(part).toEqual(all.slice(all.length - part.length))
+    }
+    expect(withTimes(m, times, 1, 3).map((x) => x.k)).toEqual(["note", "time", "note"])
+    expect([timeOver(times, 0), timeOver(times, 1), timeOver(times, 2), timeOver(times, 3)]).toEqual([0, 0, 2, 2])
+    expect(timesOf([])).toEqual([])
+  })
+  it("its words", () => {
+    expect([dayTime(at(15, 9), NOW, "en"), dayTime(at(14, 22, 55), NOW, "en"), dayTime(at(13, 18, 20), NOW, "en"), dayTime(at(13), NOW, "en", false)]).toEqual(["Today 09:00", "Yesterday 22:55", "Sun 13 Dec 18:20", "Sun 13 Dec"])
+    expect([dayTime(at(15, 9), NOW, "zh"), dayTime(at(14, 22, 55), NOW, "zh"), dayTime(at(13, 18, 20), NOW, "zh")]).toEqual(["今天 09:00", "昨天 22:55", "12月13日 周日 18:20"])
   })
 })

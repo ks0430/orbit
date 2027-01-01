@@ -53,6 +53,7 @@ export const dates = {
   /** phone top bar: "Today" / "今天", otherwise "Tue 15 Dec" / "12月15日 周二" */
   dayBar: (l: Lang, t: number, isToday: boolean) =>
     isToday ? (l === "zh" ? "今天" : "Today") : l === "zh" ? `${dates.dayMonth(l, t)} ${WD_ZH[new Date(t).getDay()]}` : `${WEEKDAYS[new Date(t).getDay()].slice(0, 3)} ${dates.dayMonth(l, t)}`,
+  yesterday: (l: Lang) => (l === "zh" ? "昨天" : "Yesterday"),
   /** day title, small line: "Today · Tuesday" / "今天 · 星期二" (or just the weekday) */
   daySmall: (l: Lang, t: number, isToday: boolean) => (isToday ? `${l === "zh" ? "今天" : "Today"} · ${dates.weekday(l, t)}` : dates.weekday(l, t)),
   /** web top row, small line: "Today · Tue" / "今天 · 周二" (or just "Tue" / "周二") */

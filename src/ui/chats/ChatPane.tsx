@@ -1,5 +1,5 @@
-/** one chat (EV0-142): every note it shows, across the days, as bubbles at the right with their time beside them, a quiet
- *  separator for each day, and the reminders that are due as messages from the chat at the left. It opens at the newest
+/** one chat (EV0-142): every note it shows, across the days, as bubbles at the right, a quiet time
+ *  in the middle above those written close together (EV0-145), and the reminders that are due as messages from the chat at the left. It opens at the newest
  *  and draws more as the reader comes near the top, without a jump. Writing, editing, a note's options, select mode, files
  *  and undo are the notes page's own (ui/useNotePage, ui/Draft, ui/DayViews: Said). */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
@@ -7,7 +7,7 @@ import { Keyboard, Platform, Pressable, ScrollView, Text, View, type ScrollViewI
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { onItsDay } from "../../lib/alerts"
-import { chatGives, dayIndex, inChat, lastPart, messages, newer, older, ownTag, partAt, plannedFor, saidAt, showsLine, withDays, type Chat, type ChatItem, type Part } from "../../lib/chats"
+import { chatGives, dayIndex, dayTime, inChat, lastPart, messages, newer, older, ownTag, partAt, plannedFor, saidAt, showsLine, timeOver, timesOf, withTimes, type Chat, type ChatItem, type Part } from "../../lib/chats"
 import { calendarPath } from "../../lib/chatsPref"
 import { tidyDraft } from "../../lib/compose"
 import { dates } from "../../lib/i18n"
@@ -50,6 +50,8 @@ const node = (s: ScrollViewInstance | null) => (web ? (((s as any)?.getScrollabl
 const NEAR = 900
 /** the chat is landing (the rows measure, the pictures' places come): the landing is repeated for so long */
 const LAND = 700
+/** how much above a message is in sight when a day or a search hit leads to it: its time too, unless that is far up */
+const upTo = (line: number, h: number) => (line + 12 <= h * 0.6 ? line + 12 : 0)
 const MINE = { borderBottomRightRadius: 5 }, THEIRS = { borderBottomLeftRadius: 5 }
 
 export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how wide the chat is */ width: number; /** phones: back to the list */ onBack?: () => void; onEdit: () => void }) {
@@ -70,12 +72,14 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
 
   // ---- what is drawn of it ----
   const [part, setPart] = useState<Part>(() => lastPart(items.length))
-  const drawn = useMemo(() => withDays(items, part.from, part.to ?? items.length), [items, part])
+  const times = useMemo(() => timesOf(items), [items])
+  const drawn = useMemo(() => withTimes(items, times, part.from, part.to ?? items.length), [items, times, part])
   const scroll = useRef<ScrollViewInstance>(null)
   const at = useRef({ y: 0, h: 0, all: 0 })
   const seen = useRef({ h: 0, all: 0 }) // the sizes at the last scroll event
   const bottom = useRef(true) // the reader is at the newest: what comes stays in sight
   const landUntil = useRef(Date.now() + LAND), target = useRef<string | null>(null) // the message to land on; null = the newest
+  const over = useRef("") // the time it stands under
   const hold = useRef<{ top: number; all: number } | null>(null) // web: where the page was when older ones were drawn above
   const growing = useRef(false)
   const justSent = useRef(false)
@@ -92,10 +96,11 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
       const el = sc.querySelector<HTMLElement>(`[data-msg="${key.replace(/["\\]/g, "")}"]`)
       if (!el) return
       const r = el.getBoundingClientRect(), box = sc.getBoundingClientRect()
-      sc.scrollTop += r.top - box.top - Math.max(16, Math.min(140, (box.height - r.height) / 3))
+      const line = sc.querySelector(`[data-msgtime="${over.current.replace(/["\\]/g, "")}"]`)?.getBoundingClientRect().top
+      sc.scrollTop += r.top - box.top - Math.max(16, Math.min(140, (box.height - r.height) / 3), upTo(line == null ? 0 : r.top - line, box.height))
     } else {
       const y = ys.current.get(key)
-      if (y != null) scroll.current?.scrollTo({ y: Math.max(0, y - 100), animated: false })
+      if (y != null) scroll.current?.scrollTo({ y: Math.max(0, y - Math.max(100, upTo(y - (ys.current.get(over.current) ?? y), at.current.h))), animated: false })
     }
   }
   useLayoutEffect(() => {
@@ -142,6 +147,7 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
     const x = items[i]
     if (!x) return
     target.current = x.key
+    over.current = `time:${items[timeOver(times, i)].key}`
     bottom.current = false
     setPart(partAt(i, items.length))
     if (tint && x.k === "note") setFlash({ id: x.note.id, at: Date.now() })
@@ -231,7 +237,7 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
   )
   const shows = showsLine(chat.filter, words)
   const classic = !!th.classic
-  const max = phone ? Math.round((width - 2 * pad) * 0.76) : Math.round(Math.min((width - 2 * pad) * 0.74, width - 2 * pad - 200))
+  const max = phone ? Math.round((width - 2 * pad) * 0.84) : Math.round(Math.min((width - 2 * pad) * 0.74, width - 2 * pad - 200))
   const own = ownTag(chat.filter)
   const spoken = drawn.length === 0
   const list = useMemo(() => drawn.map((x) => <Message key={x.key} x={x} chat={chat} h={h} max={max} own={own} today={today} lang={lang} onDone={done} onLater={later} onFind={find} keep={ys.current} />), [drawn, chat, h, max, own, today, lang, done, later, find])
@@ -332,7 +338,12 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
   )
 }
 
-const time = (color: string) => inter(400, 11, { color, lineHeight: 14, fontVariant: ["tabular-nums"] })
+/** the exact time of a message, which nothing beside it says any more: a tooltip and the name of its bubble on the web;
+ *  the apps' screen readers find it before the words */
+function Timed({ at, children }: { at: string; children: ReactNode }) {
+  if (web) return <View {...tip(at)} role="group" aria-label={at}>{children}</View>
+  return <View><Text accessibilityLabel={at} style={{ position: "absolute", width: 1, height: 1, color: "transparent" }}> </Text>{children}</View>
+}
 
 /** one message. Drawn again only when it, or what can be done with the notes, changes */
 const Message = memo(function Message({ x, chat, h, max, own, today, lang, onDone, onLater, onFind, keep }: {
@@ -344,26 +355,26 @@ const Message = memo(function Message({ x, chat, h, max, own, today, lang, onDon
   const place = web ? null : { onLayout: (e: any) => { keep.set(x.key, e.nativeEvent.layout.y) } }
   const photo = th.bgMode === "photo", quiet = photo ? th.softTone.sub : th.sub
   const box = photo ? { backgroundColor: th.soft, borderRadius: 8, paddingHorizontal: 6, overflow: "hidden" as const } : null
-  if (x.k === "day") return (
-    <View {...place} {...({ dataSet: { msgday: dayKey(x.t) } } as object)} style={{ alignItems: "center", marginTop: 18, marginBottom: 6 }}>
-      <Text accessibilityRole="header" style={[cjk(400, 12, { color: quiet, lineHeight: 16 }), box]}>{dates.dayBar(lang, x.t, dayKey(x.t) === dayKey(today))}</Text>
+  if (x.k === "time") return (
+    <View {...place} {...({ dataSet: { msgtime: x.key, ...(x.first ? { msgday: dayKey(x.t) } : {}) } } as object)} style={{ alignItems: "center", marginTop: 24, marginBottom: 2 }}>
+      <Text accessibilityRole={x.first ? "header" : undefined} style={[cjk(400, 12, { color: quiet, lineHeight: 16, fontVariant: ["tabular-nums"] }), box]}>{x.first ? dayTime(x.t, today, lang, x.clock) : hhmm(x.t)}</Text>
     </View>
   )
   const n = x.note
-  if (x.k === "due") return <Animated.View {...place} exiting={OUT}><Due n={n} at={x.t} chat={chat} max={max} quiet={quiet} box={box} onDone={onDone} onLater={onLater} onFind={onFind} off={!!h.selected} /></Animated.View>
+  if (x.k === "due") return <Animated.View {...place} exiting={OUT}><Due n={n} at={x.t} chat={chat} max={max} said={dayTime(x.t, today, lang)} onDone={onDone} onLater={onLater} onFind={onFind} off={!!h.selected} /></Animated.View>
   const day = plannedFor(n)
-  const stamp = anyTime(n) && n.at === x.t ? "" : hhmm(x.t) // moved to a day by hand: no clock time there
   return (
     <Animated.View {...place} {...({ dataSet: { msg: x.key } } as object)} exiting={OUT}>
       <SlideIn on={n.id === h.lastAdded} style={{ marginTop: 14, alignItems: "flex-end" }}>
         <Selectable note={n} h={h}>
-          <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "flex-end", gap: 7 }}>
-            <Text style={[time(quiet), { marginBottom: 3 }, box]}>{stamp}</Text>
+          <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
             <SwipeRow note={n} h={h} place={{ key: n.id }} bubble={19}>
-              <Words acts="left" beside={42}>
-                <Bubble radius={19} corner={MINE} style={{ maxWidth: max, paddingVertical: 10, paddingHorizontal: 14 }}>
-                  <MineSaid note={n} h={h} own={own} day={day == null ? null : t.chats.forDay(dates.dayBar(lang, day, dayKey(day) === dayKey(today)))} />
-                </Bubble>
+              <Words acts="left">
+                <Timed at={dayTime(x.t, today, lang, !(anyTime(n) && n.at === x.t))}>
+                  <Bubble radius={19} corner={MINE} style={{ maxWidth: max, paddingVertical: 10, paddingHorizontal: 14 }}>
+                    <MineSaid note={n} h={h} own={own} day={day == null ? null : t.chats.forDay(dates.dayBar(lang, day, dayKey(day) === dayKey(today)))} />
+                  </Bubble>
+                </Timed>
               </Words>
             </SwipeRow>
           </View>
@@ -377,16 +388,16 @@ function MineSaid({ note, h, own, day }: { note: Note; h: RowHandlers; own: stri
   return <Said note={note} tone={th as Tone} h={h} size={15.5} hideTag={own} day={day} />
 }
 
-/** a reminder that is due: a message from the chat, with its picture, at the time it rang. Done and Tomorrow do what the
+/** a reminder that is due: a message from the chat, with its picture, where it rang. Done and Tomorrow do what the
  *  notification's buttons do; a tap on the words goes to the note */
-function Due({ n, at, chat, max, quiet, box, onDone, onLater, onFind, off }: { n: Note; at: number; chat: Chat; max: number; quiet: string; box: object | null; onDone: (n: Note) => void; onLater: (n: Note) => void; onFind: (n: Note) => void; off: boolean }) {
+function Due({ n, at, chat, max, said, onDone, onLater, onFind, off }: { n: Note; at: number; chat: Chat; max: number; /** its time, with the day */ said: string; onDone: (n: Note) => void; onLater: (n: Note) => void; onFind: (n: Note) => void; off: boolean }) {
   const { t, lang, font } = useT()
   const th = useTheme()
   const day = dayKey(shownAt(n)) !== dayKey(at) ? dates.dayBar(lang, shownAt(n), false) : null // rang ahead of its day
   return (
     <View {...({ dataSet: { msg: `due:${n.id}`, due: n.id } } as object)} style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 14 }}>
       <ChatPicture chat={chat} size={30} />
-      <Theirs style={{ maxWidth: max, flexShrink: 1, paddingVertical: 10, paddingHorizontal: 14 }}>
+      <View style={{ flexShrink: 1 }}><Timed at={said}><Theirs style={{ maxWidth: max, paddingVertical: 10, paddingHorizontal: 14 }}>
         <DueBody>
           {(ink, sub, soft) => (
             <>
@@ -407,8 +418,7 @@ function Due({ n, at, chat, max, quiet, box, onDone, onLater, onFind, off }: { n
             </>
           )}
         </DueBody>
-      </Theirs>
-      <Text style={[time(quiet), { marginBottom: 3 }, box]}>{hhmm(at)}</Text>
+      </Theirs></Timed></View>
     </View>
   )
 }
