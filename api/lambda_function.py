@@ -25,7 +25,8 @@ Storage: DynamoDB table `orbit` (on demand), partition key `pk`, sort key `sk`.
                                     several days), yearly (true only: it comes back every year), updated, deleted
   pk="user#<sub>"  sk="day#<YYYY-MM-DD>"   a day crossed off by hand: crossed (true, or false = not crossed though it has
                                     passed; absent = as the app's own setting says), updated, deleted
-  pk="user#<sub>"  sk="book#<id>", "quest#<book>.<id>"   a quest book's words (EV0-149). The app only reads them
+  pk="user#<sub>"  sk="book#<id>", "quest#<book>.<id>"   a quest book's words (EV0-149), written by agents (api/quests.py). The
+                                    app only reads them
   pk="user#<sub>"  sk="tick#<book>.<id>"   what was done in a quest: done and steps {step id: ...}, each a time in ms,
                                     plus = done then, minus = undone then. Two devices' changes are merged field by
                                     field (the later one stands); updated = when it got here
@@ -62,6 +63,11 @@ Routes:
                                 pk (notes, tags, views, marks, days, profile, settings, sent alerts), every file under
                                 `u/<sub>/`, then the user in the pool. Who it is comes only from the token. Safe to call
                                 again after a partial run (the user goes last, and one already gone counts as done)
+  GET  /agents                  the keys I made for agents: {agents: [{id, name, made, used}]} (api/agents.py)
+  POST /agents {name}           -> {key, agent}: a new key, said this once
+  POST /agents/remove {id}      that key stops at once
+  POST /quests/undo {book, change}   take back what an agent did last; 409 if that is another change by now
+  /mcp                          for agents, with such a key instead of a sign-in: my quest books and nothing else
   POST /ai/titles {sessions}    hook: session titles; M1 returns null titles (the app uses its local fallback)
   POST /ai/summary {tag, notes} hook: one-line tag summary; M1 returns null
 """
@@ -79,6 +85,8 @@ from decimal import Decimal
 import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.config import Config
+
+import agents
 
 REGION = os.environ.get("AWS_REGION", "ap-southeast-2")
 TABLE = boto3.resource("dynamodb").Table(os.environ.get("TABLE", "orbit"))
@@ -724,8 +732,9 @@ def delete_account(claims, body):
     sub, username = claims.get("sub"), claims.get("username")
     if not (isinstance(sub, str) and _SUB.fullmatch(sub)) or not username or not POOL_ID:
         return _json({"error": "cannot delete this account"}, 400)
+    agents.remove_all(TABLE, sub)
     files = _delete_files(sub)
-    rows = _delete_rows(f"user#{sub}")
+    rows = _delete_rows(f"user#{sub}") + _delete_rows(f"quests#{sub}")
     cognito = _client("cognito-idp")
     try:
         cognito.admin_delete_user(UserPoolId=POOL_ID, Username=username)
@@ -743,6 +752,9 @@ def handler(event, context):
         return _json({})
     if path == "/health":
         return _json({"ok": True})
+    if path == "/mcp":
+        raw = event.get("body") or ""
+        return agents.mcp(TABLE, method, headers, base64.b64decode(raw) if event.get("isBase64Encoded") else raw.encode())
     auth = headers.get("authorization", "")
     claims = verify(auth[7:]) if auth.startswith("Bearer ") else None
     if not claims:
@@ -768,6 +780,10 @@ def handler(event, context):
         return files_links(claims["sub"], body)
     if path == "/settings" and method in ("GET", "POST"):
         return settings(pk, claims, body if method == "POST" else None)
+    if path in ("/agents", "/agents/remove", "/quests/undo") and method in (("GET", "POST") if path == "/agents" else ("POST",)):
+        do = agents.keys if method == "GET" else {"/agents": agents.make_key, "/agents/remove": agents.remove_key, "/quests/undo": agents.undo}[path]
+        status, out = do(TABLE, claims["sub"]) if method == "GET" else do(TABLE, claims["sub"], body)
+        return _json(out, status)
     if path == "/account/delete" and method == "POST":
         try:
             return delete_account(claims, body)

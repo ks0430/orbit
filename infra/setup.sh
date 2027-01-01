@@ -136,7 +136,7 @@ EOF
 $AWS iam put-role-policy --role-name $ROLE --policy-name data --policy-document file://$T/lp.json
 
 echo "== lambda"
-python3 -I -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); z.write(sys.argv[2],'lambda_function.py'); z.close()" $T/fn.zip "$ROOT/api/lambda_function.py"
+python3 -I -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(sys.argv[2]+'/'+f,f) for f in ('lambda_function.py','agents.py','quests.py','quest_map.py')]; z.close()" $T/fn.zip "$ROOT/api"
 ENVV="Variables={TABLE=$TABLE,POOL_ID=$POOL,CLIENT_ID=$CLIENT}"
 if ! $AWS lambda get-function --region $R --function-name $FN >/dev/null 2>&1; then
   $AWS lambda create-function --region $R --function-name $FN --runtime python3.12 --handler lambda_function.handler \

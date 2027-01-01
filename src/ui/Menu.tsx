@@ -11,6 +11,7 @@ import { calendarPath, useChatsLook } from "../lib/chatsPref"
 import { openOver, openPage } from "../lib/webHistory"
 import { applyNewest, checkForNewest, versionInfo, type CheckResult } from "../lib/appVersion"
 import { alpha, sheetTone, softBox } from "../lib/themes"
+import { Agents } from "./Agents"
 import { usePhone } from "./compact"
 import { AccentCheck, AccentDot, Icon, type IconName } from "./Icon"
 import { columnLeft } from "./Screen"
@@ -37,12 +38,13 @@ export function Menu({ open, onClose, only, at }: { open: boolean; onClose: () =
   const phone = usePhone()
   const winW = useWindowDimensions().width
   const tone = sheetTone(useTheme())
-  const body = open ? <OnTone tone={tone}><Lines onClose={onClose} only={only} at={at} /></OnTone> : null
+  const [wide, setWide] = useState(false) // a key needs more room
+  const body = open ? <OnTone tone={tone}><Lines onClose={onClose} only={only} at={at} onWide={setWide} /></OnTone> : null
   if (phone) return <Sheet open={open} onClose={onClose}>{body}</Sheet>
-  return <Popover open={open} onClose={onClose} width={292} origin="top left" at={{ top: top + 62, left: columnLeft(winW) + 8 }}>{body}</Popover>
+  return <Popover open={open} onClose={onClose} width={wide ? 400 : 292} origin="top left" at={{ top: top + 62, left: columnLeft(winW) + 8 }}>{body}</Popover>
 }
 
-function Lines({ onClose, only, at }: { onClose: () => void; only?: "settings"; at?: "agents" }) {
+function Lines({ onClose, only, at, onWide }: { onClose: () => void; only?: "settings"; at?: "agents"; onWide: (on: boolean) => void }) {
   const phone = usePhone()
   const path = usePathname()
   const chatsLook = useChatsLook()
@@ -52,6 +54,8 @@ function Lines({ onClose, only, at }: { onClose: () => void; only?: "settings"; 
   const { t, lang, setLang, font } = useT()
   const [account, setAccount] = useState(false)
   const [about, setAbout] = useState(false)
+  const [agents, setAgents] = useState(at === "agents") // the keys of agents that write the quest books
+  useEffect(() => { onWide(agents); return () => onWide(false) }, [agents, onWide])
   const [remove, setRemove] = useState(false) // Account > Delete account: its confirm
   const ver = versionInfo()
   const go = (p: string) => {
@@ -77,6 +81,7 @@ function Lines({ onClose, only, at }: { onClose: () => void; only?: "settings"; 
       <Icon name="chev" size={13} sw={1.8} color={th.sub} />
     </View>
   )
+  if (agents) return <Agents onBack={() => { if (at === "agents") onClose(); else setAgents(false) }} onSignIn={signIn} compact={c} />
   if (about) return <About onBack={() => setAbout(false)} compact={c} />
   if (account && remove && s.mode === "account") return <DeleteAccount onBack={() => setRemove(false)} onDone={onClose} compact={c} />
   if (account) return (
@@ -124,6 +129,9 @@ function Lines({ onClose, only, at }: { onClose: () => void; only?: "settings"; 
       </View>
       <View {...({ dataSet: { menurow: "account" } } as object)}>
         <Row compact={c} height={H} label={t.account} left={icon("person")} right={value(how, failed)} onPress={() => setAccount(true)} />
+      </View>
+      <View {...({ dataSet: { menurow: "agents" } } as object)}>
+        <Row compact={c} height={H} label={t.agents.title} left={icon("plug")} right={value("")} onPress={() => setAgents(true)} />
       </View>
       <View {...({ dataSet: { menurow: "version" } } as object)}>
         <Row compact={c} height={H} label={t.version} left={icon("repeat")} right={value(ver.version === "web" ? ver.build : `${ver.version} · ${ver.build === "built-in" ? t.versionInfo.builtIn : ver.build}`)} onPress={() => setAbout(true)} />
