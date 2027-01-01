@@ -3,7 +3,9 @@
  *  important ones; a part left empty lets everything through. A saved view = a name + a filter + the span last used
  *  with it; views sync with the account like notes (kind "view", last write wins on `updated`, deletes are soft). */
 import { DATE_SPANS, type Span } from "./calendar"
-import { filterTagGroups, parseTags, statusCounts, type Note, type Session, type Status, type TagGroup } from "./notes"
+import { cleanFiles } from "./files"
+import { oneEmoji } from "./marks"
+import { filterTagGroups, parseTags, statusCounts, type Note, type NoteFile, type Session, type Status, type TagGroup } from "./notes"
 
 /** a status to filter by; "none" = a plain thought (no status) */
 export type StatusPick = Status | "none"
@@ -11,6 +13,9 @@ export const STATUS_PICKS: StatusPick[] = ["todo", "doing", "done", "none"]
 
 export type Filter = { tags: string[]; statuses: StatusPick[]; star: boolean }
 export const NO_FILTER: Filter = { tags: [], statuses: [], star: false }
+
+/** a chat's picture (EV0-142): a photo, else an emoji (or the name's first letter) on a colour */
+export type ViewPicture = { file?: NoteFile; emoji?: string; color?: string }
 
 export type View = {
   id: string
@@ -20,6 +25,10 @@ export type View = {
   span?: Span
   /** its place in the list, low first */
   order: number
+  /** the Chats look (EV0-142): its picture (null = the one it gets by itself again) and whether it is kept at the top.
+   *  Both optional; absent = never set here, so a row that does not mention them says nothing about them (mergeView) */
+  picture?: ViewPicture | null
+  pinned?: boolean
   updated: number
   deleted?: boolean
 }
@@ -92,6 +101,18 @@ export function cleanFilter(x: unknown): Filter {
   return { tags, statuses: STATUS_PICKS.filter((s) => st.includes(s)), star: o.star === true }
 }
 
+/** a picture with only what is known; null = none */
+export function cleanPicture(x: unknown): ViewPicture | null {
+  if (!x || typeof x !== "object") return null
+  const o = x as Record<string, unknown>, out: ViewPicture = {}
+  const file = cleanFiles([o.file])[0]
+  const emoji = typeof o.emoji === "string" ? oneEmoji(o.emoji) : null
+  if (file) out.file = file
+  if (emoji) out.emoji = emoji
+  if (typeof o.color === "string" && /^#[0-9a-f]{6}$/i.test(o.color)) out.color = o.color.toUpperCase()
+  return Object.keys(out).length ? out : null
+}
+
 /** a view from storage or the server, or null when it is not one */
 export function cleanView(id: string, x: unknown): View | null {
   if (!id || !x || typeof x !== "object") return null
@@ -101,15 +122,23 @@ export function cleanView(id: string, x: unknown): View | null {
   const order = typeof o.order === "number" && isFinite(o.order) ? o.order : 0
   const v: View = { id, name, filter: cleanFilter(o.filter), order, updated }
   if ((DATE_SPANS as readonly unknown[]).includes(o.span)) v.span = o.span as Span
+  if (o.picture !== undefined) v.picture = cleanPicture(o.picture)
+  if (typeof o.pinned === "boolean") v.pinned = o.pinned
   if (o.deleted === true) v.deleted = true
   return v.deleted || name ? v : null
 }
 
-/** a view that came from the server: what to keep (null = the one here is as new or newer: it stays) */
+/** a view that came from the server: what to keep (null = the one here is as new or newer: it stays). Its picture and
+ *  pin are kept from the one here when the row does not mention them: an older app, and a server that does not know the
+ *  fields yet, leave them out without meaning to take them off */
 export function mergeView(local: View | undefined, id: string, remote: unknown): View | null {
   const v = cleanView(id, remote)
   if (!v) return null
-  return local && local.updated >= v.updated ? null : v
+  if (!local) return v
+  if (local.updated >= v.updated) return null
+  if (v.picture === undefined && local.picture !== undefined) v.picture = local.picture
+  if (v.pinned === undefined && local.pinned !== undefined) v.pinned = local.pinned
+  return v
 }
 
 /** the views to show, in their order (deleted ones left out) */
