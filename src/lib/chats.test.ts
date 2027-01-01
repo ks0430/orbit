@@ -3,7 +3,7 @@ import {
   chatGives, chatOf, chatPath, chatRows, dayIndex, faceOf, inChat, keepsNew, lastLine, lastPart, ME, meChat, messages, newer, nextTurn, older,
   ownTag, partAt, PICTURE_COLORS, plannedFor, rowTime, said, saidAt, showsLine, tagFor, withDays, type Chat, type FileWords,
 } from "./chats"
-import { demoNotes, demoViews } from "./demo"
+import { demoChats, demoNotes, demoViews } from "./demo"
 import { startOfDay, type Note } from "./notes"
 import { cleanPicture, cleanView, matches, mergeView, NO_FILTER, type Filter, type View } from "./views"
 
@@ -145,5 +145,19 @@ describe("the view's new fields", () => {
   it("one that says so takes them off; an older row changes nothing", () => {
     expect(mergeView(mine, "v", { ...old, updated: 9, picture: null, pinned: false })).toMatchObject({ picture: null, pinned: false })
     expect(mergeView(mine, "v", { ...old, updated: 5 })).toBeNull()
+  })
+})
+
+describe("the demo's chats", () => {
+  const more = demoChats()
+  const notes = said([...new Map([...demoNotes(), ...more.notes].map((x) => [x.id, x])).values()])
+  const views = [...new Map([...demoViews(), ...more.views].map((v) => [v.id, v])).values()]
+  it("every chat has notes and a picture, Travel is kept at the top, one reminder is due", () => {
+    const rows = chatRows(notes, [meChat("Me"), ...views.map(chatOf)])
+    expect(rows.slice(0, 2).map((r) => r.chat.id)).toEqual([ME, "demo-travel"])
+    expect(rows.every((r) => r.count > 0)).toBe(true)
+    expect(rows.filter((r) => !r.chat.me).every((r) => r.chat.picture)).toBe(true)
+    const due = messages(notes, rows[1].chat.filter, NOW).filter((x) => x.k === "due")
+    expect(due.map((x) => x.key)).toEqual(["due:ctrain"])
   })
 })

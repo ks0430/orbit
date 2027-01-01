@@ -204,7 +204,7 @@ const en = {
     never: "Never", week: "Weekly", month: "Monthly", quarter: "Every 3 months", year: "Yearly", other: "Other…", every: "Every", remove: "Remove",
     unit: (u: "day" | "week" | "month", n: number) => (n === 1 ? u : `${u}s`),
     less: "Fewer", more: "More",
-    setFor: (day: string) => `Set for ${day}`, removed: "Date and repeat removed", nextOn: (day: string) => `Done. Next one: ${day}`,
+    setFor: (day: string) => `Set for ${day === "Today" ? "today" : day}`, removed: "Date and repeat removed", nextOn: (day: string) => `Done. Next one: ${day}`,
   },
   // day marks (lib/marks): an icon and a name on a calendar day, crossing days off
   marks: {
@@ -445,7 +445,7 @@ const en = {
     todos: (n: number) => `${n} to do`, photo: (n: number) => (n === 1 ? "Photo" : `${n} photos`), file: (n: number) => `${n} files`,
     empty: "No notes yet", emptyChat: "Nothing here yet. Write the first one below.",
     message: (name: string) => `Message ${name}`, messageMe: "Message yourself",
-    reminder: "Reminder", forDay: (day: string) => `for ${day}`,
+    reminder: "Reminder", forDay: (day: string) => `for ${day === "Today" ? "today" : day}`,
     searchAll: "Search chats and notes", searchIn: (name: string) => `Search ${name}`, goTo: "Go to a day", newest: "Go to the newest note",
     photoTab: "Photo", emojiTab: "Emoji", colourTab: "Colour", letter: "Letter", pictureOf: (name: string) => `Picture of ${name}`, colourN: (c: string) => `Picture colour ${c}`, typeEmoji: "Or type any emoji",
     name: "Name", namePlaceholder: "e.g. Garden", shows: "This chat shows", more: "More", fewer: "Fewer", newTag: "new tag",
@@ -833,7 +833,7 @@ const zh: Strings = {
     todos: (n: number) => `${n} 个待办`, photo: (n: number) => (n === 1 ? "照片" : `${n} 张照片`), file: (n: number) => `${n} 个文件`,
     empty: "还没有笔记", emptyChat: "这里还没有内容，在下面写第一条吧。",
     message: (name: string) => `发给 ${name}`, messageMe: "发给自己",
-    reminder: "提醒", forDay: (day: string) => `${day} 的`,
+    reminder: "提醒", forDay: (day: string) => `计划在 ${day}`,
     searchAll: "搜索聊天和笔记", searchIn: (name: string) => `在 ${name} 中搜索`, goTo: "跳到某一天", newest: "回到最新一条",
     photoTab: "照片", emojiTab: "表情", colourTab: "颜色", letter: "文字", pictureOf: (name: string) => `${name} 的头像`, colourN: (c: string) => `头像颜色 ${c}`, typeEmoji: "或输入任意表情",
     name: "名称", namePlaceholder: "例如：花园", shows: "这个聊天显示", more: "更多", fewer: "收起", newTag: "新标签",

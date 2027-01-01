@@ -51,5 +51,5 @@ export function RailBeside() {
   const look = useChatsLook(), path = usePathname()
   const { w } = useDims()
   if (Platform.OS !== "web" || !look || w < 960 + 2 * (RAIL_W + 2) || !(path === "/" || path === "/board" || path === "/recap" || path === "/appearance" || path.startsWith("/review"))) return null
-  return <View style={{ position: "fixed", left: 0, top: 0, bottom: 0, width: RAIL_W } as any}><Rail /></View>
+  return <View style={{ position: "fixed", left: 0, top: 0, bottom: 0, width: RAIL_W, flexDirection: "row" } as any}><Rail /></View>
 }

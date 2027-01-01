@@ -29,7 +29,7 @@ function PhoneList() {
   const [side, setSide] = useState(false), [settings, setSettings] = useState(false)
   const view = initialDayView(null, prefs.peek("dayView"), null), allView = initialAllView(prefs.peek("allView"))
   return (
-    <Screen balls="list">
+    <Screen balls="plain">
       <ChatList current={null} onNew={() => edit("")} onMenu={() => { Keyboard.dismiss(); setSide(true) }} />
       <Drawer open={side} onClose={() => setSide(false)} scope={null} onSpan={(k) => openPage(calendarPath(k))} view={view} onView={(v) => prefs.set("dayView", v)} allView={allView} onAllView={(v) => prefs.set("allView", v)}
         onSettings={() => setSettings(true)} onSaved={(id) => openPage(id ? `/?saved=${encodeURIComponent(id)}` : calendarPath("day"))} />

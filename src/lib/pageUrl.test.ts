@@ -14,6 +14,10 @@ describe("encodePage", () => {
     expect(q({ scope: "week", date: at(2026, 12, 18) })).toBe("scope=week") // the same week
     expect(q({ scope: "month" })).toBe("scope=month")
   })
+  it("Day is named while a bare address opens the chats", () => {
+    expect(pageQuery(encodePage(base, today, true))).toBe("scope=day")
+    expect(pageQuery(encodePage({ ...base, scope: "week" }, today, true))).toBe("scope=week")
+  })
   it("the date, by the span", () => {
     expect(q({ date: at(2026, 12, 9) })).toBe("date=2026-12-09")
     expect(q({ scope: "week", date: at(2026, 12, 9) })).toBe("scope=week&date=2026-12-09")

@@ -21,5 +21,5 @@ export default function ChatPage() {
   useEffect(() => { if (gone && nav.isFocused()) { if (phone) back(); else openPage(CHATS) } }, [gone]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!row) return null
   const pane = <ChatPane key={id} chat={row.chat} width={width} onBack={phone ? back : undefined} onEdit={() => edit(id)} />
-  return phone ? <Screen still balls="chat">{pane}</Screen> : pane
+  return phone ? <Screen still balls="plain">{pane}</Screen> : pane
 }

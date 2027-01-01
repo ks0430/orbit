@@ -21,7 +21,7 @@ import { useTheme } from "../../ui/ThemeProvider"
 
 export default function ChatsLayout() {
   const on = useChatsLook()
-  if (on == null) return <View style={{ flex: 1 }}><Background /></View>
+  if (on == null) return <View style={{ flex: 1 }}><Background balls="plain" /></View>
   if (!on) return <Redirect href={stay(calendarPath()) as never} />
   return <ChatsProvider><Pages /></ChatsProvider>
 }
@@ -49,7 +49,7 @@ function Pages() {
   const now = id ?? ME
   return (
     <ChatsPage.Provider value={value}>
-      <Screen still full balls="chat">
+      <Screen still full balls="plain">
         <View style={{ flex: 1, flexDirection: "row" }}>
           <View style={{ flexDirection: "row", backgroundColor: paneOf(th), borderRightWidth: 1, borderRightColor: th.hair, width: RAIL_W + listW }}>
             <Rail onMe={() => go(ME)} />

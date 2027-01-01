@@ -269,7 +269,7 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
           if (bottom.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false })) // the writing box grew, the keyboard came
         }}>
           <ScrollView ref={scroll} {...({ dataSet: { scroller: "1", messages: String(items.length) } } as object)} style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
-            contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", paddingHorizontal: pad, paddingTop: 10, paddingBottom: 12 }}
+            contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", paddingHorizontal: pad, paddingTop: 10, paddingBottom: th.surface === "glass" ? 24 : 12 }}
             {...(web ? null : { maintainVisibleContentPosition: { minIndexForVisible: 0 } })}
             onScrollBeginDrag={() => { landUntil.current = 0 }}
             onScroll={(e) => {

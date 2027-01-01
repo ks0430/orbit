@@ -31,6 +31,8 @@ const BALLS = {
   week: [{ left: -90, top: 160, size: 260 }],
   month: [{ dark: true, right: -90, top: 560, size: 260 }],
   board: [],
+  /** the Chats look: a quiet page, no balls and no stars under the lists */
+  plain: [],
   recap: [{ right: -110, top: 170, size: 260 }, { dark: true, left: -110, top: 560, size: 220 }],
   login: [{ dark: true, right: -120, top: -70, size: 280 }, { left: -100, top: 470, size: 260 }],
 } satisfies Record<string, Ball[]>
@@ -45,7 +47,7 @@ export function Background({ balls = "list" }: { balls?: Balls }) {
       {t.surface === "glass" && t.bgMode === "theme" && !t.classic?.flat && (
         <LinearGradient colors={["#DFE3E9", "#C9CFD8", "#B9C0CA"]} locations={[0, 0.55, 1]} start={{ x: 0.33, y: 0 }} end={{ x: 0.67, y: 1 }} style={StyleSheet.absoluteFill} />
       )}
-      {t.stars && <Stars w={w} h={h} />}
+      {t.stars && balls !== "plain" && <Stars w={w} h={h} />}
       {t.photo && photoUrl && Platform.OS === "web" && (
         <>
           {createElement("img", { src: photoUrl, alt: "", draggable: false, style: {

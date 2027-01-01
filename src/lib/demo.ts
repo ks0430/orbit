@@ -204,9 +204,13 @@ export function demoChats(): { notes: Note[]; views: View[] } {
   const at = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).getTime()
   const note = (id: string, t: number, body: string, more: Partial<Note> = {}): Note => ({ id, body, created: t, updated: t, ...more })
   const view = (id: string, order: number, name: string, tags: string[], picture: View["picture"], more: Partial<View> = {}): View => ({ id, name, filter: { tags, statuses: [], star: false }, order, picture, updated: at(15, 9, 1), ...more })
-  const [trading] = demoViews()
+  const [trading, todos] = demoViews()
+  // the long formatted note goes by another tag here, so "Travel" opens on short messages
+  const rich = demoNotes().find((n) => n.body === RICH)
   return {
     notes: [
+      ...(rich ? [{ ...rich, body: rich.body.replace("#travel", "#weekend") }] : []),
+      note("cless", at(15, 11, 32), "Less planning, more walking. #travel"),
       note("cwalk", at(12, 10, 12), "Coast walk on Tuesday if it stays dry #travel"),
       note("ctrain", at(13, 18, 20), "Book the train before prices go up #travel", { status: "todo", at: at(15, 9), timed: true, alert: "day" }),
       note("cseat", at(13, 18, 21), "Window seat, left side for the sea #travel"),
@@ -215,6 +219,7 @@ export function demoChats(): { notes: Note[]; views: View[] } {
     ],
     views: [
       { ...trading, picture: { emoji: "📈", color: "#DCE7DC" }, updated: at(15, 9, 1) },
+      { ...todos, picture: { emoji: "✅", color: "#E3E3F4" }, updated: at(15, 9, 1) },
       view("demo-travel", 2, "Travel", ["travel"], { file: DEMO_PICTURES[0] }, { pinned: true }),
       view("demo-home", 3, "Home & bills", ["bills"], { emoji: "🏠", color: "#F3E3D3" }),
       view("demo-mind", 4, "心态", ["心态"], { color: "#3F4A5E" }),
