@@ -51,7 +51,7 @@ class SyncMarks(unittest.TestCase):
     def test_marks_and_days_come_back_to_another_device(self):
         res = self.sync([MARK, DAY])
         self.assertEqual(res["accepted"], 2)
-        self.assertEqual(res["kinds"], ["note", "tag", "view", "mark", "day"])
+        self.assertEqual(res["kinds"], ["note", "tag", "view", "mark", "day", "book", "quest", "tick"])
         back = {(r["kind"], r["id"]): r for r in self.sync([])["changes"]}
         self.assertEqual(back[("mark", "m1")]["to"], "2027-01-03")
         self.assertIs(back[("day", "2026-12-18")]["crossed"], True)

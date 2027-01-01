@@ -25,6 +25,10 @@ Storage: DynamoDB table `orbit` (on demand), partition key `pk`, sort key `sk`.
                                     several days), yearly (true only: it comes back every year), updated, deleted
   pk="user#<sub>"  sk="day#<YYYY-MM-DD>"   a day crossed off by hand: crossed (true, or false = not crossed though it has
                                     passed; absent = as the app's own setting says), updated, deleted
+  pk="user#<sub>"  sk="book#<id>", "quest#<book>.<id>"   a quest book's words (EV0-149). The app only reads them
+  pk="user#<sub>"  sk="tick#<book>.<id>"   what was done in a quest: done and steps {step id: ...}, each a time in ms,
+                                    plus = done then, minus = undone then. Two devices' changes are merged field by
+                                    field (the later one stands); updated = when it got here
   pk="user#<sub>"  sk="profile"     email, first_seen
   pk="user#<sub>"  sk="settings"    emailAlerts (bool, absent = on), tz (IANA time zone), lang ("en" | "zh"), updated
   pk="user#<sub>"  sk="sent#<note id>#<ms>"   an alert email that went out (api/alerts.py), so it goes once
@@ -90,8 +94,12 @@ TAG_FIELDS = {"state", "merged_into", "color", "updated", "deleted"}
 VIEW_FIELDS = {"name", "filter", "span", "order", "picture", "pinned", "tucked", "updated", "deleted"}
 MARK_FIELDS = {"name", "icon", "color", "from", "to", "yearly", "updated", "deleted"}
 DAY_FIELDS = {"crossed", "updated", "deleted"}
-KINDS = ("note", "tag", "view", "mark", "day")
+KINDS = ("note", "tag", "view", "mark", "day", "book", "quest", "tick")
+READ_ONLY = ("book", "quest")  # an app never writes these
 MAX_MARK_NAME = 60
+MAX_TICKS = 60  # steps remembered of one quest, with those an agent has taken out since
+_QUEST = re.compile(r"[a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39}")
+_STEP = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 MAX_ICON = 16  # a line icon's key, or one emoji (a flag or a family is several code points)
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 SPANS = {"day", "week", "month", "all"}
@@ -308,6 +316,45 @@ def _clean_day(c):
     out["updated"] = int(c.get("updated") or 0)
     out["deleted"] = bool(c.get("deleted", False))
     return out
+
+
+def _said(v):
+    """a time with its sign (plus = done then, minus = undone then) as an int, or None"""
+    if isinstance(v, bool) or not isinstance(v, (int, float, Decimal)):
+        return None
+    t = _ms(float(abs(v)))
+    return None if t is None else t if v > 0 else -t
+
+
+def _clean_tick(c, now):
+    """only known fields; nothing said in the far future, or it could never be unsaid"""
+    near = lambda t: max(-now - 60000, min(now + 60000, t))
+    out, steps = {}, c.get("steps") if isinstance(c.get("steps"), dict) else {}
+    if _said(c.get("done")) is not None:
+        out["done"] = near(_said(c["done"]))
+    steps = {k: near(_said(v)) for k, v in steps.items() if isinstance(k, str) and _STEP.fullmatch(k) and _said(v) is not None}
+    if steps:
+        out["steps"] = dict(sorted(steps.items(), key=lambda e: -abs(e[1]))[:MAX_TICKS])
+    return out
+
+
+def _put_tick(pk, id_, item, now):
+    """what this device said put together with what is stored: for each thing, what was said last"""
+    sk, later = f"tick#{id_}", lambda a, b: a if b is None or (a is not None and abs(a) >= abs(b)) else b
+    for _ in range(6):
+        row = TABLE.get_item(Key={"pk": pk, "sk": sk}, ConsistentRead=True).get("Item") or {}
+        old = _clean_tick(row, 10 ** 15)
+        new, a, b = {}, old.get("steps", {}), item.get("steps", {})
+        done = later(old.get("done"), item.get("done"))
+        if done is not None:
+            new["done"] = done
+        if a or b:
+            new["steps"] = {k: later(a.get(k), b.get(k)) for k in {**a, **b}}
+        if row and new == old:
+            return True
+        if _put_newer(pk, sk, {**_clean_tick(new, 10 ** 15), "updated": max(now, int(row.get("updated") or 0) + 1), "deleted": False}):
+            return True
+    return False  # the app sends it again
 
 
 def _clean(kind, c):
@@ -552,7 +599,10 @@ def sync(pk, body):
     accepted, sent = 0, set()
     for c in changes:
         kind, id_ = c.get("kind"), str(c.get("id", ""))
-        if kind not in KINDS or not id_ or len(id_) > 200:
+        if kind not in KINDS or kind in READ_ONLY or not id_ or len(id_) > 200:
+            continue
+        if kind == "tick":
+            accepted += bool(_QUEST.fullmatch(id_)) and _put_tick(pk, id_, _clean_tick(c, now), now)
             continue
         if kind == "day" and not _day(id_):  # a day is known by its date
             continue

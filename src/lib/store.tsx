@@ -22,6 +22,7 @@ import { onDay, statusRows, withoutPlan, withPlan, withStar, type Plan } from ".
 import { prefs } from "./prefs"
 import { secure } from "./secure"
 import { liveViews, mergeView, type View } from "./views"
+import { bookFromServer, mergeTick, questFromServer, sameTick, tickFromServer, withDone, withStep, type BookRow, type QuestRow, type Tick } from "./quests"
 import { refresh as refreshTokens, type Tokens } from "./tokens"
 
 export type Mode = "loading" | "signed-out" | "local" | "account" | "demo"
@@ -52,6 +53,16 @@ type Ctx = {
   toggleCrossed(key: string): () => void
   /** a view saved, changed or (deleted: true) taken away: not a step of the undo history; it syncs like a note */
   putViews(views: View[]): void
+  /** the quest books' words as the server has them, and what was done in them (lib/quests: makeBook puts them together) */
+  books: BookRow[]
+  quests: QuestRow[]
+  ticks: Tick[]
+  /** a quest's step, or the quest itself (`step` null), done or not. Not a step of the undo history; it syncs */
+  tickQuest(id: string, step: string | null, on: boolean): void
+  /** the server's answer to a question of a page (an agent's keys, undoing what an agent did), asked as this account */
+  ask(path: string, body?: object): Promise<{ status: number; data: any }>
+  /** what an agent last changed in a book is taken back: "late" = it has changed the book again since */
+  undoAgent(b: BookRow): Promise<"ok" | "late" | "failed">
   sync: SyncState
   lastAdded: string | null
   /** `files` = what is attached to it (lib/files.ts); `day` = a day to come: the note is written for that day (it stands
@@ -93,6 +104,10 @@ type Ctx = {
   syncNow(): Promise<void>
 }
 
+/** the kinds of rows this app knows. Rows of a kind that is new to it (the app was updated) lie before `since`: then
+ *  everything is asked for once more */
+const KNOWN = "note tag view mark day book quest tick"
+
 export type Undone = { what: What; notes: Note[] }
 
 const C = createContext<Ctx | null>(null)
@@ -100,6 +115,13 @@ export const useStore = () => useContext(C)!
 
 const TOKENS = "orbit.tokens"
 const isDemo = () => Platform.OS === "web" && typeof location !== "undefined" && /[?&]demo=1/.test(location.search)
+
+/** the same list as last time when nothing in it changed (a note written redraws no quest map) */
+function useSame<T>(list: T[]): T[] {
+  const was = useRef(list)
+  if (was.current.length !== list.length || list.some((x, i) => x !== was.current[i])) was.current = list
+  return was.current
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<Mode>("loading")
@@ -140,6 +162,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await db.put("demo", sample.map((n) => ({ kind: "note", id: n.id, data: n, dirty: false })))
         await db.put("demo", demoViews().map((v) => ({ kind: "view", id: v.id, data: v, dirty: false })))
         await db.put("demo", [...demoMarks().map((m): Row => ({ kind: "mark", id: m.id, data: m, dirty: false })), ...demoDays().map((d): Row => ({ kind: "day", id: d.id, data: d, dirty: false }))])
+        const { demoBook } = await import("./questDemo")
+        const q = demoBook()
+        await db.put("demo", [{ kind: "book", id: q.book.id, data: q.book, dirty: false }, ...q.quests.map((d): Row => ({ kind: "quest", id: d.id, data: d, dirty: false })), ...q.ticks.map((d): Row => ({ kind: "tick", id: d.id, data: d, dirty: false }))])
         await loadNs("demo")
         return setMode("demo")
       }
@@ -223,7 +248,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!token) return
       for (let round = 0; round < 20; round++) {
         const dirty = Object.values(rowsRef.current).filter((r) => r.dirty).slice(0, 400)
-        const since = Number(meta.current.since || 0)
+        const since = meta.current.kinds === KNOWN ? Number(meta.current.since || 0) : 0
         const r = await fetch(`${config.api}/sync`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -243,6 +268,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         for (const s of res.changes) {
           const k = `${s.kind}:${s.id}`
           const local = cur[k]
+          if (s.kind === "tick") { // field by field: nothing ticked here or on another device is lost
+            const got = tickFromServer(s.id, s), mine = local?.data as Tick | undefined
+            if (!got) continue
+            const both = mergeTick(mine, got)
+            if (!mine || !sameTick(both, mine) || both.updated !== mine.updated) changed.push({ kind: "tick", id: s.id, data: both, dirty: !!local?.dirty && !sameTick(both, got) })
+            continue
+          }
           if (local && (local.data.updated > s.updated || (local.data.updated === s.updated && s.kind !== "view"))) continue // a view of the same age: mergeView
           const { kind, id, ...data } = s
           if (kind === "note" && data.files) data.files = cleanFiles(data.files)
@@ -250,6 +282,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           else if (kind === "tag") changed.push({ kind, id, data: { name: id, ...data }, dirty: false })
           else if (kind === "view") { const v = mergeView(local?.data as View | undefined, id, data); if (v) changed.push({ kind, id, data: v, dirty: false }) }
           else if (kind === "mark" || kind === "day") { const x = fromServer(kind, id, data); if (x) changed.push({ kind, id, data: x, dirty: false } as Row) }
+          else if (kind === "book") { const x = bookFromServer(id, data); if (x) changed.push({ kind, id, data: x, dirty: false }) }
+          else if (kind === "quest") { const x = questFromServer(id, data); if (x) changed.push({ kind, id, data: x, dirty: false }) }
         }
         if (changed.length) {
           setRows((prev) => {
@@ -263,6 +297,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // a 5-minute overlap catches rows another device wrote while we were reading
         meta.current.since = String(res.now - 5 * 60_000)
         await db.setMeta(ns.current, "since", meta.current.since)
+        if (meta.current.kinds !== KNOWN) await db.setMeta(ns.current, "kinds", (meta.current.kinds = KNOWN))
         if (dirty.length < 400) break
       }
       setSync("idle")
@@ -303,6 +338,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const views = useMemo(() => liveViews(Object.values(rows).filter((r) => r.kind === "view").map((r) => r.data as View)), [rows])
   const putViews = useCallback((vs: View[]) => { if (vs.length) put(vs.map((v) => ({ kind: "view", id: v.id, data: v, dirty: true }))) }, [put])
+
+  // ---- quest books ----
+  const books = useSame(useMemo(() => Object.values(rows).filter((r) => r.kind === "book" && !r.data.deleted).map((r) => r.data as BookRow), [rows]))
+  const quests = useSame(useMemo(() => Object.values(rows).filter((r) => r.kind === "quest" && !r.data.deleted).map((r) => r.data as QuestRow), [rows]))
+  const ticks = useSame(useMemo(() => Object.values(rows).filter((r) => r.kind === "tick").map((r) => r.data as Tick), [rows]))
+  const tickQuest = useCallback((id: string, step: string | null, on: boolean) => {
+    const was = rowsRef.current[`tick:${id}`]?.data as Tick | undefined
+    put([{ kind: "tick", id, data: step == null ? withDone(was, id, on, Date.now()) : withStep(was, id, step, on, Date.now()), dirty: true }])
+  }, [put])
+  const ask = useCallback(async (path: string, body?: object) => {
+    const token = await access()
+    if (!token) return { status: 401, data: null }
+    const r = await fetch(`${config.api}${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    return { status: r.status, data: await r.json().catch(() => null) }
+  }, [access])
+  const undoAgent = useCallback(async (b: BookRow): Promise<"ok" | "late" | "failed"> => {
+    if (!b.change) return "late"
+    if (isDemo()) {
+      const { demoBefore } = await import("./questDemo")
+      await put([{ kind: "book", id: b.id, data: { ...b, change: undefined, updated: b.updated + 1 }, dirty: false }, ...demoBefore().map((d): Row => ({ kind: "quest", id: d.id, data: { ...d, updated: b.updated + 1 }, dirty: false }))])
+      return "ok"
+    }
+    const r = await ask("/quests/undo", { book: b.id, change: b.change.id }).catch(() => null)
+    if (r?.status === 200 || r?.status === 409) await syncNow()
+    return r?.status === 200 ? "ok" : r?.status === 409 ? "late" : "failed"
+  }, [ask, put, syncNow])
 
   // the demo, with the Chats look on (or turned on): a few more notes and chats to look at (EV0-142), once
   const chatsLook = useChatsLook(), moreDemo = useRef(false)
@@ -507,7 +568,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const undo = useCallback(() => back("undo"), [back]), redo = useCallback(() => back("redo"), [back])
   const value: Ctx = {
-    mode, email: tokens?.email ?? "", via: tokens?.via, notes, tags, views, putViews, marks, days, crossPast, setCrossPast, isCrossed, putMark, removeMark, toggleCrossed, sync, lastAdded,
+    mode, email: tokens?.email ?? "", via: tokens?.via, notes, tags, views, putViews, marks, days, crossPast, setCrossPast, isCrossed, putMark, removeMark, toggleCrossed, books, quests, ticks, tickQuest, ask, undoAgent, sync, lastAdded,
     add, edit, remove, removeMany, undo: can.undo ? undo : undefined, redo: can.redo ? redo : undefined, setStatus, setPlan, setStar, moveToToday, toTomorrow, setTagColor, setTagState, mergeTag, signedIn, useLocal, signOut, deleteAccount, syncNow,
   }
   return <C.Provider value={value}>{children}</C.Provider>

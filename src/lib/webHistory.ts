@@ -17,3 +17,5 @@ export const whenStill = (f: () => void) => f()
 export const stay = (href: string) => href
 /** web: while `open`, the browser's Back closes it (`close`) and stays on the page */
 export const useBackCloses = (_open: boolean, _close: () => void) => {}
+/** web: `n` of our own steps back; what follows waits with `whenStill` */
+export const stepBack = (_n: number) => {}

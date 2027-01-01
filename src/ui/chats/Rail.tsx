@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { CHATS, ME, meChat } from "../../lib/chats"
 import { calendarPath, useChatsLook } from "../../lib/chatsPref"
 import { useT } from "../../lib/lang"
+import { QUESTS } from "../../lib/quests"
 import { openPage } from "../../lib/webHistory"
 import { useDims } from "../compact"
 import { Icon, type IconName } from "../Icon"
@@ -25,7 +26,7 @@ export function Rail({ onMe }: { /** the chats page: to the chat with every note
   const path = usePathname(), scope = useGlobalSearchParams<{ scope?: string }>().scope
   const [settings, setSettings] = useState(false)
   const me = useMemo(() => meChat(t.chats.me), [t])
-  const on = path.startsWith(CHATS) ? "chats" : path.startsWith("/board") || path.startsWith("/review") ? "board" : path === "/" || path === "/index" ? (scope === "files" ? "files" : "calendar") : ""
+  const on = path.startsWith(CHATS) ? "chats" : path.startsWith(QUESTS) ? "quests" : path.startsWith("/board") || path.startsWith("/review") ? "board" : path === "/" || path === "/index" ? (scope === "files" ? "files" : "calendar") : ""
   const item = (k: string, icon: IconName, label: string, press: () => void) => (
     <Pressable key={k} {...tip(label)} {...({ dataSet: { rail: k, on: on === k ? "1" : "0" } } as object)} onPress={press} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on === k }}
       style={({ pressed }) => [{ width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: on === k ? selOf(th) : undefined, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
@@ -37,6 +38,7 @@ export function Rail({ onMe }: { /** the chats page: to the chat with every note
       <Pressable onPress={onMe ?? (() => openPage(`${CHATS}/${ME}`))} accessibilityRole="button" accessibilityLabel={t.chats.all} {...({ dataSet: { rail: "me" } } as object)} style={({ pressed }) => [{ marginBottom: 12, borderRadius: 19, opacity: pressed ? 0.6 : 1 }, NO_RING]}><ChatPicture chat={me} size={38} /></Pressable>
       {item("chats", "chats", t.chats.title, () => on !== "chats" && openPage(CHATS))}
       {item("calendar", "dates", t.calendar, () => on !== "calendar" && openPage(calendarPath()))}
+      {item("quests", "quest", t.quests.title, () => on !== "quests" && openPage(QUESTS))}
       {item("files", "folder", t.scopes.files, () => on !== "files" && openPage(calendarPath("files")))}
       {item("board", "board", t.menuItems.board, () => on !== "board" && openPage("/board"))}
       <View style={{ flex: 1 }} />

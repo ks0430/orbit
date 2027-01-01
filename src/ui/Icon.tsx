@@ -9,6 +9,12 @@ const PATHS = {
   filter: "M4 5h16l-6 8v6l-4-2v-4z",
   list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   sessions: "M4 6h16M4 12h16M4 18h16",
+  // the quest book (EV0-149): its flag, the whole map, to what is ready
+  quest: "M5 4v17M5 5c5-3 8 3 14 0v9c-6 3-9-3-14 0",
+  fit: "M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5",
+  aim: "M12 2v4M12 18v4M2 12h4M18 12h4M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0",
+  // an agent: a plug
+  plug: "M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4",
   tag: "M9 4L7 20M17 4l-2 16M4.5 9h16M3.5 15h16",
   chat: "M5 5h14v10h-8l-4 4v-4H5z",
   /** two stacked rounded boxes (the Sessions layout) */

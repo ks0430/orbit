@@ -83,7 +83,7 @@ function useWebHead() {
 function usePreloadPages() {
   useEffect(() => {
     if (Platform.OS !== "web") return
-    const t = setTimeout(() => { import("./board"); import("./recap"); import("./review/[tag]"); import("./appearance"); if (chatsOn()) { import("./chats/_layout"); import("./chats/index"); import("./chats/[id]"); import("./chats/tucked") } }, 1200)
+    const t = setTimeout(() => { import("./board"); import("./recap"); import("./review/[tag]"); import("./appearance"); import("./quests/index"); import("./quests/[book]"); if (chatsOn()) { import("./chats/_layout"); import("./chats/index"); import("./chats/[id]"); import("./chats/tucked") } }, 1200)
     return () => clearTimeout(t)
   }, [])
 }

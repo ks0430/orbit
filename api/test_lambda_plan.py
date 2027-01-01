@@ -28,7 +28,7 @@ class _Table:
             raise _Failed()
         self.items[(Item["pk"], Item["sk"])] = dict(Item)
 
-    def get_item(self, Key):
+    def get_item(self, Key, ConsistentRead=False):
         i = self.items.get((Key["pk"], Key["sk"]))
         return {"Item": dict(i)} if i else {}
 

@@ -12,6 +12,7 @@ import { SPANS, type Span } from "../lib/calendar"
 import { ALL_VIEWS, DAY_VIEWS, type AllLayout, type DayView } from "../lib/dayView"
 import { useT } from "../lib/lang"
 import { live } from "../lib/notes"
+import { QUESTS } from "../lib/quests"
 import { useStore } from "../lib/store"
 import { alpha, mix, sheetTone } from "../lib/themes"
 import { useViews } from "../lib/viewState"
@@ -165,6 +166,7 @@ function Body({ onClose, scope, onSpan, view, onView, allView, onAllView, onSett
       </View>
       <View style={{ flex: 1, minHeight: 12 }} />
       <View style={{ height: 1, backgroundColor: th.hair, marginHorizontal: 12, marginBottom: 6 }} />
+      {line({ key: "quests", icon: "quest", label: t.quests.title, onPress: () => go(() => openPage(QUESTS)), hook: { dataSet: { menurow: "quests" } } })}
       {line({ key: "board", icon: "board", label: t.menuItems.board, onPress: () => go(() => openPage("/board")), hook: { dataSet: { menurow: "board" } } })}
       {line({ key: "recap", icon: "recap", label: t.menuItems.recap, onPress: () => go(() => openPage("/recap")), hook: { dataSet: { menurow: "recap" } } })}
       {line({ key: "settings", icon: "settings", label: t.settings, onPress: () => go(() => after(onSettings)), hook: { dataSet: { menurow: "settings" } } })}
