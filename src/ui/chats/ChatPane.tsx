@@ -7,7 +7,7 @@ import { Keyboard, Platform, Pressable, ScrollView, Text, View, type ScrollViewI
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { onItsDay } from "../../lib/alerts"
-import { chatGives, dayIndex, dayTime, inChat, lastPart, messages, newer, older, ownTag, partAt, plannedFor, saidAt, showsLine, timeOver, timesOf, withTimes, type Chat, type ChatItem, type Part } from "../../lib/chats"
+import { chatGives, dayIndex, dayTime, fillFrom, inChat, lastPart, messages, newer, older, ownTag, partAt, plannedFor, saidAt, showsLine, timeOver, timesOf, withTimes, type Chat, type ChatItem, type Part } from "../../lib/chats"
 import { calendarPath } from "../../lib/chatsPref"
 import { tidyDraft } from "../../lib/compose"
 import { dates } from "../../lib/i18n"
@@ -25,6 +25,7 @@ import { useDims } from "../compact"
 import { OUT, Said, Selectable, SlideIn, type RowHandlers } from "../DayViews"
 import { LiveComposer, useDraft } from "../Draft"
 import { Bubble, Glass, Panel } from "../Glass"
+import { askLinks } from "../Files"
 import { Icon, type IconName } from "../Icon"
 import { PickMenu } from "../Menu"
 import { SwipeRow, Words } from "../NoteRow"
@@ -62,25 +63,33 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
   const words = useWords()
   const { t, lang } = useT()
   const th = useTheme()
-  const { w: winW, phone } = useDims()
+  const { w: winW, h: winH, phone } = useDims()
   const top = useSafeAreaInsets().top
   const pad = phone ? 14 : winW >= WIDE_BOX ? 36 : 24
+  const max = phone ? Math.round((width - 2 * pad) * 0.84) : Math.round(Math.min((width - 2 * pad) * 0.74, width - 2 * pad - 200)) // a bubble's width
   const today = startOfDay(now)
 
   const notes = useMemo(() => sorted.filter(inChat(chat.filter)), [sorted, chat.filter])
   const items = useMemo(() => messages(notes, chat.filter, now), [notes, chat.filter, now])
 
   // ---- what is drawn of it ----
-  const [part, setPart] = useState<Part>(() => lastPart(items.length))
   const times = useMemo(() => timesOf(items), [items])
+  const upFrom = (end: number, px: number) => fillFrom(items, times, end, px, max - 28)
+  /** the newest messages that fill the window; the others of the last PAGE come right after they are on the screen */
+  const newest = (): Part => ({ from: upFrom(items.length, winH), to: null })
+  const [part, setPart] = useState<Part>(newest)
   const drawn = useMemo(() => withTimes(items, times, part.from, part.to ?? items.length), [items, times, part])
   const scroll = useRef<ScrollViewInstance>(null)
   const at = useRef({ y: 0, h: 0, all: 0 })
   const seen = useRef({ h: 0, all: 0 }) // the sizes at the last scroll event
   const bottom = useRef(true) // the reader is at the newest: what comes stays in sight
-  const landUntil = useRef(Date.now() + LAND), target = useRef<string | null>(null) // the message to land on; null = the newest
+  const landUntil = useRef(Date.now() + LAND) // 0 = the reader has done something
+  const target = useRef<string | null>(null) // the message to land on; null = the newest
   const over = useRef("") // the time it stands under
-  const hold = useRef<{ top: number; all: number } | null>(null) // web: where the page was when older ones were drawn above
+  const hold = useRef<number | null>(null) // web: how long the page was when older ones were drawn above
+  const stood = useRef(0) // web: where it was put last; further up = the reader scrolled, by the bar too
+  const filled = useRef(0) // when the last step of the filling was drawn
+  const acted = () => landUntil.current === 0, stepped = () => Date.now() - filled.current < 300
   const growing = useRef(false)
   const justSent = useRef(false)
   const ys = useRef(new Map<string, number>()) // apps: where each message stands
@@ -91,7 +100,11 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
 
   const land = () => {
     const key = target.current, sc = node(scroll.current)
-    if (!key) return scroll.current?.scrollToEnd({ animated: false })
+    if (!key) {
+      scroll.current?.scrollToEnd({ animated: false })
+      if (sc) stood.current = sc.scrollTop
+      return
+    }
     if (sc) {
       const el = sc.querySelector<HTMLElement>(`[data-msg="${key.replace(/["\\]/g, "")}"]`)
       if (!el) return
@@ -103,15 +116,36 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
       if (y != null) scroll.current?.scrollTo({ y: Math.max(0, y - Math.max(100, upTo(y - (ys.current.get(over.current) ?? y), at.current.h))), animated: false })
     }
   }
+  /** web, while the chat lands and fills: has the reader scrolled up (the bar sends no wheel, touch or key)? Then they are
+   *  not led back to the newest */
+  const strays = (el: HTMLElement) => {
+    const left = el.scrollHeight - el.scrollTop - el.clientHeight
+    if (left <= 1) stood.current = el.scrollTop // the page may have become shorter
+    if (target.current || !(Date.now() < landUntil.current || stepped())) return
+    if (left > 48 && (acted() || el.scrollTop < stood.current - 1)) { landUntil.current = 0; bottom.current = false }
+  }
   useLayoutEffect(() => {
     const el = node(scroll.current)
-    if (el) el.style.setProperty("overflow-anchor", "none") // the place is kept by hand below, in every browser alike
+    if (!el) return
+    el.style.setProperty("overflow-anchor", "none") // the place is kept by hand below, in every browser alike
+    // a font that arrives makes the messages longer: landed again before that frame is on the screen
+    const size = new ResizeObserver(() => {
+      strays(el)
+      if (Date.now() < landUntil.current || (bottom.current && !acted() && stepped())) land()
+    })
+    if (el.firstElementChild) size.observe(el.firstElementChild)
+    return () => size.disconnect()
   }, [])
   useLayoutEffect(() => {
     growing.current = false
-    const h = hold.current, el = node(scroll.current)
+    const all = hold.current, el = node(scroll.current)
     hold.current = null
-    if (h && el) el.scrollTop = h.top + el.scrollHeight - h.all
+    if (all == null || !el) return
+    const left = all - el.scrollTop - el.clientHeight
+    if (acted() && left > 48) bottom.current = false
+    if (bottom.current && (!acted() || left <= 1)) el.scrollTop = el.scrollHeight
+    else el.scrollTop += el.scrollHeight - all
+    at.current.y = stood.current = el.scrollTop
   }, [part])
   useLayoutEffect(() => {
     landUntil.current = Date.now() + LAND
@@ -127,19 +161,40 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
     for (const e of on) window.addEventListener(e, stop, { passive: true, capture: true })
     return () => { for (const e of on) window.removeEventListener(e, stop, { capture: true }) }
   }, [])
-  const grow = (up: boolean) => {
-    if (growing.current) return
-    const next = up ? older(part) : newer(part, items.length)
-    if (next === part) return
+  const draw = (next: Part, up: boolean) => {
+    if (growing.current || next === part) return
     growing.current = true
     const el = node(scroll.current)
-    if (up && el) hold.current = { top: el.scrollTop, all: el.scrollHeight }
+    if (up && el) { strays(el); hold.current = el.scrollHeight }
     setPart(next)
+  }
+  // the newest screenful is there: the rest of the last PAGE above it, a little in each frame (not when a search hit or a
+  // day was gone to: what is around it is drawn at once). Once the reader scrolls or writes, only as far as they come near the
+  // top: moving the page by hand would end a flick
+  const last = lastPart(items.length).from
+  const filling = () => part.to == null && !target.current && part.from > last
+  const step = useRef(() => {})
+  step.current = () => {
+    if (!filling() || (acted() && at.current.y >= NEAR)) return
+    filled.current = Date.now()
+    draw({ from: Math.max(last, upFrom(part.from, winH / 3)), to: null }, true)
+  }
+  useEffect(() => {
+    if (!filling()) return
+    let k: ReturnType<typeof setTimeout> | undefined
+    const raf = requestAnimationFrame(() => { k = setTimeout(() => step.current()) }) // after this frame is on the screen, and any touch
+    return () => { cancelAnimationFrame(raf); clearTimeout(k) }
+  }, [part, last]) // eslint-disable-line react-hooks/exhaustive-deps
+  // one call for the pictures of them all, not one for each step
+  useEffect(() => { if (filling()) askLinks(items.slice(last).flatMap((x) => (x.k === "note" ? [x.note] : []))) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const grow = (up: boolean) => {
+    if (up && filling()) step.current()
+    else draw(up ? older(part) : newer(part, items.length), up)
   }
   const toNewest = () => {
     target.current = null
     bottom.current = true
-    setPart(lastPart(items.length))
+    setPart(part.to == null ? lastPart(items.length) : newest())
     setSeek((k) => k + 1)
   }
   /** to a message: it is drawn with those around it, in sight, and tinted for a moment */
@@ -237,7 +292,6 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
   )
   const shows = showsLine(chat.filter, words)
   const classic = !!th.classic
-  const max = phone ? Math.round((width - 2 * pad) * 0.84) : Math.round(Math.min((width - 2 * pad) * 0.74, width - 2 * pad - 200))
   const own = ownTag(chat.filter)
   const spoken = drawn.length === 0
   const list = useMemo(() => drawn.map((x) => <Message key={x.key} x={x} chat={chat} h={h} max={max} own={own} today={today} lang={lang} onDone={done} onLater={later} onFind={find} keep={ys.current} />), [drawn, chat, h, max, own, today, lang, done, later, find])
@@ -280,14 +334,14 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
           <ScrollView ref={scroll} {...({ dataSet: { scroller: "1", messages: String(items.length) } } as object)} style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
             contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", paddingHorizontal: pad, paddingTop: 10, paddingBottom: th.surface === "glass" ? 24 : 12 }}
             {...(web ? null : { maintainVisibleContentPosition: { minIndexForVisible: 0 } })}
-            onScrollBeginDrag={() => { landUntil.current = 0 }}
+            onScrollBeginDrag={() => { landUntil.current = 0; if (filling()) bottom.current = false }}
             onScroll={(e) => {
               const { contentOffset: o, contentSize: c, layoutMeasurement: m } = e.nativeEvent
               at.current = { y: o.y, h: m.height, all: c.height }
               const left = c.height - o.y - m.height
               if (Date.now() >= landUntil.current) {
                 // the box under it or the messages changed size (a note deleted, select mode over): the reader has not left the newest
-                const sized = seen.current.h !== m.height || seen.current.all !== c.height
+                const sized = seen.current.h !== m.height || (seen.current.all !== c.height && !stepped())
                 if (sized && bottom.current && part.to == null) { if (left > 1) scroll.current?.scrollToEnd({ animated: false }) }
                 else if (!page.tray) bottom.current = left <= 48 && part.to == null
                 if (o.y < NEAR) grow(true)
@@ -300,8 +354,10 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
             onContentSizeChange={(_w, all) => {
               at.current.all = all
               if (justSent.current) { justSent.current = false; bottom.current = true; return scroll.current?.scrollToEnd({ animated: true }) }
+              const el = node(scroll.current)
+              if (el) strays(el)
               if (Date.now() < landUntil.current) return land()
-              if (bottom.current) scroll.current?.scrollToEnd({ animated: false })
+              if (bottom.current && !(web && acted() && stepped())) scroll.current?.scrollToEnd({ animated: false })
             }}>
             <LayoutAnimationConfig skipExiting>{list}</LayoutAnimationConfig>
             {spoken && <Text style={cjk(400, 14.5, { color: th.sub, textAlign: "center", marginBottom: 40, alignSelf: "center" })}>{t.chats.emptyChat}</Text>}

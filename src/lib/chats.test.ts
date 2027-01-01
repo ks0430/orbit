@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
-  asList, chatGives, chatOf, chatPath, chatRows, dayIndex, dayTime, faceOf, inChat, keepsNew, lastLine, lastPart, listFor, mainRows, ME, meChat, messages, newer, nextTurn, older,
+  asList, chatGives, chatOf, chatPath, chatRows, dayIndex, dayTime, faceOf, fillFrom, inChat, keepsNew, lastLine, lastPart, listFor, mainRows, ME, meChat, messages, newer, nextTurn, older,
   ownTag, partAt, PICTURE_COLORS, plannedFor, rowTime, said, saidAt, showsGroup, showsLine, tagFor, timeOver, timesOf, TIME_GAP, tuckedRows, tuckedTodos, withTimes, type Chat, type FileWords,
 } from "./chats"
 import { demoChats, demoNotes, demoViews } from "./demo"
@@ -84,6 +84,20 @@ describe("one chat", () => {
     expect(partAt(190, 200, 40).to).toBeNull()
     expect(newer({ from: 0, to: 90 }, 200, 40).to).toBe(130)
     expect(newer({ from: 0, to: 170 }, 200, 40).to).toBeNull()
+  })
+  it("the first screenful: enough messages to fill it, never fewer than two, never more than a page", () => {
+    const from = (notes: Note[], px: number, w = 270, end = notes.length) => { const m = messages(notes, NO_FILTER, NOW); return fillFrom(m, timesOf(m), end, px, w) }
+    const short = said(Array.from({ length: 100 }, (_, i) => n("ok", at(10, 9, i)))), long = said(Array.from({ length: 100 }, (_, i) => n("words and more words ".repeat(60), at(10, 9, i))))
+    expect(from(long, 800)).toBe(98)
+    expect(from(short, 800)).toBeLessThan(90)
+    expect(from(short, 800)).toBeGreaterThan(80)
+    expect(from(short, 90000)).toBe(60)
+    expect(from(short, 200, 270, 50)).toBeLessThan(50)
+    expect(from(short.slice(0, 1), 800)).toBe(0)
+    expect(from([], 800)).toBe(0)
+    // Chinese letters are wider, and a wider bubble has fewer lines
+    expect(from(said(Array.from({ length: 100 }, (_, i) => n("等待回调再看成交量".repeat(9), at(10, 9, i)))), 800)).toBeGreaterThan(from(said(Array.from({ length: 100 }, (_, i) => n("wait here".repeat(9), at(10, 9, i)))), 800))
+    expect(from(long, 1600, 1000)).toBeLessThan(from(long, 1600, 270))
   })
   it("a day picked: its first message, the next one, or the last", () => {
     const m = messages(said([n("a", at(10)), n("b", at(12)), n("c", at(12, 11))]), NO_FILTER, NOW)

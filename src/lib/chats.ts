@@ -163,6 +163,22 @@ export const PAGE = 40
 /** the part of a chat that is drawn: [from, to). `to` null = to the end, whatever comes */
 export type Part = { from: number; to: number | null }
 export const lastPart = (n: number, page = PAGE): Part => ({ from: Math.max(0, n - page), to: null })
+/** the first of the messages that fill `px` above message `end` (not included), when `w` is a bubble's widest line: the
+ *  newest screenful is drawn by itself, the rest up to PAGE in such steps after it (EV0-147). Heights are guessed on the
+ *  small side, so the place is rather overfilled; always two messages at least, where there are two */
+export function fillFrom(items: readonly ChatItem[], times: readonly (TimeLine | null)[], end: number, px: number, w: number): number {
+  let i = end
+  for (let y = 0; i > 0 && end - i < PAGE && (y < px || end - i < 2); ) { i--; y += leastHeight(items[i], w) + (times[i] ? 42 : 0) }
+  return i
+}
+const WIDE = /[\u2e80-\uffef]/g
+/** a bubble is at least this high: its margins and its lines (15.5 px letters, set narrow), a row of pictures or a chip */
+function leastHeight(x: ChatItem, w: number): number {
+  if (x.k !== "note") return 80
+  let lines = 0
+  for (const l of x.note.body.replace(/\]\([^)]*\)/g, "]").split("\n")) if (l.trim()) lines += Math.ceil((l.length * 6.5 + (l.match(WIDE)?.length ?? 0) * 9) / Math.max(60, w))
+  return 34 + Math.max(1, lines) * 22 + (x.note.files?.length ? 40 : 0)
+}
 /** the part around message `i` (a day picked, a search hit) */
 export const partAt = (i: number, n: number, page = PAGE): Part => {
   const to = i + page
