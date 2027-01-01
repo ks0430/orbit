@@ -46,6 +46,8 @@
   "devDependencies": {
     "@lexical/headless": "^0.54.0",
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   },
@@ -58,7 +60,8 @@
     "test": "vitest run",
     "build:web": "expo export -p web",
     "deploy:web": "bash infra/deploy-web.sh",
-    "postinstall": "node scripts/pdfjs-assets.js"
+    "postinstall": "node scripts/pdfjs-assets.js",
+    "lint": "expo lint"
   },
   "private": true
 }
