@@ -87,7 +87,7 @@ FILES_BUCKET = os.environ.get("FILES_BUCKET", "")
 NOTE_FIELDS = {"body", "created", "updated", "deleted", "status", "at", "log", "files", "timed", "repeat", "star", "alert"}
 ALERTS = {"day", "1h", "1d", "1w"}
 TAG_FIELDS = {"state", "merged_into", "color", "updated", "deleted"}
-VIEW_FIELDS = {"name", "filter", "span", "order", "picture", "pinned", "updated", "deleted"}
+VIEW_FIELDS = {"name", "filter", "span", "order", "picture", "pinned", "tucked", "updated", "deleted"}
 MARK_FIELDS = {"name", "icon", "color", "from", "to", "yearly", "updated", "deleted"}
 DAY_FIELDS = {"crossed", "updated", "deleted"}
 KINDS = ("note", "tag", "view", "mark", "day")
@@ -256,8 +256,9 @@ def _clean_view(c):
     out = {k: v for k, v in c.items() if k in VIEW_FIELDS}
     if "picture" in out:  # None is said too: back to the picture it gets by itself
         out["picture"] = _picture(out["picture"])
-    if not isinstance(out.get("pinned"), bool):
-        out.pop("pinned", None)
+    for k in ("pinned", "tucked"):
+        if not isinstance(out.get(k), bool):
+            out.pop(k, None)
     out["name"] = str(out.get("name") or "").strip()[:MAX_VIEW_NAME]
     out["filter"] = _view_filter(out.get("filter"))
     if not isinstance(out.get("span"), str) or out["span"] not in SPANS:
@@ -501,8 +502,8 @@ def files_links(sub, body):
 
 
 def _keep_chat(pk, sk, item):
-    """an app from before Chats leaves a view's picture and pin out: the stored ones stay. True = something was kept"""
-    missing = [k for k in ("picture", "pinned") if k not in item]
+    """an older app leaves a view's picture, pin or "tucked away" (EV0-144) out: the stored ones stay. True = something was kept"""
+    missing = [k for k in ("picture", "pinned", "tucked") if k not in item]
     if item["deleted"] or not missing:
         return False
     old = TABLE.get_item(Key={"pk": pk, "sk": sk}).get("Item") or {}

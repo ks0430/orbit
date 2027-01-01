@@ -30,6 +30,18 @@ export function useChatsLook(): boolean | null {
 /** the same outside React (an address to go to) */
 export const chatsOn = () => on === true
 
+// ---- "Me" tucked away (EV0-144) ----
+/** "Me" is no row of the store (an older app would show one as a saved view), so this is kept on this device like the look
+ *  itself (pref "meTucked" = "1") */
+let meIn = typeof localStorage === "undefined" ? false : prefs.peek("meTucked") === "1"
+if (typeof localStorage === "undefined") prefs.get("meTucked").then((v) => { if (v === "1") { meIn = true; tell() } }, () => {})
+export function setMeTucked(v: boolean) {
+  meIn = v
+  prefs.set("meTucked", v ? "1" : null)
+  tell()
+}
+export const useMeTucked = (): boolean => useSyncExternalStore(subscribe, () => meIn, () => false)
+
 // ---- the calendar's address ----
 let place = ""
 /** the calendar says what it shows, so the side bar's Calendar leads back to it */

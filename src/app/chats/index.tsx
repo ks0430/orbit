@@ -1,11 +1,12 @@
 /** /chats: on a phone the list of chats; beside the list on a wide screen "Me", the chat with every note (EV0-142) */
+import { Redirect, useLocalSearchParams } from "expo-router"
 import { useState } from "react"
 import { Keyboard } from "react-native"
-import { ME } from "../../lib/chats"
+import { LISTS, ME, TUCKED_PATH } from "../../lib/chats"
 import { calendarPath } from "../../lib/chatsPref"
 import { initialAllView, initialDayView } from "../../lib/dayView"
 import { prefs } from "../../lib/prefs"
-import { openPage } from "../../lib/webHistory"
+import { openPage, stay } from "../../lib/webHistory"
 import { ChatList } from "../../ui/chats/ChatList"
 import { ChatPane } from "../../ui/chats/ChatPane"
 import { useChats } from "../../ui/chats/ChatsData"
@@ -19,7 +20,8 @@ export default function Chats() {
   const phone = usePhone()
   const { row } = useChats()
   const { width } = useChatsPage()
-  if (phone) return <PhoneList />
+  const { list } = useLocalSearchParams<{ list?: string }>()
+  if (phone) return list === LISTS.tucked ? <Redirect href={stay(TUCKED_PATH) as never} /> : <PhoneList />
   const me = row(ME)
   return me ? <ChatPane key={ME} chat={me.chat} width={width} onEdit={() => {}} /> : null
 }

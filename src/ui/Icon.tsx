@@ -28,6 +28,8 @@ const PATHS = {
   minus: "M5 12h14",
   edit: "M4 20l1-4L16.5 4.5l3 3L8 19zM14 7l3 3",
   trash: "M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7",
+  /** a box with a lid (the Chats look: tuck away) */
+  tuck: "M4 5h16v4H4zM5.5 9v8.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V9M10 13h4",
   undo: "M8.5 5.5L4.5 9.5l4 4M4.5 9.5H14a5 5 0 0 1 0 10h-3",
   done: "M7.8 12.2l2.9 2.9 5.5-6",
   shuffle: "M4 7h3l9 10h4M4 17h3l2.5-2.8M13.5 9.8L16 7h4M18 5l2 2-2 2M18 15l2 2-2 2",

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest"
 import {
-  chatGives, chatOf, chatPath, chatRows, dayIndex, faceOf, inChat, keepsNew, lastLine, lastPart, ME, meChat, messages, newer, nextTurn, older,
-  ownTag, partAt, PICTURE_COLORS, plannedFor, rowTime, said, saidAt, showsLine, tagFor, withDays, type Chat, type FileWords,
+  asList, chatGives, chatOf, chatPath, chatRows, dayIndex, faceOf, inChat, keepsNew, lastLine, lastPart, listFor, mainRows, ME, meChat, messages, newer, nextTurn, older,
+  ownTag, partAt, PICTURE_COLORS, plannedFor, rowTime, said, saidAt, showsGroup, showsLine, tagFor, tuckedRows, tuckedTodos, withDays, type Chat, type FileWords,
 } from "./chats"
 import { demoChats, demoNotes, demoViews } from "./demo"
 import { startOfDay, type Note } from "./notes"
-import { cleanPicture, cleanView, matches, mergeView, NO_FILTER, type Filter, type View } from "./views"
+import { cleanPicture, cleanView, matches, mergeView, NO_FILTER, placed, type Filter, type View } from "./views"
 
 const at = (d: number, h = 9, m = 0) => new Date(2026, 11, d, h, m).getTime()
 let seq = 0
@@ -163,5 +163,51 @@ describe("the demo's chats", () => {
     expect(rows.filter((r) => !r.chat.me).every((r) => r.chat.picture)).toBe(true)
     const due = messages(notes, rows[1].chat.filter, NOW).filter((x) => x.k === "due")
     expect(due.map((x) => x.key)).toEqual(["due:ctrain"])
+  })
+})
+
+describe("tucked away (EV0-144)", () => {
+  const view = (more: Partial<View> = {}): View => ({ id: "v", name: "V", filter: f({ tags: ["v"] }), order: 0, updated: 100, ...more })
+  it("the list and the group share the chats out; Me is first in the group, the rest by the newest note", () => {
+    const notes = said([n("a #a", at(10)), n("b #b", at(14)), n("c #c", at(12))])
+    const rows = chatRows(notes, [meChat("Me", true), chat("a", { tucked: true }), chat("b", { tucked: true }), chat("c")])
+    expect(tuckedRows(rows).map((r) => r.chat.id)).toEqual([ME, "b", "a"])
+    expect(mainRows(rows).map((r) => r.chat.id)).toEqual(["c"])
+    expect(rows[0].chat.pinned).toBe(false)
+    expect(meChat("Me").pinned).toBe(true)
+  })
+  it("the number: a note in two of its chats counts once, done ones and Me's do not", () => {
+    const notes = said([n("x #a #b", at(10), { status: "todo" }), n("y #b", at(11), { status: "doing" }), n("z #a", at(12), { status: "done" }), n("only me", at(13), { status: "todo" })])
+    const rows = chatRows(notes, [meChat("Me", true), chat("a", { tucked: true }), chat("b", { tucked: true })])
+    expect(tuckedTodos(notes, rows)).toBe(2)
+    expect(tuckedTodos(notes, rows.filter((r) => r.chat.me))).toBe(0)
+    expect(tuckedTodos(notes, [])).toBe(0)
+  })
+  it("tucking takes the pin off, a pin brings it back; pinned by an app that does not know it: in the list", () => {
+    expect(placed(view({ pinned: true }), { tucked: true })).toEqual({ tucked: true, pinned: false })
+    expect(placed(view({ tucked: true }), { pinned: true })).toEqual({ tucked: false, pinned: true })
+    expect(placed(view(), { pinned: true })).toEqual({ pinned: true })
+    expect(placed(view({ tucked: true }), { tucked: false, pinned: true })).toEqual({ tucked: false, pinned: true }) // Undo
+    expect(placed(view({ tucked: true }), {})).toEqual({})
+    expect(chatOf(view({ tucked: true })).tucked).toBe(true)
+    expect(chatOf(view({ tucked: true, pinned: true })).tucked).toBe(false)
+    // and taking that pin off does not tuck it away
+    expect(placed(view({ tucked: true, pinned: true }), { pinned: false })).toEqual({ tucked: false, pinned: false })
+  })
+  it("a row that does not mention it says nothing about it", () => {
+    const row = { name: "V", filter: { tags: ["v"] }, order: 0 }
+    expect(cleanView("v", { ...row, updated: 1, tucked: true })?.tucked).toBe(true)
+    expect(cleanView("v", { ...row, updated: 1, tucked: "yes" })).not.toHaveProperty("tucked")
+    expect(mergeView(view({ tucked: true }), "v", { ...row, updated: 200 })?.tucked).toBe(true)
+    expect(mergeView(view({ tucked: true }), "v", { ...row, updated: 200, tucked: false })?.tucked).toBe(false)
+    expect(mergeView(view(), "v", { ...row, updated: 100, tucked: true })).toEqual(view({ tucked: true }))
+    expect(mergeView(view({ tucked: false }), "v", { ...row, updated: 100, tucked: true })).toBeNull()
+  })
+  it("the list beside the chat, and its address", () => {
+    expect([showsGroup(undefined, false, true), showsGroup(undefined, true, true), showsGroup("main", true, true), showsGroup("tucked", false, true)]).toEqual([false, true, false, true])
+    expect(showsGroup("tucked", false, false)).toBe(false) // nothing in it
+    expect(showsGroup("else", true, true)).toBe(true)
+    expect([listFor(true, true), listFor(false, false), listFor(true, false), listFor(false, true)]).toEqual([undefined, undefined, "tucked", "main"])
+    expect([asList("main"), asList(["tucked"]), asList(undefined)]).toEqual(["main", undefined, undefined])
   })
 })

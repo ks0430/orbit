@@ -16,9 +16,10 @@ import { isEmpty, MAX_NAME, NO_FILTER, STATUS_PICKS, type Filter, type View, typ
 /** the chat with every note: not stored, never deleted */
 export const ME = "me"
 
-export type Chat = { id: string; name: string; filter: Filter; picture: ViewPicture | null; pinned: boolean; /** "Me" */ me?: boolean }
-export const chatOf = (v: View): Chat => ({ id: v.id, name: v.name, filter: v.filter, picture: v.picture ?? null, pinned: !!v.pinned })
-export const meChat = (name: string): Chat => ({ id: ME, name, filter: NO_FILTER, picture: null, pinned: true, me: true })
+export type Chat = { id: string; name: string; filter: Filter; picture: ViewPicture | null; pinned: boolean; /** in "Tucked away" */ tucked?: boolean; /** "Me" */ me?: boolean }
+export const chatOf = (v: View): Chat => ({ id: v.id, name: v.name, filter: v.filter, picture: v.picture ?? null, pinned: !!v.pinned, tucked: !!v.tucked && !v.pinned }) // both: pinned since, by an app that does not know "tucked"
+/** `tucked`: kept by lib/chatsPref */
+export const meChat = (name: string, tucked = false): Chat => ({ id: ME, name, filter: NO_FILTER, picture: null, pinned: !tucked, tucked, me: true })
 
 // ---- which notes are in a chat ----
 const tagCache = new WeakMap<Note, string[]>()
@@ -67,6 +68,18 @@ export function chatRows(sorted: readonly Note[], chats: readonly Chat[]): ChatR
   })
   const rank = (c: Chat) => (c.me ? 0 : c.pinned ? 1 : 2)
   return rows.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r.chat) - rank(b.r.chat) || (b.r.at ?? -Infinity) - (a.r.at ?? -Infinity) || a.i - b.i).map((x) => x.r)
+}
+
+// ---- "Tucked away" (EV0-144): the chats put out of the way, in one group that is always the list's last row ----
+/** the group's place in the addresses and the lists: never a chat's id (those are uuids) */
+export const TUCKED = "tucked"
+/** the list itself, and what is in the group, each in the order of `rows` ("Me" first) */
+export const mainRows = (rows: readonly ChatRow[]): ChatRow[] => rows.filter((r) => !r.chat.tucked)
+export const tuckedRows = (rows: readonly ChatRow[]): ChatRow[] => rows.filter((r) => r.chat.tucked)
+/** the open to-dos in the group: a note in several of its chats counts once, and "Me" has no number */
+export function tuckedTodos(sorted: readonly Note[], rows: readonly ChatRow[]): number {
+  const ins = rows.filter((r) => !r.chat.me && r.todos > 0).map((r) => inChat(r.chat.filter))
+  return ins.length ? sorted.filter((n) => (n.status === "todo" || n.status === "doing") && ins.some((ok) => ok(n))).length : 0
 }
 
 /** the words for a note that is files only */
@@ -199,3 +212,13 @@ export function showsLine(f: Filter, w: { status: Record<Status, string>; none: 
 export const CHATS = "/chats"
 /** only the chat's id: never a name, a tag or a word */
 export const chatPath = (id: string) => `${CHATS}/${encodeURIComponent(id)}`
+/** phones: the group is a page */
+export const TUCKED_PATH = `${CHATS}/${TUCKED}`
+/** beside a chat the list shows either the chats or the group, and `?list=` says which when it is not the one that goes
+ *  with the chat (a tucked chat: the group; any other, and the bare /chats: the chats) */
+export const LISTS = { main: "main", tucked: TUCKED } as const
+export const asList = (v: unknown): keyof typeof LISTS | undefined => (v === LISTS.main || v === LISTS.tucked ? v : undefined)
+/** does the list beside the chat show the group? `chatTucked` = the chat that is open is in it, `any` = something is */
+export const showsGroup = (list: unknown, chatTucked: boolean, any: boolean): boolean => any && (asList(list) ? list === LISTS.tucked : chatTucked)
+/** what `?list=` has to be for that (undefined = nothing to say) */
+export const listFor = (group: boolean, chatTucked: boolean): keyof typeof LISTS | undefined => (group === chatTucked ? undefined : group ? "tucked" : "main")

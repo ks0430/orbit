@@ -38,6 +38,7 @@ import { useToast } from "../Toast"
 import { cjk, inter, NO_RING } from "../theme"
 import { NoteSheets, useNotePage } from "../useNotePage"
 import { useWords } from "../ViewSheets"
+import { afterMenu, useChatItems } from "./actions"
 import { ChatPicture } from "./ChatPicture"
 import { useChats } from "./ChatsData"
 import { RoundButton } from "./ChatList"
@@ -209,13 +210,14 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
   const results = useMemo(() => searchNotes(notes, q), [notes, q])
   const [cal, setCal] = useState(false)
   const [menu, setMenu] = useState(false)
+  const placeItems = useChatItems()
   const calNotes = useMemo(() => (cal ? notes.map((n) => ({ ...n, at: saidAt(n) })) : []), [cal, notes])
   const calendar = cal && <Calendar notes={calNotes} date={bottom.current ? today : startOfDay(items[Math.min(part.from, items.length - 1)]?.t ?? today)} today={today} span="month" onDay={(d) => { setCal(false); jump(dayIndex(items, d), false) }} />
   const more: { key: string; label: string; icon: IconName; on: boolean; go: () => void }[] = [
     ...(chat.me ? [] : [
       { key: "edit", label: t.chats.editChat, icon: "edit" as const, on: false, go: onEdit },
-      { key: "pin", label: chat.pinned ? t.chats.unpin : t.chats.keepTop, icon: "pin" as const, on: false, go: () => vs.update(chat.id, { pinned: !chat.pinned }) },
     ]),
+    ...placeItems(chat),
     { key: "calendar", label: t.chats.inCalendar, icon: "dates", on: false, go: () => { vs.pick(chat.me ? null : chat.id); openPage(chat.me ? calendarPath("day") : `/?saved=${encodeURIComponent(chat.id)}`) } },
     { key: "select", label: t.select, icon: "check", on: false, go: () => { page.setTray(null); setSelected([]) } },
     ...(s.undo ? [{ key: "undo", label: t.undoLast, icon: "undo" as const, on: false, go: () => page.back() }] : []),
@@ -323,7 +325,7 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
       )}
       {phone ? <Drop open={cal} onClose={() => setCal(false)} top={top + 65}>{calendar}</Drop>
         : <Popover open={cal} onClose={() => setCal(false)} width={336} pad={16} light origin="top right" at={{ top: top + 62, right: 50 }}>{calendar}</Popover>}
-      <PickMenu open={menu} onClose={() => setMenu(false)} items={more} onPick={(k) => { const f = more.find((x) => x.key === k)?.go; if (!f) return; if (web) f(); else setTimeout(f, 350) /* the sheet's modal must be gone first */ }} right={14} width={232} />
+      <PickMenu open={menu} onClose={() => setMenu(false)} items={more} onPick={(k) => { const f = more.find((x) => x.key === k)?.go; if (f) afterMenu(f) }} right={14} width={232} />
       <NoteSheets page={page} all={sorted} notes={notes} today={today} />
       <PlanSheet note={planFor} today={today} notes={notes} onClose={() => setPlanFor(null)} onSave={(_n, p) => { setPlan(p); setPlanFor(null) }} onRemove={() => { setPlan(null); setPlanFor(null) }} />
     </View>

@@ -25,10 +25,12 @@ export type View = {
   span?: Span
   /** its place in the list, low first */
   order: number
-  /** the Chats look (EV0-142): its picture (null = the one it gets by itself again) and whether it is kept at the top.
-   *  Both optional; absent = never set here, so a row that does not mention them says nothing about them (mergeView) */
+  /** the Chats look (EV0-142): its picture (null = the one it gets by itself again), whether it is kept at the top, and
+   *  whether it is tucked away (EV0-144). All optional; absent = never set here, so a row that does not mention them says
+   *  nothing about them (mergeView) */
   picture?: ViewPicture | null
   pinned?: boolean
+  tucked?: boolean
   updated: number
   deleted?: boolean
 }
@@ -124,24 +126,38 @@ export function cleanView(id: string, x: unknown): View | null {
   if ((DATE_SPANS as readonly unknown[]).includes(o.span)) v.span = o.span as Span
   if (o.picture !== undefined) v.picture = cleanPicture(o.picture)
   if (typeof o.pinned === "boolean") v.pinned = o.pinned
+  if (typeof o.tucked === "boolean") v.tucked = o.tucked
   if (o.deleted === true) v.deleted = true
   return v.deleted || name ? v : null
 }
 
-/** a view that came from the server: what to keep (null = the one here is as new or newer: it stays). Its picture and
- *  pin are kept from the one here when the row does not mention them: an older app, and a server that does not know the
- *  fields yet, leave them out without meaning to take them off */
+const CHAT_FIELDS = ["picture", "pinned", "tucked"] as const
+/** the view with the chat's fields it does not mention taken from `from` (the same view when there are none) */
+function withChat(v: View, from: View): View {
+  const more = CHAT_FIELDS.filter((k) => v[k] === undefined && from[k] !== undefined)
+  return more.length ? { ...v, ...Object.fromEntries(more.map((k) => [k, from[k]])) } : v
+}
+/** a view that came from the server: what to keep (null = the one here is as new or newer: it stays). Its picture, pin and
+ *  "tucked away" are kept from the one here when the row does not mention them: an older app, and a server that does not
+ *  know the fields yet, leave them out without meaning to take them off */
 export function mergeView(local: View | undefined, id: string, remote: unknown): View | null {
   const v = cleanView(id, remote)
   if (!v) return null
   if (!local) return v
   // our own version back from the server, with a picture or pin set on another device that this one had not heard of
-  if (local.updated === v.updated && !local.deleted && ((local.picture === undefined && v.picture !== undefined) || (local.pinned === undefined && v.pinned !== undefined)))
-    return { ...local, picture: local.picture === undefined ? v.picture : local.picture, pinned: local.pinned ?? v.pinned }
-  if (local.updated >= v.updated) return null
-  if (v.picture === undefined && local.picture !== undefined) v.picture = local.picture
-  if (v.pinned === undefined && local.pinned !== undefined) v.pinned = local.pinned
-  return v
+  if (local.updated === v.updated && !local.deleted) {
+    const more = withChat(local, v)
+    return more === local ? null : more
+  }
+  return local.updated >= v.updated ? null : withChat(v, local)
+}
+
+/** tucked away and kept at the top exclude each other (EV0-144): tucking takes the pin off, a pin brings the chat back.
+ *  What a change of either means for both */
+export function placed(v: View, patch: { pinned?: boolean; tucked?: boolean }): { pinned?: boolean; tucked?: boolean } {
+  if (patch.tucked) return { tucked: true, pinned: false }
+  const tucked = patch.tucked ?? (patch.pinned !== undefined && v.tucked ? false : undefined)
+  return { ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}), ...(tucked !== undefined ? { tucked } : {}) }
 }
 
 /** the views to show, in their order (deleted ones left out) */

@@ -7,6 +7,10 @@ import { router } from "expo-router"
 export const openPage = (href: string) => router.replace(href as never)
 /** a page over this one (a tag's, Appearance): the system's back closes it */
 export const openOver = (href: string) => router.push(href as never)
+/** the same page with other parameters: it stays as it is, nothing is mounted anew. Web: `step` = a step of the history */
+export const sayParams = (params: Record<string, string | undefined>, _step: boolean) => router.setParams(params as never)
+/** web: `take` is asked on Back and Forward first; true = it was only this page's parameters, and it has taken them */
+export const useTakesBack = (_take: (path: string, query: URLSearchParams) => boolean) => {}
 /** web: now, or once a step back of our own has arrived */
 export const whenStill = (f: () => void) => f()
 /** web: the address with what must stay in it (?demo=1) */

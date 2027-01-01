@@ -12,7 +12,6 @@ import { KEYBOARD } from "../../lib/keyboard"
 import { useT } from "../../lib/lang"
 import { oneEmoji } from "../../lib/marks"
 import { newId, parseTags } from "../../lib/notes"
-import { prefs } from "../../lib/prefs"
 import { useStore } from "../../lib/store"
 import { CARET, sheetTone } from "../../lib/themes"
 import { useViews } from "../../lib/viewState"
@@ -27,6 +26,7 @@ import { OnTone, useTheme } from "../ThemeProvider"
 import { useToast } from "../Toast"
 import { cjk, NO_RING } from "../theme"
 import { useWords } from "../ViewSheets"
+import { useChatActions } from "./actions"
 import { ChatPicture } from "./ChatPicture"
 import { useChats } from "./ChatsData"
 import { softOf } from "./tones"
@@ -77,6 +77,7 @@ function Form({ id, onClose, onDone, page }: { id: string; onClose: () => void; 
   const s = useStore()
   const vs = useViews()
   const toast = useToast()
+  const actions = useChatActions()
   const words = useWords()
   const inset = useSafeAreaInsets()
   const { recent } = useChats()
@@ -142,9 +143,7 @@ function Form({ id, onClose, onDone, page }: { id: string; onClose: () => void; 
   const remove = () => {
     if (!was) return
     onClose()
-    vs.remove(was.id)
-    prefs.set(`chat:${was.id}`, null) // what was begun there goes too
-    toast(t.chats.deleted(was.name), () => s.putViews([{ ...was, updated: Date.now() }]))
+    actions.remove(was.id)
   }
 
   const chip = (key: string, text: string, on: boolean, press: () => void, role: "radio" | "checkbox" | "button" = "checkbox", dashed = false) => (

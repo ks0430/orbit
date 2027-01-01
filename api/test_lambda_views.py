@@ -70,6 +70,17 @@ class Chats(unittest.TestCase):
         self.assertEqual(res["changes"][0]["picture"], {"emoji": "🏠"})
         self.assertEqual((self.view()["name"], self.view()["picture"], self.view()["pinned"]), ("New", {"emoji": "🏠"}, True))
 
+    def test_tucked_away(self):
+        """EV0-144: cleaned, synced, and not taken off by an app that does not know it"""
+        for bad in (None, 1, "true"):
+            self.assertNotIn("tucked", api._clean("view", {**VIEW, "tucked": bad}), bad)
+        self.sync([{**VIEW, "pinned": False, "tucked": True}])
+        self.assertIs(self.view()["tucked"], True)
+        self.sync([{**VIEW, "name": "New", "picture": None, "pinned": True, "updated": 3000}])
+        self.assertEqual((self.view()["name"], self.view()["pinned"], self.view()["tucked"]), ("New", True, True))
+        self.sync([{**VIEW, "tucked": False, "updated": 4000}])
+        self.assertIs(self.view()["tucked"], False)
+
     def test_taking_them_off_is_kept(self):
         self.sync([{**VIEW, "picture": {"emoji": "🏠"}, "pinned": True}])
         self.sync([{**VIEW, "picture": None, "pinned": False, "updated": 3000}])

@@ -70,6 +70,8 @@ function useWebHead() {
       // in a note at all (the browser's own "select text" would come up with the options; their Copy copies the note)
       "[data-press] [data-quiet]{user-select:none;-webkit-user-select:none}",
       "@media (pointer:coarse){[data-press] [data-note],[data-press] [data-note] *{user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none}}",
+      // a chat's row opens its menu when it is held: the browser selects nothing and brings no menu of its own
+      "[data-chatrow],[data-chatrow] *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}",
       DOCUMENT_CSS,
     ].join("")
     document.head.appendChild(css)
@@ -81,7 +83,7 @@ function useWebHead() {
 function usePreloadPages() {
   useEffect(() => {
     if (Platform.OS !== "web") return
-    const t = setTimeout(() => { import("./board"); import("./recap"); import("./review/[tag]"); import("./appearance"); if (chatsOn()) { import("./chats/_layout"); import("./chats/index"); import("./chats/[id]") } }, 1200)
+    const t = setTimeout(() => { import("./board"); import("./recap"); import("./review/[tag]"); import("./appearance"); if (chatsOn()) { import("./chats/_layout"); import("./chats/index"); import("./chats/[id]"); import("./chats/tucked") } }, 1200)
     return () => clearTimeout(t)
   }, [])
 }

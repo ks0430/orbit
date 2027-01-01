@@ -222,11 +222,12 @@ function LangSwitch({ value, onChange, label }: { value: Lang; onChange: (l: Lan
   )
 }
 
-export type PickItem = { key: string; label: string; icon: IconName; on: boolean }
+export type PickItem = { key: string; label: string; icon: IconName; on: boolean; danger?: boolean }
 
 /** the layout button's choices (List · Sessions · Tags · Chat): a sheet on phones, a small panel under the button on wide
- *  screens (`right` = how far its right edge is from the window's) */
-export function PickMenu({ open, onClose, items, onPick, right = 10, width = 184 }: { open: boolean; onClose: () => void; items: PickItem[]; onPick: (key: string) => void; right?: number; width?: number }) {
+ *  screens (`right` = how far its right edge is from the window's). `at` = a small panel there on every screen (a chat that
+ *  is held), its lines `line` high */
+export function PickMenu({ open, onClose, items, onPick, right = 10, width = 184, at, origin, line }: { open: boolean; onClose: () => void; items: PickItem[]; onPick: (key: string) => void; right?: number; width?: number; at?: { top: number; left: number }; origin?: string; line?: number }) {
   const page = useTheme()
   const tone = sheetTone(page)
   const top = useSafeAreaInsets().top
@@ -234,10 +235,11 @@ export function PickMenu({ open, onClose, items, onPick, right = 10, width = 184
   const classic = !!page.classic
   const body = items.map((it) => (
     <View key={it.key} {...({ dataSet: { layout: it.key } } as object)}>
-      <Row compact={classic || !phone} label={it.label} on={it.on} onPress={() => { onClose(); onPick(it.key) }}
-        left={<View style={{ width: classic || !phone ? 28 : 32 }}><Icon name={it.icon} color={it.on ? tone.ink : tone.sub} /></View>} right={it.on ? <AccentDot /> : undefined} />
+      <Row compact={!!at || classic || !phone} height={line} label={it.label} on={it.on} danger={it.danger} onPress={() => { onClose(); onPick(it.key) }}
+        left={<View style={{ width: at || classic || !phone ? 28 : 32 }}><Icon name={it.icon} color={it.danger ? tone.danger : it.on || at ? tone.ink : tone.sub} /></View>} right={it.on ? <AccentDot /> : undefined} />
     </View>
   ))
+  if (at) return <Popover open={open} onClose={onClose} width={width} pad={16} origin={origin ?? "top left"} at={at}>{body}</Popover>
   if (!phone) return <Popover open={open} onClose={onClose} width={width} pad={16} origin="top right" at={{ top: top + 62, right }}>{body}</Popover>
   if (classic) return <Popover open={open} onClose={onClose} width={Math.max(176, width - 8)} pad={16} origin="top right" at={{ top: top + 50, right: 10 }}>{body}</Popover>
   return <Sheet open={open} onClose={onClose}>{body}</Sheet>

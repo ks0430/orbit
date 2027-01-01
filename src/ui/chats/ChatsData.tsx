@@ -4,7 +4,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AppState } from "react-native"
-import { chatOf, chatPath, chatRows, meChat, nextTurn, said, type Chat, type ChatRow } from "../../lib/chats"
+import { chatOf, chatPath, chatRows, mainRows, meChat, nextTurn, said, tuckedRows, tuckedTodos, type Chat, type ChatRow } from "../../lib/chats"
+import { useMeTucked } from "../../lib/chatsPref"
 import { useT } from "../../lib/lang"
 import { live, tagCounts, type Note } from "../../lib/notes"
 import { upTo } from "../../lib/plan"
@@ -15,7 +16,11 @@ import { usePhone } from "../compact"
 type Ctx = {
   /** every note that is there, in the order said */
   sorted: Note[]
+  /** every chat; `main` = those in the list, `tucked` = those in "Tucked away" (EV0-144), `tuckedTodos` = its number */
   rows: ChatRow[]
+  main: ChatRow[]
+  tucked: ChatRow[]
+  tuckedTodos: number
   row: (id: string) => ChatRow | undefined
   /** reminders up to here are due */
   now: number
@@ -45,8 +50,10 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
     const sub = AppState.addEventListener("change", (x) => { if (x === "active") setNow(Date.now()) })
     return () => sub.remove()
   }, [])
-  const chats = useMemo((): Chat[] => [meChat(t.chats.me), ...s.views.map(chatOf)], [s.views, t])
+  const meTucked = useMeTucked()
+  const chats = useMemo((): Chat[] => [meChat(t.chats.me, meTucked), ...s.views.map(chatOf)], [s.views, t, meTucked])
   const rows = useMemo(() => chatRows(sorted, chats), [sorted, chats])
+  const lists = useMemo(() => { const tucked = tuckedRows(rows); return { main: mainRows(rows), tucked, tuckedTodos: tuckedTodos(sorted, tucked) } }, [rows, sorted])
   const byId = useMemo(() => new Map(rows.map((r) => [r.chat.id, r])), [rows])
   const recent = useMemo(() => {
     const all = live(s.notes), used = new Map(tagCounts(upTo(all, now)).map((x) => [x.tag.toLowerCase(), x.last]))
@@ -61,7 +68,7 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
     ;(phone ? openOver : openPage)(chatPath(id))
   }, [phone])
   const wanted = useCallback(() => setWant(null), [])
-  const value = useMemo(() => ({ sorted, rows, row: (id: string) => byId.get(id), now, recent, go, want, wanted }), [sorted, rows, byId, now, recent, go, want, wanted])
+  const value = useMemo(() => ({ sorted, rows, ...lists, row: (id: string) => byId.get(id), now, recent, go, want, wanted }), [sorted, rows, lists, byId, now, recent, go, want, wanted])
   return <C.Provider value={value}>{children}</C.Provider>
 }
 

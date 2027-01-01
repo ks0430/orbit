@@ -17,6 +17,15 @@ type Page = { /** the address changed under the page: take it. False = it is not
 let page: Page | null = null
 export const setPage = (p: Page) => { page = p; return () => { if (page === p) page = null } }
 
+/** a page that takes its own parameters back (the chats' `list`): asked before the router */
+type Take = (path: string, query: URLSearchParams) => boolean
+let own: Take | null = null
+export function useTakesBack(take: Take) {
+  const cb = useRef(take)
+  cb.current = take
+  useEffect(() => { const f: Take = (p, q) => cb.current(p, q); own = f; return () => { if (own === f) own = null } }, [])
+}
+
 /** the next notes page opens by Back or Forward: its bare address means the defaults, not "as it was left" */
 let returning = false
 export const takeReturning = () => { const r = returning; returning = false; return r }
@@ -68,6 +77,18 @@ export function openOver(href: string) {
   whenStill(() => router.push(stay(href) as never))
 }
 
+/** the same page with other parameters (undefined = gone from the address); it stays mounted */
+export function sayParams(params: Record<string, string | undefined>, step: boolean) {
+  if (step) dropLayers()
+  whenStill(() => {
+    const q = new URLSearchParams(location.search)
+    for (const [k, v] of Object.entries(params)) { if (v === undefined) q.delete(k); else q.set(k, v) }
+    const s = q.toString()
+    ;(step ? addEntry : setEntry)(`${location.pathname}${s ? `?${s}` : ""}`)
+    router.setParams(params as never)
+  })
+}
+
 export function useBackCloses(open: boolean, close: () => void) {
   const cb = useRef(close)
   cb.current = close
@@ -96,5 +117,5 @@ window.addEventListener("popstate", (e) => {
   const depth = Number(history.state?.layer) || 0
   layers.splice(depth).reverse().forEach((l) => l.close())
   returning = !page && location.pathname === "/"
-  if (page?.take()) e.stopImmediatePropagation()
+  if (page?.take() || own?.(location.pathname, new URLSearchParams(location.search))) e.stopImmediatePropagation()
 }, true)
