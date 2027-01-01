@@ -51,6 +51,7 @@ if os.path.exists(preview):
     origins.append(json.load(open(preview))["site"])
 # the localhost addresses a dev server runs at: the same ones the API lets in
 origins += [o for o in api if o.startswith("http://localhost:")] or ["http://localhost:8081", "http://localhost:8082"]
+origins += api  # and the site's own domain (infra/domain.sh)
 origins = list(dict.fromkeys(o.rstrip("/") for o in origins))
 print(json.dumps({"CORSRules": [{"AllowedOrigins": origins, "AllowedMethods": ["PUT", "GET", "HEAD"], "AllowedHeaders": ["content-type"],
                                  "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3600}]}))
