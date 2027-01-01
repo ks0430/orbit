@@ -35,7 +35,7 @@ src/ui/         ThemeProvider (tokens, cross-fade), Classic* (the first look: it
                 NoteRow (swipe, long press + hover actions), NoteTray (the options strip above the writing box, and what the options do), NoteSheet (the same options as a sheet, on phones), Moved (a moved note's "from" label, history and trace),
                 RichField.web (the rich writing box: Lexical, loaded only when its switch is on; the apps bundle the empty RichField.tsx)
 assets/elements/ the artwork: full size (only the active one loads) and thumbs (Appearance page)
-public/         index.html: sets the saved page colour before the first paint
+public/         index.html: sets the saved page colour before the first paint; sounds/ (the quest book, web only)
 api/            lambda_function.py (JWT check with the standard library, /sync, /notes, AI hooks), agents.py (keys for agents and /mcp), quests.py (what an agent may do with a quest book), quest_map.py (where its quests stand)
 infra/          setup.sh (create / update everything, writes infra.json), google.sh, deploy-web.sh
 scripts/        import_timeline.py (old learning-notes timeline -> an Orbit account)

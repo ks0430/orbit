@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { Lang } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { QUESTS } from "../lib/quests"
+import { HAS_SOUNDS, setSounds, useSounds } from "../lib/questSound"
 import { useStore } from "../lib/store"
 import { CHATS } from "../lib/chats"
 import { calendarPath, useChatsLook } from "../lib/chatsPref"
@@ -13,6 +14,7 @@ import { applyNewest, checkForNewest, versionInfo, type CheckResult } from "../l
 import { alpha, sheetTone, softBox } from "../lib/themes"
 import { Agents } from "./Agents"
 import { usePhone } from "./compact"
+import { Switch } from "./chats/ChatEdit"
 import { AccentCheck, AccentDot, Icon, type IconName } from "./Icon"
 import { columnLeft } from "./Screen"
 import { Divider, Popover, Row, Sheet, SheetTitle } from "./Sheet"
@@ -48,6 +50,7 @@ function Lines({ onClose, only, at, onWide }: { onClose: () => void; only?: "set
   const phone = usePhone()
   const path = usePathname()
   const chatsLook = useChatsLook()
+  const sounds = useSounds()
   const s = useStore()
   const toast = useToast()
   const th = useTheme() // the panel's colours (OnTone)
@@ -127,6 +130,11 @@ function Lines({ onClose, only, at, onWide }: { onClose: () => void; only?: "set
           <LangSwitch value={lang} onChange={setLang} label={t.language} />
         </View>
       </View>
+      {HAS_SOUNDS && <View {...({ dataSet: { menurow: "sounds" } } as object)} style={{ flexDirection: "row", alignItems: "center", minHeight: H }}>
+        {icon("sound")}
+        <Text numberOfLines={1} style={font(400, c ? 15 : 17, { color: th.ink, flex: 1 })}>{t.sounds}</Text>
+        <Switch on={sounds} onPress={() => setSounds(!sounds)} label={t.sounds} />
+      </View>}
       <View {...({ dataSet: { menurow: "account" } } as object)}>
         <Row compact={c} height={H} label={t.account} left={icon("person")} right={value(how, failed)} onPress={() => setAccount(true)} />
       </View>

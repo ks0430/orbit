@@ -70,7 +70,7 @@ function PhonePage({ children }: { children: ReactNode }) {
 export function Switch({ on, onPress, label }: { on: boolean; onPress: () => void; label: string }) {
   const th = useTheme()
   return (
-    <Pressable onPress={onPress} accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={label} hitSlop={10}
+    <Pressable onPress={onPress} accessibilityRole="switch" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={label} hitSlop={10}
       style={[{ width: 44, height: 26, borderRadius: 13, padding: 3, alignItems: on ? "flex-end" : "flex-start", backgroundColor: on ? th.inverse.bg : th.ring }, NO_RING]}>
       <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: on ? th.inverse.ink : th.bg }} />
     </Pressable>

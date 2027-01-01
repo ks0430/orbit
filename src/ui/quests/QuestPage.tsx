@@ -9,7 +9,8 @@ import { CHATS } from "../../lib/chats"
 import { calendarPath, useChatsLook } from "../../lib/chatsPref"
 import { dates } from "../../lib/i18n"
 import { useT } from "../../lib/lang"
-import { cardAt, makeBook, minZoom, openCam, opensNext, questCam, QUESTS, readyOnes, rowId, UNIT, wholeBox, camFor, type Book, type BookRow, type Cam, type Quest, type Tick } from "../../lib/quests"
+import { cardAt, makeBook, minZoom, openCam, opensNext, questCam, QUESTS, readyOnes, rowId, stepSound, UNIT, wholeBox, camFor, type Book, type BookRow, type Cam, type Quest, type Tick } from "../../lib/quests"
+import { play, soundsReady, useSounds } from "../../lib/questSound"
 import { useStore } from "../../lib/store"
 import { openPage, sayParams, stay, stepBack, useBackCloses, useTakesBack, whenStill } from "../../lib/webHistory"
 import { Rail, RAIL_W } from "../chats/Rail"
@@ -183,6 +184,7 @@ function Opened({ row, book, several }: { row: BookRow; book: Book; several: boo
   const pick = useCallback((q: string) => {
     setOver(null); setList(null)
     if (q === want) return
+    play("open")
     trail.current.push(q)
     sayParams({ quest: q }, true)
   }, [want])
@@ -241,16 +243,29 @@ function Opened({ row, book, several }: { row: BookRow; book: Book; several: boo
     map.current?.go(questCam(book, q, { ...room, ...(open && beside ? { right: PANEL } : {}) }, null, beside ? 1 : 0.95), still ? 1 : 620)
   }
 
-  // ---- done ----
+  // ---- done, and what is heard (the web) ----
+  const sounds = useSounds()
+  useEffect(() => soundsReady(), [sounds])
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   const complete = (q: Quest) => {
     const next = opensNext(book, q.id).map((x) => x.id)
     timers.current.forEach(clearTimeout)
     s.tickQuest(rowId(book.id, q.id), null, true)
+    play("done")
+    timers.current = next.length ? [setTimeout(() => play("next"), 1150)] : []
     if (still || !book.by.has(q.id)) return setMoment(null)
     setMoment({ id: q.id, next, lit: false })
-    timers.current = [setTimeout(() => setMoment({ id: q.id, next, lit: true }), 1200), setTimeout(() => setMoment(null), 2100)]
+    timers.current.push(setTimeout(() => setMoment({ id: q.id, next, lit: true }), 1200), setTimeout(() => setMoment(null), 2100))
+  }
+  const notDone = (q: Quest) => {
+    timers.current.forEach(clearTimeout)
+    setMoment(null)
+    s.tickQuest(rowId(book.id, q.id), null, false)
+  }
+  const step = (q: Quest, k: string, on: boolean) => {
+    if (on) play(stepSound(q.ticked.size + 1))
+    s.tickQuest(rowId(book.id, q.id), k, on)
   }
   const hold = useMemo(() => (moment && !moment.lit ? new Set(moment.next) : undefined), [moment])
 
@@ -263,7 +278,7 @@ function Opened({ row, book, several }: { row: BookRow; book: Book; several: boo
     { key: "agents", label: t.quests.connect, icon: "plug", on: false },
   ]
   const panel = open && <QuestPanel book={book} q={open} still={still} sheet={beside ? undefined : { max: Math.round((room?.h ?? 700) * 0.66) }} bottom={beside ? 26 : inset.bottom + 22}
-    onStep={(step, on) => s.tickQuest(rowId(book.id, open.id), step, on)} onComplete={() => complete(open)} onBack={() => s.tickQuest(rowId(book.id, open.id), null, false)} onNeed={pick} onClose={close} />
+    onStep={(k, on) => step(open, k, on)} onComplete={() => complete(open)} onBack={() => notDone(open)} onNeed={pick} onClose={close} />
   const side = { position: "absolute", right: 0, top: 0, bottom: 0, width: PANEL, backgroundColor: look.bg, borderLeftWidth: 1, borderLeftColor: look.hair } as const
   const shift = beside && (open || list) ? PANEL : 0
   return <>

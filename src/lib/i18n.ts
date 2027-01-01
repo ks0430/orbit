@@ -160,7 +160,7 @@ const en = {
   signInToSync: "Sign in to sync",
   localOnly: "Notes are on this device only",
   // appearance
-  appearance: "Appearance",
+  appearance: "Appearance", sounds: "Sounds",
   language: "Language",
   account: "Account",
   version: "Version",
@@ -587,7 +587,7 @@ const zh: Strings = {
   demo: "演示数据 · 不会保存",
   signInToSync: "登录以同步",
   localOnly: "念头只保存在这台设备上",
-  appearance: "外观",
+  appearance: "外观", sounds: "音效",
   language: "语言",
   account: "账号",
   version: "版本",

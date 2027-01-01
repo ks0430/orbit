@@ -148,6 +148,11 @@ export const readyOnes = (b: Book): Quest[] => { const r = b.quests.filter((q) =
 /** what becomes ready once this one is done */
 export const opensNext = (b: Book, id: string): Quest[] => b.quests.filter((q) => q.state === 0 && q.needs.includes(id) && q.needs.every((k) => k === id || b.by.get(k)?.state === 2))
 
+/** what is heard (public/sounds, the web) */
+export type Sound = "open" | "step1" | "step2" | "step3" | "done" | "next"
+/** the nth step of a quest: one higher each time, then it stays */
+export const stepSound = (n: number): Sound => (n <= 1 ? "step1" : n === 2 ? "step2" : "step3")
+
 /** a name on the map in at most two lines */
 export function nameLines(name: string): string[] {
   const w = name.split(" ")
