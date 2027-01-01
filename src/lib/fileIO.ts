@@ -7,7 +7,7 @@
  * Without an account (notes on this device only) nothing is sent: the file stays on the device, where it was picked.
  */
 import { Platform } from "react-native"
-import { cleanType, drawsHeic, FILE_MAX_BYTES, fit, isPicture, jpegName, keepsAsIs, PICTURE_MAX, safeName, setDrawsHeic, THUMB_MAX_BYTES, thumbCrop, typeOf, uploadAs } from "./files"
+import { cleanType, drawsHeic, FILE_MAX_BYTES, fileId, fit, isPicture, jpegName, keepsAsIs, PICTURE_MAX, safeName, setDrawsHeic, SHOT_MAX, THUMB_MAX_BYTES, thumbCrop, typeOf, uploadAs } from "./files"
 import { config } from "./config"
 import { filesSession, hasFileStore, keepLocal } from "./fileLinks"
 import type { NoteFile } from "./notes"
@@ -68,7 +68,7 @@ export const dropPreview = (_url?: string) => {}
 type Ready = { uri: string; size: number; name: string; type: string; w?: number; h?: number; thumb?: { uri: string; size: number } }
 const SMALL = 1024 * 1024
 
-async function jpeg(uri: string, change: (c: ReturnType<IM["ImageManipulator"]["manipulate"]>) => void, q: number) {
+async function jpeg(uri: Parameters<IM["ImageManipulator"]["manipulate"]>[0], change: (c: ReturnType<IM["ImageManipulator"]["manipulate"]>) => void, q: number) {
   const c = im!.ImageManipulator.manipulate(uri)
   change(c)
   const out = await (await c.renderAsync()).saveAsync({ compress: q, format: im!.SaveFormat.JPEG })
@@ -99,6 +99,31 @@ async function prepare(f: Chosen): Promise<Ready> {
     if (!out.size || (!heic && size.k === 1 && out.size >= f.size)) return own
     return { uri: out.uri, size: out.size, name: safeName(jpegName(name)), type: "image/jpeg", w: out.w, h: out.h, thumb }
   } catch { return own }
+}
+
+// ---- a part of a photo (ui/chats/PhotoCrop) ----
+/** a photo to choose a part of: the right way up, one still picture. See-through parts get the ground the system gives
+ *  a JPEG, and the crop view shows it */
+export type Shot = { uri: string; w: number; h: number; name: string }
+
+/** open a chosen file, or the address of one that is kept (brought here first); throws if it cannot be read here */
+export async function openPhoto(src: Chosen | string, name: string): Promise<Shot> {
+  let uri = typeof src === "string" ? src : src.uri
+  if (/^https?:/.test(uri)) uri = (await fs!.File.downloadFileAsync(uri, new fs!.File(fs!.Paths.cache, `photo-${fileId()}.jpg`))).uri
+  const ref = await im!.ImageManipulator.manipulate(uri).renderAsync()
+  const size = fit(ref.width, ref.height, SHOT_MAX)
+  const { uri: out, w, h } = await jpeg(ref, (c) => { if (size.k !== 1) c.resize({ width: size.w, height: size.h }) }, 0.92)
+  return { uri: out, w, h, name }
+}
+export const dropPhoto = (_s: Shot) => {}
+
+/** the square `r` of it (lib/crop: cropRect) as a JPEG of its own */
+export async function cropPhoto(s: Shot, r: { x: number; y: number; side: number; out: number }): Promise<Chosen> {
+  const out = await jpeg(s.uri, (c) => {
+    c.crop({ originX: r.x, originY: r.y, width: r.side, height: r.side })
+    if (r.out < r.side) c.resize({ width: r.out, height: r.out })
+  }, 0.9)
+  return { uri: out.uri, name: jpegName(safeName(s.name)), size: out.size, type: "image/jpeg" }
 }
 
 // ---- sending ----

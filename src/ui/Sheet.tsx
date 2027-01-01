@@ -24,7 +24,7 @@ export function Frosted({ children, ...box }: { children: ReactNode; radius: num
  *  wide screens. The page fades to its own colour behind it (glass without a live blur has something solid
  *  behind it, `backing`: Classic fades the page only a little). `typing` = there is a field to type in on it: it stands
  *  clear of the keyboard */
-export function Sheet({ open, onClose, children, typing }: { open: boolean; onClose: () => void; children: ReactNode; typing?: boolean }) {
+export function Sheet({ open, onClose, children, typing, over }: { open: boolean; onClose: () => void; children: ReactNode; typing?: boolean; /** stands over the sheet and the dimmed page */ over?: ReactNode }) {
   const bottom = useSafeAreaInsets().bottom
   const H = useWindowDimensions().height
   const phone = usePhone()
@@ -62,6 +62,7 @@ export function Sheet({ open, onClose, children, typing }: { open: boolean; onCl
               : <View style={[box, { backgroundColor: th.sheet, overflow: "hidden", boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.08)" : phone ? "0px -14px 50px rgba(16,17,20,0.10)" : "0px 14px 50px rgba(16,17,20,0.14)" }]}>{body}</View>}
           </Enter>
         </Stand>
+        {over}
       </Enter>
     </Modal>
   )

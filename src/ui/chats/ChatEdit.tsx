@@ -1,12 +1,13 @@
 /** a new chat, or one being changed (EV0-142): its picture (a photo, an emoji, a colour), its name, what it shows (tags,
  *  statuses, important), what a note written there gets, whether it is kept at the top. A page of its own on phones, a
- *  sheet on wide screens. Nothing is kept until Save. Deleting a chat deletes the saved view only: the notes stay */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+ *  sheet on wide screens. A photo is moved and zoomed first (EV0-146): PhotoCrop takes the form's place. Nothing is kept until Save. Deleting a chat deletes the saved view only: the notes stay */
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { chatGives, faceOf, keepsNew, PICTURE_COLORS, tagFor } from "../../lib/chats"
-import { attach, CAN_ATTACH, FileError, pick } from "../../lib/fileIO"
-import { hasFileStore } from "../../lib/fileLinks"
+import { cropRect, sameCrop } from "../../lib/crop"
+import { attach, CAN_ATTACH, cropPhoto, dropPhoto, FileError, openPhoto, pick, type Chosen, type Shot } from "../../lib/fileIO"
+import { hasFileStore, link } from "../../lib/fileLinks"
 import { fileId } from "../../lib/files"
 import { KEYBOARD } from "../../lib/keyboard"
 import { useT } from "../../lib/lang"
@@ -17,18 +18,20 @@ import { CARET, sheetTone } from "../../lib/themes"
 import { useViews } from "../../lib/viewState"
 import { cleanFilter, isEmpty, MAX_NAME, nextOrder, NO_FILTER, STATUS_PICKS, suggestName, toggleStatus, toggleTag, uniqueName, type Filter, type ViewPicture } from "../../lib/views"
 import { useBackCloses } from "../../lib/webHistory"
+import { FIT, type Zoom } from "../../lib/zoom"
 import { usePhone } from "../compact"
 import { Ring } from "../Files"
 import { useModalBar } from "../modalBar"
 import { useWebKeyboardBox } from "../Screen"
 import { Sheet } from "../Sheet"
 import { OnTone, useTheme } from "../ThemeProvider"
-import { useToast } from "../Toast"
+import { ToastView, useToast } from "../Toast"
 import { cjk, NO_RING } from "../theme"
 import { useWords } from "../ViewSheets"
 import { useChatActions } from "./actions"
 import { ChatPicture } from "./ChatPicture"
 import { useChats } from "./ChatsData"
+import { PhotoCrop } from "./PhotoCrop"
 import { softOf } from "./tones"
 
 const web = Platform.OS === "web"
@@ -46,11 +49,14 @@ export function ChatEdit({ id, onClose, onDone }: { id: string | null; onClose: 
   useBackCloses(open, onClose)
   const last = useRef(id)
   if (id != null) last.current = id
-  if (!phone) return <Sheet open={open} onClose={onClose} typing>{open && <OnTone tone={sheetTone(th)}><Form key={id} id={id} onClose={onClose} onDone={onDone} /></OnTone>}</Sheet>
+  // Esc, the system's back and a tap beside the sheet: out of the photo's crop view first, if that is open
+  const inner = useRef<(() => void) | null>(null)
+  const leave = () => (inner.current ?? onClose)()
+  if (!phone) return <Sheet open={open} onClose={leave} typing over={<ToastView />}>{open && <OnTone tone={sheetTone(th)}><Form key={id} id={id} onClose={onClose} onDone={onDone} inner={inner} /></OnTone>}</Sheet>
   if (!open) return null
   return (
-    <Modal visible={!bar.held} onShow={bar.onShow} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <PhonePage><Form key={id} id={id} onClose={onClose} onDone={onDone} page /></PhonePage>
+    <Modal visible={!bar.held} onShow={bar.onShow} animationType="slide" onRequestClose={leave} statusBarTranslucent>
+      <PhonePage><Form key={id} id={id} onClose={onClose} onDone={onDone} inner={inner} page /><ToastView /></PhonePage>
     </Modal>
   )
 }
@@ -71,7 +77,7 @@ export function Switch({ on, onPress, label }: { on: boolean; onPress: () => voi
   )
 }
 
-function Form({ id, onClose, onDone, page }: { id: string; onClose: () => void; onDone: (id: string) => void; page?: boolean }) {
+function Form({ id, onClose, onDone, inner, page }: { id: string; onClose: () => void; onDone: (id: string) => void; /** what closes the crop view while it is open */ inner: RefObject<(() => void) | null>; page?: boolean }) {
   const { t, lang, font } = useT()
   const th = useTheme()
   const s = useStore()
@@ -109,22 +115,72 @@ function Form({ id, onClose, onDone, page }: { id: string; onClose: () => void; 
 
   // a photo is kept with the account's files (private, like a note's); the demo keeps it while the page is open
   const canPhoto = CAN_ATTACH && (hasFileStore() || s.mode === "demo")
-  const photo = () => pick("photos", (files) => {
-    const src = files[0]
-    if (!src) return
+  const work = (name: string, f: (stop: AbortSignal) => Promise<void>) => {
     stop.current?.abort()
     const c = (stop.current = new AbortController())
     setPanel(null)
     setUp(0)
-    attach(src as never, fileId(), setUp, c.signal)
-      .then((file) => { if (!c.signal.aborted) { if (file.type.startsWith("image/")) setPic({ file, color: face.color }); else toast(t.files.unavailable) } })
+    f(c.signal)
       .catch((e) => {
         if (c.signal.aborted || e?.name === "AbortError") return
         const k = e instanceof FileError ? e.fault : "failed"
-        toast(k === "offline" ? t.files.offline : k === "auth" ? t.files.signIn : k === "tooBig" ? t.files.tooBig(src.name) : k === "setup" ? t.files.notSetUp : t.files.failedPlain(src.name))
+        toast(k === "offline" ? t.files.offline : k === "auth" ? t.files.signIn : k === "tooBig" ? t.files.tooBig(name) : k === "setup" ? t.files.notSetUp : t.files.failedPlain(name))
       })
       .finally(() => { if (stop.current === c) { stop.current = null; setUp(null) } })
+  }
+  const put = async (src: Chosen, stop: AbortSignal) => {
+    const file = await attach(src as never, fileId(), setUp, stop)
+    if (stop.aborted) return null
+    if (!file.type.startsWith("image/")) { toast(t.files.unavailable); return null }
+    setPic({ file, color: face.color })
+    return file
+  }
+
+  // the crop view, in the form's place. `of` = the picture it is about (none: a photo just picked); `at` = the place chosen
+  const [crop, setCrop] = useState<{ shot: Shot; from: Zoom; of?: string } | null>(null)
+  const at = useRef<Zoom>(FIT)
+  /** the whole photo behind a picture cropped in this form, and its place: it can be changed freely until the form closes */
+  const kept = useRef<{ id: string; shot: Shot; at: Zoom } | null>(null)
+  const shots = useRef<Shot[]>([])
+  useEffect(() => () => shots.current.forEach(dropPhoto), [])
+  const closeCrop = () => setCrop(null)
+  useBackCloses(!!crop, closeCrop)
+  useEffect(() => { inner.current = crop ? closeCrop : null; return () => { inner.current = null } }, [crop, inner])
+  const openCrop = (shot: Shot, from: Zoom, of?: string) => {
+    if (!shots.current.includes(shot)) shots.current.push(shot)
+    at.current = from
+    setCrop({ shot, from, of })
+  }
+  const photo = () => pick("photos", (files: Chosen[]) => {
+    const src = files[0]
+    if (src) work(src.name, async (stop) => {
+      const shot = await openPhoto(src as never, src.name).catch(() => null)
+      if (stop.aborted) { if (shot) dropPhoto(shot) }
+      else if (shot) openCrop(shot, FIT)
+      else await put(src, stop) // it cannot be drawn here (a HEIC photo in some browsers): it goes as it is
+    })
   })
+  const adjust = () => {
+    const file = face.file
+    if (!file || up != null) return
+    if (kept.current?.id === file.id) return openCrop(kept.current.shot, kept.current.at, file.id)
+    work(file.name, async (stop) => {
+      const shot = await link(file, "full").then((url) => (url ? openPhoto(url, file.name) : null)).catch(() => null)
+      if (stop.aborted) { if (shot) dropPhoto(shot) }
+      else if (shot) openCrop(shot, FIT, file.id)
+      else toast(t.chats.photoUnread)
+    })
+  }
+  const cropped = () => {
+    if (!crop) return
+    const { shot, from, of } = crop, place = at.current
+    closeCrop()
+    if (of && sameCrop(place, from)) return // nothing moved: the picture stays the file it is
+    work(shot.name, async (stop) => {
+      const file = await put(await cropPhoto(shot, cropRect(place, shot)), stop)
+      if (file) kept.current = { id: file.id, shot, at: place }
+    })
+  }
 
   const ok = !isEmpty(filter) && !!label && up == null
   const save = () => {
@@ -170,20 +226,25 @@ function Form({ id, onClose, onDone, page }: { id: string; onClose: () => void; 
     </Pressable>
   )
   const field = [cjk(400, 16, { color: th.ink }), { outlineStyle: "none", padding: 0 } as any]
-  const top = (
+  const top = (title: string, left: ReactNode, right: ReactNode) => (
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: page ? inset.top + 16 : 0, paddingHorizontal: page ? 18 : 0, paddingBottom: page ? 8 : 0 }}>
-      {textBtn(t.cancel, onClose, false, "cancel")}
-      <Text accessibilityRole="header" style={font(600, 16.5, { color: th.ink, lineHeight: 24 })}>{was ? t.chats.editChat : t.chats.newChat}</Text>
-      {textBtn(t.save, save, true, "save", !ok && !fresh.trim())}
+      {left}
+      <Text accessibilityRole="header" style={font(600, 16.5, { color: th.ink, lineHeight: 24 })}>{title}</Text>
+      {right}
     </View>
   )
+  if (crop) return <>{top(t.chats.moveZoom, textBtn(t.cancel, closeCrop, false, "cropcancel"), textBtn(t.done, cropped, true, "cropdone"))}<PhotoCrop key={crop.shot.uri} shot={crop.shot} at={at} page={page} /></>
+  const bar = top(was ? t.chats.editChat : t.chats.newChat, textBtn(t.cancel, onClose, false, "cancel"), textBtn(t.save, save, true, "save", !ok && !fresh.trim()))
+  const canAdjust = canPhoto && !!face.file
   const body = (
     <View {...hook("chatedit", was ? was.id : "new")}>
       <View style={{ alignItems: "center", marginTop: page ? 18 : 24 }}>
-        <View accessible accessibilityRole="image" accessibilityLabel={t.chats.pictureOf(label || t.chats.newChat)}>
+        <Pressable onPress={adjust} disabled={!canAdjust || up != null} accessible accessibilityRole={canAdjust ? "button" : "image"} accessibilityLabel={canAdjust ? `${t.chats.pictureOf(label || t.chats.newChat)}, ${t.chats.moveZoom}` : t.chats.pictureOf(label || t.chats.newChat)} {...hook("editpicture")}
+          style={({ pressed }) => [{ alignItems: "center", opacity: pressed ? 0.7 : 1 }, NO_RING]}>
           <ChatPicture chat={chat} size={92} />
-          {up != null && <View style={{ position: "absolute", left: 0, top: 0, width: 92, height: 92, borderRadius: 46, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" }}><Ring p={up} size={34} color="#FFFFFF" track="rgba(255,255,255,0.35)" /></View>}
-        </View>
+          {up != null && <View style={{ position: "absolute", top: 0, width: 92, height: 92, borderRadius: 46, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" }}><Ring p={up} size={34} color="#FFFFFF" track="rgba(255,255,255,0.35)" /></View>}
+          {canAdjust && <Text style={font(400, 12.5, { color: th.sub, marginTop: 8, lineHeight: 18 })}>{t.chats.moveZoom}</Text>}
+        </Pressable>
         <View accessibilityRole="radiogroup" style={[row, { marginTop: 14, justifyContent: "center" }]}>
           {canPhoto && chip("photo", t.chats.photoTab, kind === "photo", photo, "radio")}
           {chip("emoji", t.chats.emojiTab, kind === "emoji", () => setPanel((x) => (x === "emoji" ? null : "emoji")), "radio")}
@@ -249,6 +310,6 @@ function Form({ id, onClose, onDone, page }: { id: string; onClose: () => void; 
       )}
     </View>
   )
-  if (!page) return <>{top}{body}</>
-  return <>{top}<ScrollView {...hook("scroller")} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: inset.bottom + 30 }}>{body}</ScrollView></>
+  if (!page) return <>{bar}{body}</>
+  return <>{bar}<ScrollView {...hook("scroller")} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: inset.bottom + 30 }}>{body}</ScrollView></>
 }

@@ -7,7 +7,7 @@
  * Without an account (the demo, notes on this device only) nothing is sent: the file stays in this page's memory.
  */
 import { config } from "./config"
-import { cleanType, drawsHeic, FILE_MAX_BYTES, fit, isPicture, jpegName, keepsAsIs, PICTURE_MAX, safeName, setDrawsHeic, THUMB_MAX_BYTES, thumbCrop, typeOf, uploadAs } from "./files"
+import { cleanType, drawsHeic, FILE_MAX_BYTES, fit, isPicture, jpegName, keepsAsIs, PICTURE_MAX, safeName, setDrawsHeic, SHOT_MAX, THUMB_MAX_BYTES, thumbCrop, typeOf, uploadAs } from "./files"
 import { filesSession, hasFileStore, keepLocal } from "./fileLinks"
 import type { NoteFile } from "./notes"
 
@@ -123,6 +123,43 @@ export async function prepare(file: File): Promise<Ready> {
     if (!heic && size.k === 1 && blob.size >= file.size) return own // no smaller for it
     return { blob, name: safeName(jpegName(name)), type: "image/jpeg", w: size.w, h: size.h, thumb }
   } catch { return own }
+}
+
+// ---- a part of a photo (ui/chats/PhotoCrop) ----
+/** a photo to choose a part of: the right way up, on a white ground, one still picture */
+export type Shot = { uri: string; w: number; h: number; name: string }
+
+/** open a chosen file, or the address of one that is kept; throws if it cannot be read here. An address is read past
+ *  the browser's cache: a copy an <img> left there came without the store's CORS answer, and would be refused */
+export async function openPhoto(src: File | string, name: string): Promise<Shot> {
+  let file: Blob
+  if (typeof src === "string") {
+    const r = await fetch(src, { cache: "no-store" })
+    if (!r.ok) throw new FileError("failed")
+    file = await r.blob()
+  } else file = src
+  const img = await decode(file)
+  const nw = img.naturalWidth, nh = img.naturalHeight
+  if (!nw || !nh) throw new FileError("failed")
+  const up = typeOf(name, file.type) === "image/svg+xml" ? Math.max(1, SHOT_MAX / 2 / Math.max(nw, nh)) : 1 // drawn, not made of pixels
+  const { w, h } = fit(nw * up, nh * up, SHOT_MAX)
+  const c = canvas(w, h), g = c.getContext("2d")!
+  g.fillStyle = "#fff"
+  g.fillRect(0, 0, w, h)
+  g.drawImage(img, 0, 0, w, h)
+  return { uri: URL.createObjectURL(await jpeg(c, 0.92)), w, h, name }
+}
+export const dropPhoto = (s: Shot) => dropPreview(s.uri)
+
+/** the square `r` of it (lib/crop: cropRect) as a JPEG of its own */
+export async function cropPhoto(s: Shot, r: { x: number; y: number; side: number; out: number }): Promise<File> {
+  const img = new Image()
+  img.src = s.uri
+  await img.decode()
+  const c = canvas(r.out, r.out), g = c.getContext("2d")!
+  g.imageSmoothingQuality = "high"
+  g.drawImage(img, r.x, r.y, r.side, r.side, 0, 0, r.out, r.out)
+  return new File([await jpeg(c, 0.9)], jpegName(safeName(s.name)), { type: "image/jpeg" })
 }
 
 // ---- sending ----

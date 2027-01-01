@@ -17,6 +17,8 @@ export const NAME_MAX = 120
 /** a picture's long side after shrinking, and the side of its small square */
 export const PICTURE_MAX = 2000
 export const THUMB_SIDE = 400
+/** the long side of a photo while a part of it is chosen (lib/fileIO: openPhoto) */
+export const SHOT_MAX = 3000
 /** pictures shown in a note before "+N" */
 export const SQUARES_MAX = 3
 
