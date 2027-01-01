@@ -224,6 +224,9 @@ function LangSwitch({ value, onChange, label }: { value: Lang; onChange: (l: Lan
 
 export type PickItem = { key: string; label: string; icon: IconName; on: boolean; danger?: boolean }
 
+/** in the red of what it stands on, as the word beside it (a white panel on a dark page) */
+const RedIcon = ({ name }: { name: IconName }) => <Icon name={name} color={useTheme().danger} />
+
 /** the layout button's choices (List · Sessions · Tags · Chat): a sheet on phones, a small panel under the button on wide
  *  screens (`right` = how far its right edge is from the window's). `at` = a small panel there on every screen (a chat that
  *  is held), its lines `line` high */
@@ -236,7 +239,7 @@ export function PickMenu({ open, onClose, items, onPick, right = 10, width = 184
   const body = items.map((it) => (
     <View key={it.key} {...({ dataSet: { layout: it.key } } as object)}>
       <Row compact={!!at || classic || !phone} height={line} label={it.label} on={it.on} danger={it.danger} onPress={() => { onClose(); onPick(it.key) }}
-        left={<View style={{ width: at || classic || !phone ? 28 : 32 }}><Icon name={it.icon} color={it.danger ? tone.danger : it.on || at ? tone.ink : tone.sub} /></View>} right={it.on ? <AccentDot /> : undefined} />
+        left={<View style={{ width: at || classic || !phone ? 28 : 32 }}>{it.danger ? <RedIcon name={it.icon} /> : <Icon name={it.icon} color={it.on || at ? tone.ink : tone.sub} />}</View>} right={it.on ? <AccentDot /> : undefined} />
     </View>
   ))
   if (at) return <Popover open={open} onClose={onClose} width={width} pad={16} origin={origin ?? "top left"} at={at}>{body}</Popover>
