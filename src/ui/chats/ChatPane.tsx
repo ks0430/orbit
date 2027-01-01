@@ -72,6 +72,7 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
   const drawn = useMemo(() => withDays(items, part.from, part.to ?? items.length), [items, part])
   const scroll = useRef<ScrollViewInstance>(null)
   const at = useRef({ y: 0, h: 0, all: 0 })
+  const seen = useRef({ h: 0, all: 0 }) // the sizes at the last scroll event
   const bottom = useRef(true) // the reader is at the newest: what comes stays in sight
   const landUntil = useRef(Date.now() + LAND), target = useRef<string | null>(null) // the message to land on; null = the newest
   const hold = useRef<{ top: number; all: number } | null>(null) // web: where the page was when older ones were drawn above
@@ -277,10 +278,14 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
               at.current = { y: o.y, h: m.height, all: c.height }
               const left = c.height - o.y - m.height
               if (Date.now() >= landUntil.current) {
-                if (!page.tray) bottom.current = left <= 48 && part.to == null
+                // the box under it or the messages changed size (a note deleted, select mode over): the reader has not left the newest
+                const sized = seen.current.h !== m.height || seen.current.all !== c.height
+                if (sized && bottom.current && part.to == null) { if (left > 1) scroll.current?.scrollToEnd({ animated: false }) }
+                else if (!page.tray) bottom.current = left <= 48 && part.to == null
                 if (o.y < NEAR) grow(true)
                 else if (left < NEAR) grow(false)
               }
+              seen.current = { h: m.height, all: c.height }
               const far = left > m.height * 1.2 || (part.to != null && left > 48)
               if (far !== away) setAway(far) // only as it crosses over, not on every event
             }}
