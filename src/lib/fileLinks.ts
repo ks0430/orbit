@@ -45,12 +45,15 @@ export function linkNow(f: Pick<NoteFile, "id">, v: Variant, now = Date.now(), s
 // ---- asking the API, a batch at a time ----
 type Ask = { f: Pick<NoteFile, "id" | "name">; v: Variant; done: ((url: string | null) => void)[] }
 let queue = new Map<string, Ask>()
+/** asked for, not answered yet: who asks for the same meanwhile waits for that answer */
+const going = new Map<string, Ask>()
 let timer: ReturnType<typeof setTimeout> | null = null
 
 async function flush() {
   timer = null
   const asks = [...queue.values()]
   queue = new Map()
+  for (const a of asks) going.set(key(a.f.id, a.v), a)
   for (let i = 0; i < asks.length; i += BATCH) {
     const part = asks.slice(i, i + BATCH)
     let links: { url: string | null }[] = []
@@ -68,7 +71,7 @@ async function flush() {
       const until = Date.now() + (res.expires || 3600) * 1000
       part.forEach((a, n) => { const url = links[n]?.url; if (url) cache.set(key(a.f.id, a.v), { url, until }) })
     } catch { links = [] }
-    part.forEach((a, n) => a.done.forEach((d) => d(links[n]?.url ?? null)))
+    part.forEach((a, n) => { going.delete(key(a.f.id, a.v)); a.done.forEach((d) => d(links[n]?.url ?? null)) })
   }
 }
 
@@ -79,7 +82,7 @@ export function link(f: Pick<NoteFile, "id" | "name">, v: Variant, stored = fals
   if (now) return Promise.resolve(now)
   if (!hasFileStore()) return Promise.resolve(null)
   return new Promise((done) => {
-    const k = key(f.id, v), a = queue.get(k)
+    const k = key(f.id, v), a = queue.get(k) ?? going.get(k)
     if (a) a.done.push(done)
     else queue.set(k, { f, v, done: [done] })
     timer ??= setTimeout(flush, 30)

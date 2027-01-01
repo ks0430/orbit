@@ -8,7 +8,7 @@ import { createElement, memo, useEffect, useMemo, useRef, useState, type ReactNo
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 import Svg, { Circle } from "react-native-svg"
 import { fileLine, splitFiles, squares, type NoteFile } from "../lib/files"
-import { hasFileStore, useFileLink, type Variant } from "../lib/fileLinks"
+import { hasFileStore, link, useFileLink, type Variant } from "../lib/fileLinks"
 import { openFile, pdfClick } from "../lib/openFile"
 import { dates } from "../lib/i18n"
 import { useT } from "../lib/lang"
@@ -28,6 +28,18 @@ const data = (k: string, v = "1") => ({ dataSet: { [k]: v } }) as object
 /** a square in a note: phones, wide screens */
 export const SQUARE = { phone: 84, wide: 150 }
 const GAP = 6
+
+/** which of a picture a square shows */
+const inSquare = (f: NoteFile): Variant => (f.thumb ? "thumb" : "full")
+/** asks for the addresses of what these notes will show, all in one call, before they are drawn */
+export function askLinks(notes: readonly Note[]) {
+  for (const n of notes) {
+    if (!n.files?.length) continue
+    const { pictures, others } = splitFiles(n.files)
+    for (const f of pictures.slice(0, squares(pictures.length).shown)) link(f, inSquare(f))
+    if (web) for (const f of others) link(f, "full")
+  }
+}
 
 /** a picture filling its box, once it has arrived: nothing before that, a faint mark if it cannot be had */
 export function Picture({ file, variant, fit = "cover", src, eager, onShown }: { file: Pick<NoteFile, "id" | "name">; variant: Variant; fit?: "cover" | "contain"; /** a picture that is here already (one just chosen) */ src?: string; eager?: boolean; /** it has loaded */ onShown?: () => void }) {
@@ -138,7 +150,7 @@ export const NoteFiles = memo(function NoteFiles({ note, tone, inert, top = 8 }:
             const last = more > 0 && i === shown - 1
             const inside = (
               <>
-                <Picture file={f} variant={f.thumb ? "thumb" : "full"} />
+                <Picture file={f} variant={inSquare(f)} />
                 {last && (
                   <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(20,24,32,0.45)", alignItems: "center", justifyContent: "center" }]}>
                     <Text selectable={false} style={inter(500, phone ? 16 : 18, { color: "#FFFFFF" })}>+{more}</Text>
