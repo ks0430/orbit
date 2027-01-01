@@ -3,7 +3,6 @@
  *  the All row the same with its two, "Coming up ⌄"), the saved views with their counts and "New view",
  *  then Board, Recap and Settings (the settings part of the old menu). It closes on a tap on the shade, a swipe to the
  *  left, Esc / Android's back, or a pick. Classic: in the colour of its boxes. */
-import { router } from "expo-router"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
@@ -17,6 +16,7 @@ import { useStore } from "../lib/store"
 import { alpha, mix, sheetTone } from "../lib/themes"
 import { useViews } from "../lib/viewState"
 import { IMPORTANT, matches, NO_FILTER } from "../lib/views"
+import { openPage, useBackCloses } from "../lib/webHistory"
 import { Icon, type IconName } from "./Icon"
 import { Orb } from "./Orb"
 import { OnTone, useTheme } from "./ThemeProvider"
@@ -49,6 +49,7 @@ export function Drawer({ open, onClose, scope, onSpan, view, onView, allView, on
       x.value = withTiming(0, { duration: 250, easing: Easing.out(Easing.cubic) })
     } else x.value = withTiming(-W, { duration: 190, easing: Easing.in(Easing.quad) }, (done) => { if (done) runOnJS(setShown)(false) })
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  useBackCloses(open, onClose)
   // web: Esc closes it
   useEffect(() => {
     if (!web || !open) return
@@ -157,8 +158,8 @@ function Body({ onClose, scope, onSpan, view, onView, allView, onAllView, onSett
       </View>
       <View style={{ flex: 1, minHeight: 12 }} />
       <View style={{ height: 1, backgroundColor: th.hair, marginHorizontal: 12, marginBottom: 6 }} />
-      {line({ key: "board", icon: "board", label: t.menuItems.board, onPress: () => go(() => router.replace("/board")), hook: { dataSet: { menurow: "board" } } })}
-      {line({ key: "recap", icon: "recap", label: t.menuItems.recap, onPress: () => go(() => router.replace("/recap")), hook: { dataSet: { menurow: "recap" } } })}
+      {line({ key: "board", icon: "board", label: t.menuItems.board, onPress: () => go(() => openPage("/board")), hook: { dataSet: { menurow: "board" } } })}
+      {line({ key: "recap", icon: "recap", label: t.menuItems.recap, onPress: () => go(() => openPage("/recap")), hook: { dataSet: { menurow: "recap" } } })}
       {line({ key: "settings", icon: "settings", label: t.settings, onPress: () => go(() => after(onSettings)), hook: { dataSet: { menurow: "settings" } } })}
     </ScrollView>
   )

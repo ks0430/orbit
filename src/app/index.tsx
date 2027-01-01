@@ -8,6 +8,7 @@
  *  Phones (ui/Header NavBar, ui/Drawer): one row, ☰ · the title with a small grey line (the date or year, the view, the
  *  filter in short, ‹ ›) · filter, search, today. The spans, Day's layouts, the views, Board, Recap and Settings are in
  *  the side menu; Month is the months one under the other in a list that scrolls (ui/MonthGrid).
+ *  Web: what the page shows is in its address, and Back and Forward step through it (lib/usePageUrl, EV0-141).
  *  In Day a swipe belongs to the note under it (ui/NoteRow); in Week and Month it changes the date (not in the phones'
  *  Month: it scrolls up and down, a swipe to the side would fight it). */
 import * as Clipboard from "expo-clipboard"
@@ -27,7 +28,7 @@ import { prefs } from "../lib/prefs"
 import { plain, toggleCheck } from "../lib/rich"
 import { useStore } from "../lib/store"
 import { useViews } from "../lib/viewState"
-import { applyFilter, filterSessionsBy, filterTagGroupsBy, isEmpty, matches, NO_FILTER, pieces } from "../lib/views"
+import { applyFilter, filterSessionsBy, filterTagGroupsBy, IMPORTANT, isEmpty, matches, NO_FILTER, pieces, sameFilter } from "../lib/views"
 import {
   dayKey, live, nextStatus, notesOnDay, parseDayKey, sessions as toSessions,
   shownAt, sortNotes, startOfDay, stepDate, tagCounts, tagGroups, toggleGroup, tracesOnDay, withAutoTags, type Note, type Status,
@@ -72,6 +73,9 @@ import { cjk, EDGE, inter, NO_RING, small } from "../ui/theme"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { KEYBOARD } from "../lib/keyboard"
 import { keepPlace, keptPlace } from "../lib/scrollKeep"
+import type { UrlPage } from "../lib/pageUrl"
+import { pageAtOpen, usePageUrl } from "../lib/usePageUrl"
+import { useBackCloses } from "../lib/webHistory"
 
 const web = Platform.OS === "web"
 /** web: the scrolling element itself (its position is exact, events come late) */
@@ -88,17 +92,20 @@ export default function Timeline() {
   const { t, lang } = useT()
   const params = useLocalSearchParams<{ date?: string; view?: string; scope?: string; session?: string; from?: string }>()
   // opened from a Recap bar: the day is taken once, so reloading later starts at today again
-  useEffect(() => { if (params.from) router.setParams({ date: undefined, view: undefined, from: undefined }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // (web: the address says what is on the page, lib/usePageUrl)
+  useEffect(() => { if (!web && params.from) router.setParams({ date: undefined, view: undefined, from: undefined }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const today = startOfDay(Date.now())
+  // web: the page the address asks for (a bare one: null, it opens as it was left)
+  const [asked] = useState(() => pageAtOpen(params, today))
   // back from Recap, Board or Appearance: the page opens on the span and day it was left on (kept while the app is open)
-  const [date, setDate] = useState(() => (params.date && parseDayKey(params.date)) || (left && !params.scope ? left.date : today))
+  const [date, setDate] = useState(() => asked ? asked.date ?? left?.date ?? today : (params.date && parseDayKey(params.date)) || (left && !params.scope ? left.date : today))
   // the saved view in use and the filter (tags, status, important; each span its own with no view, lib/viewState)
   const vs = useViews()
   // a saved view opens in the span it was left in from the first frame (web: the views are read at once)
-  const [scope, setScope] = useState<Span>(() => isSpan(params.scope) ? params.scope : params.date ? "day" : (vs.ready && vs.current && !left ? vs.spanNow() : undefined) ?? left?.scope ?? "day")
-  const [view, setView] = useState<DayView>(() => initialDayView(params.view, prefs.peek("dayView"), prefs.peek("sessionsMode")))
+  const [scope, setScope] = useState<Span>(() => asked ? asked.scope : isSpan(params.scope) ? params.scope : params.date ? "day" : (vs.ready && vs.current && !left ? vs.spanNow() : undefined) ?? left?.scope ?? "day")
+  const [view, setView] = useState<DayView>(() => initialDayView(asked ? asked.view : params.view, prefs.peek("dayView"), prefs.peek("sessionsMode")))
   // All's layout (EV0-116): Coming up or List, kept on the device as Day's is
-  const [allView, setAllViewNow] = useState<AllLayout>(() => initialAllView(prefs.peek("allView")))
+  const [allView, setAllViewNow] = useState<AllLayout>(() => asked?.allView ?? initialAllView(prefs.peek("allView")))
   // how the next page of content comes in: ±1 = a day / week stepped (a longer glide), ±2 = another span or page of the
   // title row (Notes · Board · Recap) to the right / left, 0 = a fade where it stands (a day opened from Week, a search hit)
   const [came] = useState(() => (web ? pageFrom("timeline") : 0)) // web: from Board (1) or Recap: the side it came from
@@ -109,6 +116,7 @@ export default function Timeline() {
   // that note is tinted for a moment when its day opens (ui/NoteRow: Flash); apps: its row, to scroll it into sight
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
   const flashRow = useRef<ViewInstance | null>(null)
+  const [visit, setVisit] = useState(0) // web: a page stepped back to: drawn anew, it lands where it was
   const [seek, setSeek] = useState(0) // a note asked for: the page lands again (also when its day is the one on the page)
   useEffect(() => { if (!flash) return; const k = setTimeout(() => setFlash(null), 2600); return () => clearTimeout(k) }, [flash])
   /** the note `id` is to be found on the day that opens next: in sight, and tinted */
@@ -215,10 +223,10 @@ export default function Timeline() {
   }
   // another page now: the one left is remembered as it stands (web: its scroller is still the old page while this draws)
   const placeNow = useRef({ key: placeKey, sig: placeSig })
-  if (placeNow.current.key !== placeKey) {
+  if (placeNow.current.key !== placeKey || placeNow.current.sig !== placeSig) {
     keepNow(placeNow.current.key, placeNow.current.sig)
     placeNow.current = { key: placeKey, sig: placeSig }
-  } else placeNow.current.sig = placeSig
+  }
   // Board, Recap, a tag page...: the page is remembered as it stands when the notes page closes
   const keepLast = useRef(keepNow)
   keepLast.current = keepNow
@@ -237,7 +245,7 @@ export default function Timeline() {
     land()
     const raf = requestAnimationFrame(land)
     return () => cancelAnimationFrame(raf)
-  }, [shown, view, allView, scope, search == null, seek]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, view, allView, scope, search == null, seek, visit]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (Platform.OS !== "web") return
     const stop = () => { landUntil.current = 0 }
@@ -256,9 +264,9 @@ export default function Timeline() {
         const next = initialDayView(null, v, mode)
         if (next !== v) prefs.set("dayView", next)
       }
-      if (!params.view) setView(initialDayView(null, v, mode))
+      if (!params.view && !asked?.view) setView(initialDayView(null, v, mode))
     })
-    prefs.get("allView").then((v) => setAllViewNow(initialAllView(v)))
+    if (!asked?.allView) prefs.get("allView").then((v) => setAllViewNow(initialAllView(v)))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { left = { scope, date } }, [scope, date])
@@ -293,7 +301,7 @@ export default function Timeline() {
 
   const move = (n: number) => {
     if (dateless(scope)) return // no date there (All, Files)
-    if (scope === "month") return monthCtl.current?.step(n) // Month scrolls on, a month up or down (also ahead of today)
+    if (scope === "month") return aim(monthCtl.current?.step(n) ?? null) // Month scrolls on, a month up or down (also ahead of today)
     const next = stepDate(scope, date, n, today)
     if (next === date) return
     Keyboard.dismiss()
@@ -566,7 +574,7 @@ export default function Timeline() {
     setDir(scope === "month" || isToday ? 0 : date > today ? -1 : 1)
     setWantSession(null)
     setDate(today)
-    if (scope === "month") monthCtl.current?.toDay(today)
+    if (scope === "month") aim(monthCtl.current?.toDay(today) ?? null)
   }
   const pickSpan = (k: Span) => {
     if (k === scope) return away ? goToday() : undefined // the span in use, once more: back to today
@@ -583,13 +591,14 @@ export default function Timeline() {
   // a saved view remembers the span it was left in: a switch to it goes back there. Opening the app in a view starts in
   // its span (All notes starts in Day, as ever)
   const settled = useRef(false)
+  const asking = useRef(false) // web: the address asks for another view or filter than the one in use
   const expect = useRef<Span | null>(null) // a span asked for, not on the page yet: nothing is remembered before it is
   const toSpan = useRef(pickSpan)
   toSpan.current = pickSpan
   useEffect(() => {
     if (!vs.ready || settled.current) return
     settled.current = true
-    const sp = vs.current && !params.scope ? vs.spanNow() : undefined
+    const sp = vs.current && !params.scope && !asked ? vs.spanNow() : undefined
     if (sp && sp !== scope) { expect.current = sp; toSpan.current(sp); setDir(0) }
   }, [vs.ready]) // eslint-disable-line react-hooks/exhaustive-deps
   // each view picked moves to its span once: back from Board or a tag page, the span it was left on (not the view
@@ -600,10 +609,49 @@ export default function Timeline() {
     if (vs.jump?.span && vs.jump.span !== scope) { expect.current = vs.jump.span; toSpan.current(vs.jump.span); setDir(0) }
   }, [vs.jump]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (asking.current) { asking.current = false; return } // the view asked for comes with the next drawing
     if (!settled.current || (expect.current && expect.current !== scope)) return
     expect.current = null
     vs.rememberSpan(scope)
-  }, [scope]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scope, visit]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- the address (web, EV0-141) ----
+  /** the saved view and the filter an address asks for; a view or a tag that is gone is left out */
+  const askFilter = (p: UrlPage) => {
+    const saved = p.saved === IMPORTANT || vs.views.some((v) => v.id === p.saved) ? p.saved : null
+    const has = new Set(tagList.map((x) => x.tag.toLowerCase()))
+    const f = p.filter && { ...p.filter, tags: p.filter.tags.filter((x) => has.has(x.toLowerCase())) }
+    const want = f && !isEmpty(f) ? f : null
+    const own = saved ? vs.current?.id === saved && !vs.edited : isEmpty(vs.filterAt(p.scope))
+    if ((vs.current?.id ?? null) === saved && (want ? sameFilter(want, vs.filterAt(p.scope)) : own)) return false
+    vs.restore(saved, want, p.scope)
+    return true
+  }
+  // an address with a filter of its own: before the first frame is painted
+  useLayoutEffect(() => { if (asked && askFilter(asked)) { asking.current = true; setVisit((k) => k + 1) } }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const show = (p: UrlPage) => {
+    Keyboard.dismiss()
+    setTray(null)
+    setSearch(null)
+    for (const shut of [setSide, setMenu, setSettings, setDateMenu, setViewMenu]) shut(false)
+    vs.open(null)
+    setPlanning(null)
+    setMarkAt(null)
+    setDir(0)
+    setWantSession(null)
+    findNote(null)
+    setScope(p.scope)
+    if (p.date != null) { setDate(p.date); setMonthAt(monthStart(p.date)) }
+    if (p.view) setDayView(p.view)
+    if (p.allView) { setAllViewNow(p.allView); prefs.set("allView", p.allView) }
+    askFilter(p)
+    setVisit((k) => k + 1)
+  }
+  const aim = usePageUrl({
+    now: { scope, date, month: monthAt, view, allView, saved: vs.current?.id ?? null, edited: vs.edited, filter },
+    today, panel: vs.panel?.k === "filter", views: useMemo(() => [IMPORTANT, ...vs.views.map((v) => v.id)], [vs.views]), show,
+  })
+  useBackCloses(search != null, () => setSearch(null))
 
   /** an empty day to come opens ready to write (web: the cursor is in the writing box) */
   const compose = useRef<ViewInstance>(null)
@@ -641,7 +689,7 @@ export default function Timeline() {
         setDir(scope === "month" ? 0 : d > date ? 1 : d < date ? -1 : 0)
         setWantSession(null)
         setDate(d)
-        if (scope === "month") monthCtl.current?.toDay(d)
+        if (scope === "month") aim(monthCtl.current?.toDay(d) ?? null)
       }} />
   ) : null
   const onMark = useCallback((d: number, id?: string) => { Keyboard.dismiss(); setTray(null); setMarkAt({ day: d, id }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -699,6 +747,8 @@ export default function Timeline() {
     if (view === "sessions") return <DaySessions sessions={daySessions} traces={dayTraces} h={h} open={open} setOpen={setOpen} empty={empty} />
     return view === "chat" ? <DayChat sessions={daySessions} traces={dayTraces} h={h} empty={empty} /> : <DayList notes={dayNotes} sessions={daySessions} traces={dayTraces} h={h} empty={empty} />
   }, [classic, view, dayTags, daySessions, dayNotes, dayTraces, h, open, setOpen, empty])
+
+  const again = visit ? `-${visit}` : ""
 
   // ---- layout ----
   const undoBelow = phone || winW < 720 // no room for a fourth button at the top: it stands beside the writing box
@@ -823,7 +873,7 @@ export default function Timeline() {
           {phone ? chat && <Backdrop place="chat" crowded={crowded} dim={!!tray} /> : aside && (day || allList) && <Backdrop place={chat ? "chat" : "aside"} />}
           {/* Month scrolls by itself, month after month: it stands in the page's own scroller's place */}
           {scope === "month" ? (
-            <Enter key="month" hook="content" dx={glide.dx} duration={glide.ms} layer={false} style={{ flex: 1 }}>
+            <Enter key={`month${again}`} hook="content" dx={glide.dx} duration={glide.ms} layer={false} style={{ flex: 1 }}>
               {(() => {
                 const mp = { ctl: monthCtl, byDay, ghosts, date, today, onDay: openDay, onAdd: addOn, marks: s.marks, crossed: s.isCrossed, onMark, onMonth: setMonthAt, empty: viewName ? t.saved.emptyDay(viewName) : narrowed ? noMatch : t.emptyDay,
                   pad: { x: padX, top: padTop, bottom: padBottom }, keep: placeSig, onPick: (d: number) => { setDir(0); setWantSession(null); setDate(d) } }
@@ -860,7 +910,7 @@ export default function Timeline() {
               }}>
               {/* Enter, not Reanimated's FadeIn presets: on the web those paint the new page fully for a frame first, then
                   hide it and fade it in (the bar's weekday letters / All's blocks blinked when switching spans) */}
-              <Enter key={day ? `${shown}-${view}` : scope === "all" ? `${shown}-${allView}` : shown} style={allList ? (listW ? { maxWidth: listW } : null) : textW ? { maxWidth: textW } : null} onLayout={(e) => { chatRef.current = e.nativeEvent.layout.height; if (chat) fit.current() }}
+              <Enter key={(day ? `${shown}-${view}` : scope === "all" ? `${shown}-${allView}` : shown) + again} style={allList ? (listW ? { maxWidth: listW } : null) : textW ? { maxWidth: textW } : null} onLayout={(e) => { chatRef.current = e.nativeEvent.layout.height; if (chat) fit.current() }}
                 layer={false} hook="content" dx={glide.dx} duration={glide.ms}>
                 {/* switching view / day unmounts every row at once: skip their per-row exit fades (they are only meant
                     for deleting a note) — on iOS a mass of exit animations here crashed Expo Go */}

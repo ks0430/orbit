@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { Lang } from "../lib/i18n"
 import { useT } from "../lib/lang"
 import { useStore } from "../lib/store"
+import { openOver, openPage } from "../lib/webHistory"
 import { applyNewest, checkForNewest, versionInfo, type CheckResult } from "../lib/appVersion"
 import { alpha, sheetTone, softBox } from "../lib/themes"
 import { usePhone } from "./compact"
@@ -51,7 +52,7 @@ function Lines({ onClose, only }: { onClose: () => void; only?: "settings" }) {
   const ver = versionInfo()
   const go = (p: string) => {
     onClose()
-    if (p !== path) router.replace(p as any)
+    if (p !== path) openPage(p)
   }
   const out = async () => {
     onClose()
@@ -104,7 +105,7 @@ function Lines({ onClose, only }: { onClose: () => void; only?: "settings" }) {
       <Text accessibilityRole="header" style={font(500, 11, { color: th.sub, letterSpacing: lang === "zh" ? 1 : 0.5, textTransform: "uppercase", paddingTop: c ? 4 : 6, paddingBottom: c ? 4 : 6 })}>{t.settings}</Text>
       </>}
       <View {...({ dataSet: { menurow: "appearance" } } as object)}>
-        <Row compact={c} height={H} label={t.appearance} left={icon("look")} right={value(t.themes[th.id])} onPress={() => { onClose(); router.push("/appearance") }} />
+        <Row compact={c} height={H} label={t.appearance} left={icon("look")} right={value(t.themes[th.id])} onPress={() => { onClose(); openOver("/appearance") }} />
       </View>
       <View {...({ dataSet: { menurow: "language" } } as object)}>
         {/* not a button: only the switch at its right is */}

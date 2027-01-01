@@ -1,6 +1,5 @@
 /** Board: one bubble per tag (size = notes), floating over the theme's element. Tap to read the tag, shuffle to rearrange. */
 import { BlurView } from "expo-blur"
-import { router } from "expo-router"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native"
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated"
@@ -9,6 +8,7 @@ import { addDays, live, notesInRange, startOfDay, tagCounts } from "../lib/notes
 import { upTo } from "../lib/plan"
 import { useStore } from "../lib/store"
 import { alpha, mix, tagOn } from "../lib/themes"
+import { openOver } from "../lib/webHistory"
 import { useDims } from "../ui/compact"
 import { ElementAt } from "../ui/Element"
 import { Enter, GLIDE, pageFrom } from "../ui/Enter"
@@ -104,7 +104,7 @@ function Bubble({ b, i }: { b: B; i: number }) {
     <Animated.View style={[{ position: "absolute", left: 0, top: 0 }, st]}>
       {/* no GPU layer hint here: it would cut the blur off from the element behind */}
       <Enter delay={i * 50} scale={0.85} duration={260} layer={false}>
-        <Pressable onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: b.tag } })} accessibilityRole="button" accessibilityLabel={t.bubble(b.tag, b.count)}
+        <Pressable onPress={() => openOver(`/review/${encodeURIComponent(b.tag)}`)} accessibilityRole="button" accessibilityLabel={t.bubble(b.tag, b.count)}
           style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.95 : 1 }] }, NO_RING]}>
           <Frost d={b.d}>
             <Text style={inter(th.classic ? 200 : 300, n, { color: th.ink, lineHeight: n * 1.05, letterSpacing: -0.04 * n })}>{b.count}</Text>

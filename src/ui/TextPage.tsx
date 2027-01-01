@@ -8,6 +8,7 @@ import * as Clipboard from "expo-clipboard"
 import { useT } from "../lib/lang"
 import type { Note } from "../lib/notes"
 import { readable } from "../lib/rich"
+import { useBackCloses } from "../lib/webHistory"
 import { Icon } from "./Icon"
 import { useTheme } from "./ThemeProvider"
 import { cjk, NO_RING } from "./theme"
@@ -24,6 +25,7 @@ export function TextPage({ note, onClose }: { note: Note | null; onClose: () => 
   useEffect(() => { if (!copied) return; const x = setTimeout(() => setCopied(false), 1600); return () => clearTimeout(x) }, [copied])
   useEffect(() => { if (!note) setCopied(false) }, [note])
   const bar = useModalBar(!!note, th.dark)
+  useBackCloses(!!note, onClose)
   if (!note) return null
   const text = readable(note.body)
   const copyAll = () => { Clipboard.setStringAsync(text); setCopied(true) }

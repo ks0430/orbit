@@ -1,7 +1,7 @@
 /** The filter and the saved views (lib/views, lib/viewState): the filter panel from the filter button (a popover under it
  *  on wide screens, a sheet on phones) with tags · status · important, "Save as a view…" and Done; the views' block at
  *  the top of the title's menu; and the sheets to make, rename, change, delete and reorder views. */
-import { router, usePathname } from "expo-router"
+import { usePathname } from "expo-router"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, Text, TextInput, useWindowDimensions, View, type TextInputInstance } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -10,6 +10,7 @@ import { live, tagCounts } from "../lib/notes"
 import { useStore } from "../lib/store"
 import { alpha, CARET, mix, sheetTone } from "../lib/themes"
 import { useViews } from "../lib/viewState"
+import { openPage } from "../lib/webHistory"
 import { IMPORTANT, isEmpty, matches, NO_FILTER, sameFilter, STATUS_PICKS, suggestName, summary, toggleStatus, toggleTag, type Filter, type StatusPick, type Words } from "../lib/views"
 import { usePhone } from "./compact"
 import { AccentCheck, Icon } from "./Icon"
@@ -325,7 +326,7 @@ export function ViewsBlock({ onClose }: { onClose: () => void }) {
   const go = (id: string | null) => {
     onClose()
     vs.pick(id)
-    if (path !== "/" && path !== "/index") router.replace("/")
+    if (path !== "/" && path !== "/index") openPage("/")
   }
   const row = (key: string, id: string | null, name: string, sub: string, n: number, star?: boolean) => {
     const on = vs.active === id

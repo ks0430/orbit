@@ -17,6 +17,7 @@ import { ASIDE, useDims } from "../ui/compact"
 import { ElementPicture, warmElement } from "../ui/Element"
 import { Enter, pageFrom } from "../ui/Enter"
 import { Surface } from "../ui/Glass"
+import { stay } from "../lib/webHistory"
 import { Bar, Hero, IconButton, Tabs, TitleButton, TopRow } from "../ui/Header"
 import { Orb } from "../ui/Orb"
 import { COLUMN_MAX, Screen } from "../ui/Screen"
@@ -26,7 +27,7 @@ import { useLook, useOnBox } from "../ui/ThemeProvider"
 import { useToast } from "../ui/Toast"
 import { cjk, EDGE, NO_RING, small } from "../ui/theme"
 
-const back = () => (router.canGoBack() ? router.back() : router.replace("/"))
+const back = () => (router.canGoBack() ? router.back() : router.replace(stay("/") as never))
 
 /** Classic in small: the two balls (not on Classic Grey) and a white panel with its line of dots */
 function ClassicThumb({ w, grey }: { w: number; grey: boolean }) {

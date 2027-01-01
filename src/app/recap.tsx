@@ -2,7 +2,7 @@
  *  chart) to read it. */
 import * as Clipboard from "expo-clipboard"
 import { LinearGradient } from "expo-linear-gradient"
-import { router } from "expo-router"
+import { router, useLocalSearchParams } from "expo-router"
 import { useMemo, useState, type ReactNode } from "react"
 import { Platform, Pressable, ScrollView, Text, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -11,6 +11,7 @@ import { useT } from "../lib/lang"
 import { addDays, dailySeries, dayKey, monthRange, notesInRange, startOfDay, tagCounts, weekRange } from "../lib/notes"
 import { useStore } from "../lib/store"
 import { ACCENT, mix } from "../lib/themes"
+import { openOver, openPage } from "../lib/webHistory"
 import { Backdrop } from "../ui/Backdrop"
 import { useDims } from "../ui/compact"
 import { Enter, GLIDE, pageFrom } from "../ui/Enter"
@@ -34,7 +35,7 @@ export default function Recap() {
   const [side] = useState(() => (Platform.OS === "web" ? pageFrom("recap") : 0))
   const glide = (c: ReactNode) => <Enter dx={side * GLIDE.dx} duration={side ? GLIDE.ms : 160} layer={false} hook="content" style={{ flex: 1 }}>{c}</Enter>
   const WD = dates.letters(lang)
-  const [scope, setScope] = useState<"week" | "month">("week")
+  const [scope, setScope] = useState<"week" | "month">(useLocalSearchParams<{ scope?: string }>().scope === "month" ? "month" : "week")
   const [pick, setPick] = useState<number | null>(null)
   const today = startOfDay(Date.now())
   const [from, to] = scope === "week" ? weekRange(today) : monthRange(today)
@@ -50,7 +51,7 @@ export default function Recap() {
   const peak = series.reduce((b, p, i) => (p.count > series[b].count ? i : b), 0)
   const sel = pick ?? (notes.length ? peak : -1)
   const picked = pick != null ? series[pick] : null
-  const read = (day: number) => router.replace({ pathname: "/", params: { date: dayKey(day), view: "list", from: "recap" } })
+  const read = (day: number) => openPage(`/?date=${dayKey(day)}&view=list&from=recap`)
 
   const copy = () => {
     Clipboard.setStringAsync(tr.recapText(label, notes.length, top.map((t) => tr.tagCount(t.tag, t.count))))
@@ -95,7 +96,7 @@ export default function Recap() {
       <Text style={[small(box.sub, { marginBottom: 10 }), lang === "zh" && cjk(400, 12)]}>{tr.topTags}</Text>
       {top.length === 0 && <Text style={cjk(400, 15.5, { color: box.sub })}>{tr.noTagsIn(scope)}</Text>}
       {top.map((t) => (
-        <Pressable key={t.tag} onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: t.tag } })} accessibilityRole="button" style={({ pressed }) => [{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: short ? 3 : 4.5, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+        <Pressable key={t.tag} onPress={() => openOver(`/review/${encodeURIComponent(t.tag)}`)} accessibilityRole="button" style={({ pressed }) => [{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: short ? 3 : 4.5, opacity: pressed ? 0.5 : 1 }, NO_RING]}>
           <Text numberOfLines={1} style={cjk(400, 15.5, { color: tagTitle(colorOf(t.tag), box), lineHeight: 23, flexShrink: 1 })}>{t.tag}</Text>
           <Text style={inter(400, 15.5, { color: box.sub, lineHeight: 23 })}>{t.count}</Text>
         </Pressable>
@@ -106,7 +107,7 @@ export default function Recap() {
   const pills = th.classic && top.map((t, i) => {
     const on = i ? th.classic!.panel : th.classic!.smoke
     return (
-      <Pressable key={t.tag} onPress={() => router.push({ pathname: "/review/[tag]", params: { tag: t.tag } })} accessibilityRole="button" style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }, NO_RING]}>
+      <Pressable key={t.tag} onPress={() => openOver(`/review/${encodeURIComponent(t.tag)}`)} accessibilityRole="button" style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }, NO_RING]}>
         <Panel smoke={!i} radius={22} style={{ height: phone ? 50 : 54, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <Text numberOfLines={1} style={cjk(500, 15, { color: tagTitle(colorOf(t.tag), on), flexShrink: 1 })}>{t.tag}</Text>
           <Text style={inter(200, 26, { color: on.ink })}>{t.count}</Text>
@@ -115,7 +116,7 @@ export default function Recap() {
     )
   })
   const tagBox = pills && pills.length > 0 ? <View style={{ gap: phone ? 8 : 10, marginHorizontal: phone ? -12 : -6 }}>{pills}</View> : <Surface>{tags}</Surface>
-  const scopes = <Tabs value={scope} underline={false} gap={22} onChange={(k) => { setScope(k); setPick(null) }} items={[{ key: "week", label: tr.scopes.week }, { key: "month", label: tr.scopes.month }]} />
+  const scopes = <Tabs value={scope} underline={false} gap={22} onChange={(k) => { setScope(k); setPick(null); if (Platform.OS === "web") router.setParams({ scope: k === "month" ? k : undefined }) }} items={[{ key: "week", label: tr.scopes.week }, { key: "month", label: tr.scopes.month }]} />
   const unit = notes.length === 1 && lang === "en" ? "thought" : tr.thoughtsUnit
 
   if (phone) return (

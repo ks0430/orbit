@@ -34,6 +34,9 @@ type Ctx = {
   setFilter(f: Filter): void
   /** switch to a view (null = All notes): its filter, and (`jump`) the span it was left in */
   pick(id: string | null): void
+  /** web, an address opened or stepped back to (EV0-141): this view with this filter (null = the view's own), or with no
+   *  such view the filter on this span. Nothing moves to another span */
+  restore(id: string | null, filter: Filter | null, span: Span): void
   /** the span the view in use was left in (undefined = none kept) */
   spanNow(): Span | undefined
   /** the span to go to after a switch; `n` changes each time */
@@ -146,6 +149,15 @@ export function ViewsProvider({ children }: { children: ReactNode }) {
     setJump((j) => ({ n: (j?.n ?? 0) + 1, span }))
   }, [s.putViews]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const restore = useCallback((id: string | null, f: Filter | null, sp: Span) => {
+    const v = id === IMPORTANT ? { filter: IMPORTANT_FILTER } : find(id)
+    const on = v ? id : null, vf = v ? f ?? v.filter : NO_FILTER
+    setActive(on)
+    setFilterRaw(vf)
+    keep(vf, on)
+    if (!v) putSpan(sp, f ?? NO_FILTER)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   const rememberSpan = useCallback((span: Span) => {
     lastSpan.current = span
     const v = active && active !== IMPORTANT ? find(active) : undefined
@@ -201,7 +213,7 @@ export function ViewsProvider({ children }: { children: ReactNode }) {
   const move = useCallback((id: string, dir: -1 | 1) => s.putViews(moveView(viewsRef.current, id, dir, Date.now())), [s.putViews]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const value: Ctx = {
-    ready, views: s.views, active: current ? active : null, current, filter, filterAt, atSpan, edited, setFilter, pick, jump, spanNow, rememberSpan, save, update, remove, move, panel, open,
+    ready, views: s.views, active: current ? active : null, current, filter, filterAt, atSpan, edited, setFilter, pick, restore, jump, spanNow, rememberSpan, save, update, remove, move, panel, open,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }

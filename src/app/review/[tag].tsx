@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useT } from "../../lib/lang"
 import { arcLine, dayKey, live, notesWithTag, shownAt, tagCounts } from "../../lib/notes"
 import { useStore } from "../../lib/store"
+import { stay } from "../../lib/webHistory"
 import { Backdrop } from "../../ui/Backdrop"
 import { useDims } from "../../ui/compact"
 import { pageFrom } from "../../ui/Enter"
@@ -22,7 +23,7 @@ import { useOnBox, useTheme } from "../../ui/ThemeProvider"
 import { useToast } from "../../ui/Toast"
 import { cjk, EDGE, NO_RING, small } from "../../ui/theme"
 
-const back = () => (router.canGoBack() ? router.back() : router.replace("/board"))
+const back = () => (router.canGoBack() ? router.back() : router.replace(stay("/board") as never))
 
 export default function Review() {
   const { tag = "" } = useLocalSearchParams<{ tag: string }>()
@@ -94,7 +95,7 @@ export default function Review() {
             setMerge(false)
             const undo = s.mergeTag(tag, t.tag)
             toast(tr.mergedInto(t.tag), undo)
-            router.replace({ pathname: "/review/[tag]", params: { tag: t.tag } })
+            router.replace(stay(`/review/${encodeURIComponent(t.tag)}`) as never)
           }} />
         ))}
       </Sheet>

@@ -94,15 +94,17 @@ export function MonthGrid({ byDay, ghosts, date, today, onDay, onAdd, onPick, on
   useImperativeHandle(ctl, () => ({
     step: (n) => {
       const a = at.current, m = monthStart(Date.now() < a.until ? a.aim : a.month, n) // while one move runs, the next counts from where it goes
-      if (m < first || m > monthStart(first, BACK + AHEAD)) return
+      if (m < first || m > monthStart(first, BACK + AHEAD)) return null
       a.aim = m
       a.until = Date.now() + 700
       go(tops[blockOf(m)], Math.abs(tops[blockOf(m)] - a.y) < NEAR)
+      return m
     },
     toDay: (day) => {
       const y = placeOf(day, view), w = weekTop(day)
-      if (w >= at.current.y && w + ROW <= at.current.y + view && monthStart(day) === at.current.month) return // in sight already
+      if (w >= at.current.y && w + ROW <= at.current.y + view && monthStart(day) === at.current.month) return null // in sight already
       go(y, Math.abs(y - at.current.y) < NEAR)
+      return monthStart(day)
     },
   }))
   const L = dates.letters(lang), letters = [...L.slice(1), L[0]]

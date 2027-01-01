@@ -53,10 +53,10 @@ type Common = Days & { /** wide: the height there is */ room: number }
 
 /** what the page does to Month from outside (‹ ›, the calendar under the date) */
 export type MonthHandle = {
-  /** a month up or down */
-  step: (n: number) => void
+  /** a month up or down. Both say which month they go to (null = nothing moves) */
+  step: (n: number) => number | null
   /** bring this day in sight (nothing moves if it is) */
-  toDay: (day: number) => void
+  toDay: (day: number) => number | null
 }
 export type MonthProps = Days & {
   /** phones: pick a day (its notes are listed in the panel at the bottom) */
@@ -261,15 +261,17 @@ function MonthWide({ byDay, ghosts, date, today, onDay, onAdd, onMonth, ctl, pad
   useImperativeHandle(ctl, () => ({
     step: (n) => {
       const a = at.current, m = monthStart(Date.now() < a.until ? a.aim : a.month, n) // while one move runs, the next counts from where it goes
-      if (m < first || m > monthStart(first, BACK + AHEAD)) return
+      if (m < first || m > monthStart(first, BACK + AHEAD)) return null
       a.aim = m
       a.until = Date.now() + 700
       go(weekRow(first, m) * h, true)
+      return m
     },
     toDay: (day) => {
       const y = weekRow(first, day) * h
-      if (y >= at.current.y && y + h <= at.current.y + view) return
+      if (y >= at.current.y && y + h <= at.current.y + view) return null
       go(y - h, Math.abs(y - h - at.current.y) < NEAR)
+      return monthStart(day)
     },
   }))
   const weeks: ReactNode[] = []

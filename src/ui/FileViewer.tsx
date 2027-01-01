@@ -15,6 +15,7 @@ import { useT } from "../lib/lang"
 import { parseTags, shownAt, type Note } from "../lib/notes"
 import type { Tone } from "../lib/themes"
 import { closeViewer, showInViewer, squareInStage, stepViewer, stripWindow, swipeTo, useViewing, type Viewing } from "../lib/viewing"
+import { useBackCloses } from "../lib/webHistory"
 import { isPhone } from "./compact"
 import { FIT } from "../lib/zoom"
 import { FileLink, Picture } from "./Files"
@@ -44,6 +45,7 @@ export function FileViewer() {
   const dl = useFileLink(cur, "download", { fresh: true, off: !open || !web })
   const [room, setRoom] = useState({ w: 0, h: 0 })
   const [whole, setWhole] = useState<string | null>(null) // the picture whose whole self has arrived
+  useBackCloses(open, closeViewer)
   // another picture, or closed: fitted again
   zm.pic = { w: cur?.w, h: cur?.h }
   useEffect(() => { zm.set(FIT) }, [open, cur?.id]) // eslint-disable-line react-hooks/exhaustive-deps

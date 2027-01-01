@@ -4,6 +4,7 @@ import { useEffect, useState, type ComponentType } from "react"
 import { Platform } from "react-native"
 import type { NoteFile } from "../lib/notes"
 import { closePdf, usePdf } from "../lib/pdfView"
+import { useBackCloses } from "../lib/webHistory"
 
 type View = ComponentType<{ file: NoteFile; onClose: () => void }>
 
@@ -11,6 +12,7 @@ export function PdfViewer() {
   const file = usePdf()
   const [View, setView] = useState<View | null>(null)
   const want = Platform.OS === "web" && !!file
+  useBackCloses(want, closePdf)
   useEffect(() => {
     if (!want || View) return
     let gone = false
