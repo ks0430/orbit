@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { decodePage, encodePage, pageQuery, readDate, readQuery, saysPage, type PageNow } from "./pageUrl"
+import { CHAT_FILES_KEYS, decodeChatFiles, decodePage, encodeChatFiles, encodePage, pageQuery, readDate, readQuery, saysPage, type PageNow } from "./pageUrl"
 
 const at = (y: number, m: number, d: number) => new Date(y, m - 1, d).getTime()
 const today = at(2026, 12, 15)
@@ -67,5 +67,23 @@ describe("decodePage", () => {
     expect(readDate("2027-02", today)).toBe(at(2027, 2, 1))
     expect(readDate("2026-12", today)).toBe(today)
     for (const bad of ["2026-02-30", "0001-01-01", "9999-01-01", "2026", "x", undefined]) expect(readDate(bad, today)).toBeNull()
+  })
+})
+
+describe("a chat's files (EV0-155)", () => {
+  const out = (f: Parameters<typeof encodeChatFiles>[0]) => pageQuery(encodeChatFiles(f), CHAT_FILES_KEYS)
+  const back = (s: string) => decodeChatFiles(readQuery(s))
+  it("the type, the tags once for each, those without", () => {
+    expect(out(null)).toBe("")
+    expect(out({ kind: "all", tags: [], untagged: false })).toBe("files=all")
+    expect(out({ kind: "pdf", tags: ["Sea", "B点"], untagged: true })).toBe("files=pdf&tags=Sea&tags=B%E7%82%B9&notag=1")
+    expect(Object.keys(encodeChatFiles(null))).toEqual([...CHAT_FILES_KEYS]) // so what went is cleared
+  })
+  it("there and back", () => {
+    for (const f of [null, { kind: "all", tags: [], untagged: false }, { kind: "excel", tags: ["Sea", "hut"], untagged: true }] as const) expect(back(out(f as never))).toEqual(f)
+  })
+  it("what is not known is dropped; without `files` it is the messages", () => {
+    expect(back("files=nonsense&tags=a&tags=A&tags=&notag=yes&demo=1")).toEqual({ kind: "all", tags: ["a"], untagged: false })
+    expect(back("tags=a&list=main")).toBeNull()
   })
 })

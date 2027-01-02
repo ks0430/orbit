@@ -83,7 +83,9 @@ export function cleanFiles(v: unknown): NoteFile[] {
 export const sameFiles = (a?: NoteFile[], b?: NoteFile[]): boolean => (a ?? []).map((f) => f.id).join() === (b ?? []).map((f) => f.id).join()
 
 // ---- what kind of file ----
-const ext = (name: string) => { const i = name.lastIndexOf("."); return i > 0 ? name.slice(i + 1).toLowerCase() : "" }
+/** a name's ending, lower case, without the dot ("" = none) */
+export const endingOf = (name: string): string => { const i = name.lastIndexOf("."); return i > 0 ? name.slice(i + 1).toLowerCase() : "" }
+const ext = endingOf
 const PICTURE = /^image\/(jpeg|png|gif|webp|avif|bmp|svg\+xml)$/
 /** by its ending, when the device gave no type */
 const BY_EXT: Record<string, string> = {

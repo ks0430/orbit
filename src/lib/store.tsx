@@ -371,6 +371,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (mode !== "demo" || !chatsLook || moreDemo.current) return
     moreDemo.current = true
     const more = demoChats()
+    seedDemoFiles(more.notes.flatMap((n) => n.files ?? []))
     put([...more.notes.map((n): Row => ({ kind: "note", id: n.id, data: n, dirty: false })), ...more.views.map((v): Row => ({ kind: "view", id: v.id, data: v, dirty: false }))])
   }, [mode, chatsLook, put])
 

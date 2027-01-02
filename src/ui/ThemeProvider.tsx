@@ -28,6 +28,12 @@ export function OnTone({ tone, children }: { tone: Tone; children: ReactNode }) 
   const value = useMemo(() => ({ ...c, theme: onSurface(c.theme, tone) }), [c, tone])
   return <C.Provider value={value}>{children}</C.Provider>
 }
+/** what is drawn inside is in this theme again (a sheet opened from something on a panel is the page's) */
+export function InTheme({ theme, children }: { theme: Theme; children: ReactNode }) {
+  const c = useContext(C)!
+  const value = useMemo(() => ({ ...c, theme }), [c, theme])
+  return <C.Provider value={value}>{children}</C.Provider>
+}
 /** for a page (never inside a Panel) that puts its own words on Classic's boxes, or draws a box itself: with a box
  *  colour chosen, the theme as it is on the boxes; otherwise the page's, as ever (the boxes follow the page then) */
 export function useOnBox(): Theme {

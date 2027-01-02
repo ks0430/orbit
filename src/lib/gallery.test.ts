@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { demoNotes } from "./demo"
-import { byDay, columns, counts, gather, isFileKind, isFileOrder, noteWords, ofKind, page, sortItems } from "./gallery"
+import { ALL_FILES, byDay, chatFiles, columns, counts, fileType, gather, isFileKind, isFileOrder, narrows, noteWords, ofKind, otherTags, ownTags, page, sortItems, withTag } from "./gallery"
 import { stripWindow } from "./viewing"
 import type { Note, NoteFile } from "./notes"
 
@@ -120,5 +120,72 @@ describe("the viewer", () => {
     expect(stripWindow(0, 131)).toEqual([0, 25])
     expect(stripWindow(60, 131)).toEqual([48, 73])
     expect(stripWindow(130, 131)).toEqual([106, 131])
+  })
+})
+
+describe("the files of one chat (EV0-155)", () => {
+  const f = (name: string, type = "application/octet-stream") => fileType({ name, type })
+  it("a file's type: by its ending, else by its content type", () => {
+    expect(f("a.JPG", "image/jpeg")).toBe("pictures")
+    expect(f("a.pdf")).toBe("pdf")
+    expect(["a.doc", "a.docx", "a.odt", "a.rtf", "a.pages"].map((n) => f(n))).toEqual(Array(5).fill("word"))
+    expect(["a.xls", "a.xlsx", "a.csv", "a.numbers"].map((n) => f(n))).toEqual(Array(4).fill("excel"))
+    expect(f("a.csv", "text/csv")).toBe("excel")
+    expect(["a.pptx", "a.key"].map((n) => f(n))).toEqual(["slides", "slides"])
+    expect(["a.txt", "a.md", "a.json"].map((n) => f(n))).toEqual(Array(3).fill("text"))
+    expect([f("a.m4a"), f("a.mov"), f("a.zip"), f("a.tar.gz")]).toEqual(["audio", "video", "zip", "zip"])
+    expect(f("noending", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")).toBe("word")
+    expect(f("noending", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).toBe("excel")
+    expect(f("noending", "application/vnd.openxmlformats-officedocument.presentationml.presentation")).toBe("slides")
+    expect([f("x", "audio/ogg"), f("x", "video/mp4"), f("x", "text/x-python"), f("x", "application/x-7z-compressed"), f("x", "application/pdf")]).toEqual(["audio", "video", "text", "zip", "pdf"])
+    expect([f("x"), f("a.dwg"), f(".pdf"), f("photo.heic", "image/heic")]).toEqual(Array(4).fill("other")) // HEIC: a file where it is not drawn
+  })
+  const list = [
+    note("1", at(15, 9), "one #trip #Sea", [pic(1), pic(2), doc(3)]),
+    note("2", at(14, 9), "two #trip #sea #hut", [pic(4)]),
+    note("3", at(13, 9), "three #trip", [doc(5), doc(6, "list.xlsx")]),
+    note("4", at(12, 9), "four #trip #quiet"),
+  ]
+  const own = ownTags(["Trip"], list), all = gather(list)
+  const ids = (x: { items: { file: NoteFile }[] }) => x.items.map((i) => i.file.id)
+  it("the chat's own tag: its only one; of several, those every note has", () => {
+    expect([...own]).toEqual(["trip"])
+    expect([...ownTags(["Trip", "sea"], list)]).toEqual(["trip"])
+    expect([...ownTags(["sea", "hut"], list)]).toEqual([])
+    expect([...ownTags([], list)]).toEqual([])
+    expect(otherTags(list[1], own)).toEqual(["sea", "hut"])
+  })
+  it("no filter: everything, the types that are there, the tags by use, upper and lower case alike", () => {
+    const x = chatFiles(all, own, ALL_FILES)
+    expect(ids(x)).toEqual([1, 2, 3, 4, 5, 6].map(id))
+    expect(x.kinds).toEqual([{ kind: "all", n: 6 }, { kind: "pictures", n: 3 }, { kind: "pdf", n: 2 }, { kind: "excel", n: 1 }])
+    expect(x.tags).toEqual([{ tag: "Sea", n: 4, on: false }, { tag: "hut", n: 1, on: false }]) // #quiet has no file
+    expect(x.untagged).toBe(2)
+  })
+  it("any of the tags; the types' numbers follow them, the tags' own do not", () => {
+    const x = chatFiles(all, own, { kind: "all", tags: ["hut"], untagged: true })
+    expect(ids(x)).toEqual([4, 5, 6].map(id))
+    expect(x.kinds.map((k) => `${k.kind} ${k.n}`)).toEqual(["all 3", "pictures 1", "pdf 1", "excel 1"])
+    expect(x.tags.map((k) => `${k.tag} ${k.n} ${k.on}`)).toEqual(["Sea 4 false", "hut 1 true"])
+    expect(ids(chatFiles(all, own, { kind: "all", tags: ["SEA"], untagged: false }))).toEqual([1, 2, 3, 4].map(id))
+  })
+  it("the tags' numbers follow the type; the chosen type and tags stay with a 0", () => {
+    const x = chatFiles(all, own, { kind: "excel", tags: ["hut"], untagged: false })
+    expect(x.items).toEqual([])
+    expect(x.kinds).toEqual([{ kind: "all", n: 1 }, { kind: "pictures", n: 1 }, { kind: "excel", n: 0 }])
+    expect(x.tags).toEqual([{ tag: "hut", n: 0, on: true }]) // #Sea has no Excel file
+    expect(x.untagged).toBe(1)
+    expect(chatFiles(all, own, { kind: "all", tags: ["gone"], untagged: false }).tags.at(-1)).toEqual({ tag: "gone", n: 0, on: true })
+  })
+  it("a tag on and off; what narrows", () => {
+    const one = withTag(ALL_FILES, "Sea")
+    expect(one.tags).toEqual(["Sea"])
+    expect(withTag(one, "sea")).toEqual(ALL_FILES)
+    expect([narrows(ALL_FILES), narrows(one), narrows({ ...ALL_FILES, kind: "pdf" }), narrows({ ...ALL_FILES, untagged: true })]).toEqual([false, true, true, true])
+  })
+  it("a chat's order: by when a note was said, not by the day it is for", () => {
+    const later = [note("p", at(10, 9), "plan", [pic(1)], { at: at(20, 9) }), note("q", at(11, 9), "after", [pic(2)])]
+    expect(gather(later).map((i) => i.note.id)).toEqual(["p", "q"])
+    expect(gather(later, "", (n) => n.created).map((i) => i.note.id)).toEqual(["q", "p"])
   })
 })

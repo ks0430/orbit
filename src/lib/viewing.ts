@@ -6,7 +6,7 @@ import type { Note, NoteFile } from "./notes"
 /** a note's pictures, the one to begin with, and a line about the note ("Weekend by the coast · Tue 15 Dec").
  *  From the Files tab: every picture on the page, each with its own note (`notes`, one per file), and what "Open the
  *  note" does; the viewer then shows the note beside the picture (a panel, or a sheet on phones) */
-export type Viewing = { files: NoteFile[]; index: number; caption: string; notes?: Note[]; onNote?: (n: Note) => void }
+export type Viewing = { files: NoteFile[]; index: number; caption: string; notes?: Note[]; onNote?: (n: Note) => void; /** from a chat's files: that button says "Show in chat" */ inChat?: boolean }
 
 let now: Viewing | null = null
 const watchers = new Set<() => void>()

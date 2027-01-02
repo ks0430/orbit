@@ -162,18 +162,19 @@ function useAbout(v: Viewing, note: Note) {
 /** "Open the note": the viewer closes, the note's day opens with the note in sight */
 function OpenNote({ v, note, flex, small }: { v: Viewing; note: Note; flex?: boolean; small?: boolean }) {
   const { t, font } = useT()
+  const label = v.inChat ? t.chats.showInChat : t.gallery.openNote, icon = v.inChat ? "chat" : "notes"
   // phones: a small round button beside the note's words, so the picture keeps the room
   if (small) return (
-    <Pressable onPress={() => { closeViewer(); v.onNote?.(note) }} accessibilityRole="button" accessibilityLabel={t.gallery.openNote} hitSlop={6} {...({ dataSet: { viewerOpenNote: note.id } } as object)}
+    <Pressable onPress={() => { closeViewer(); v.onNote?.(note) }} accessibilityRole="button" accessibilityLabel={label} hitSlop={6} {...({ dataSet: { viewerOpenNote: note.id } } as object)}
       style={({ pressed }) => [{ width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 }, NO_RING]}>
-      <Icon name="notes" size={19} sw={1.6} color="#FFFFFF" />
+      <Icon name={icon} size={19} sw={1.6} color="#FFFFFF" />
     </Pressable>
   )
   return (
     <Pressable onPress={() => { closeViewer(); v.onNote?.(note) }} accessibilityRole="button" {...({ dataSet: { viewerOpenNote: note.id } } as object)}
       style={({ pressed }) => [{ height: 48, borderRadius: 24, backgroundColor: PAPER.ink, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, paddingHorizontal: 22, opacity: pressed ? 0.8 : 1 }, flex && { flex: 1 }, NO_RING]}>
-      <Icon name="notes" size={18} sw={1.6} color="#FFFFFF" />
-      <Text style={font(500, 15, { color: "#FFFFFF" })}>{t.gallery.openNote}</Text>
+      <Icon name={icon} size={18} sw={1.6} color="#FFFFFF" />
+      <Text style={font(500, 15, { color: "#FFFFFF" })}>{label}</Text>
     </Pressable>
   )
 }

@@ -256,7 +256,7 @@ export function showsLine(f: Filter, w: { status: Record<Status, string>; none: 
 
 // ---- addresses ----
 export const CHATS = "/chats"
-/** only the chat's id: never a name, a tag or a word */
+/** only the chat's id: never a name or a word (its files' filter is a query after it: lib/pageUrl) */
 export const chatPath = (id: string) => `${CHATS}/${encodeURIComponent(id)}`
 /** phones: the group is a page */
 export const TUCKED_PATH = `${CHATS}/${TUCKED}`

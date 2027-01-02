@@ -90,9 +90,11 @@ export const DEMO_PICTURES: NoteFile[] = [1, 2, 3, 4, 5].map((n) => ({ id: fid(n
 export const DEMO_PDF: NoteFile = { id: fid(9), name: "Water bill Q4.pdf", type: "application/pdf", size: 212 * 1024 }
 /** the Files tab has something on several days: charts on trading notes (drawn as charts, lib/fileIO), a CSV, a sheet */
 const chart = (n: number, name: string, size: number): NoteFile => ({ id: fid(n), name, type: "image/png", size: size * 1024, w: 1600, h: 1000, thumb: true })
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+const demoFile = (n: number, name: string, type: string, kb: number): NoteFile => ({ id: fid(n), name, type, size: kb * 1024, ...(type === "image/jpeg" ? { w: 1600, h: 1200, thumb: true } : {}) })
 const DEMO_MORE: [id: string, day: number, time: string, body: string, files: NoteFile[]][] = [
   ["kfiles3", 14, "22:38", "Scanner 截图：今天成交量放大的三只 #scanner", [chart(10, "chart-scan-1.png", 318), chart(11, "chart-scan-2.png", 296), chart(12, "chart-scan-3.png", 301), { id: fid(13), name: "Scan results 14 Dec.csv", type: "text/csv", size: 48 * 1024 }]],
-  ["kfiles4", 11, "21:30", "Risk check: open positions vs 1R #Risk", [chart(14, "chart-risk.png", 244), { id: fid(15), name: "positions.xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: 36 * 1024 }]],
+  ["kfiles4", 11, "21:30", "Risk check: open positions vs 1R #Risk", [chart(14, "chart-risk.png", 244), { id: fid(15), name: "positions.xlsx", type: XLSX, size: 36 * 1024 }]],
   ["kfiles5", 8, "20:10", "B点 回踩的例子，量缩得很干净 #B点", [chart(16, "chart-pullback.png", 287)]],
 ]
 
@@ -215,6 +217,11 @@ export function demoChats(): { notes: Note[]; views: View[] } {
       note("ctrain", at(13, 18, 20), "Book the train before prices go up #travel", { status: "todo", at: at(15, 9), timed: true, alert: "day" }),
       note("cseat", at(13, 18, 21), "Window seat, left side for the sea #travel"),
       note("cidea", at(9, 21, 5), "A box by the door for keys and post #ideas"),
+      // the files of one chat (EV0-155): several types and tags in "Ideas", and two more types in "Trading"
+      note("cshelf", at(8, 19, 30), "Shelf sizes for the hallway #ideas #home", { files: [demoFile(20, "hallway-1.jpg", "image/jpeg", 298), demoFile(21, "hallway-2.jpg", "image/jpeg", 305), demoFile(22, "Shelf plan.pdf", "application/pdf", 164), demoFile(23, "sizes.xlsx", XLSX, 21)] }),
+      note("cgarden", at(7, 18, 15), "Herbs that like the shade #ideas #balcony", { files: [demoFile(24, "herbs.jpg", "image/jpeg", 341), demoFile(25, "Planting guide.pdf", "application/pdf", 1290)] }),
+      note("clamp", at(6, 20, 40), "The lamp from the market, a picture to remember it #ideas", { files: [demoFile(26, "lamp.jpg", "image/jpeg", 276)] }),
+      note("creview", at(9, 20, 30), "Weekly review: one page, the same questions each time #Risk", { files: [demoFile(27, "Weekly review.pdf", "application/pdf", 96), demoFile(28, "Questions.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", 18)] }),
       note("cnook", at(12, 16, 40), "A reading corner by the window #ideas"),
     ],
     views: [

@@ -17,13 +17,13 @@ type Page = { /** the address changed under the page: take it. False = it is not
 let page: Page | null = null
 export const setPage = (p: Page) => { page = p; return () => { if (page === p) page = null } }
 
-/** a page that takes its own parameters back (the chats' `list`): asked before the router */
+/** pages that take their own parameters back (the chats' `list`, a chat's `files`): all are asked, before the router */
 type Take = (path: string, query: URLSearchParams) => boolean
-let own: Take | null = null
+const own = new Set<Take>()
 export function useTakesBack(take: Take) {
   const cb = useRef(take)
   cb.current = take
-  useEffect(() => { const f: Take = (p, q) => cb.current(p, q); own = f; return () => { if (own === f) own = null } }, [])
+  useEffect(() => { const f: Take = (p, q) => cb.current(p, q); own.add(f); return () => { own.delete(f) } }, [])
 }
 
 /** the next notes page opens by Back or Forward: its bare address means the defaults, not "as it was left" */
@@ -50,15 +50,18 @@ export const whenStill = (f: () => void) => { if (going) waiting.push(f); else f
 type Layer = { close: () => void }
 const layers: Layer[] = []
 /** everything over the page goes, with its entries (another page opens from the side menu) */
-function dropLayers() {
+export function dropLayers() {
   const n = layers.length
   if (!n) return
   layers.splice(0).forEach((l) => l.close())
   stepBack(n)
 }
 
+/** how many steps were added: the same number as before = the last one is still that one, or was gone back over */
+let added = 0
+export const steps = () => added
 /** a step of the history at `url`, under the router's id */
-export const addEntry = (url: string) => history.pushState({ id: history.state?.id }, "", url)
+export const addEntry = (url: string) => { added++; history.pushState({ id: history.state?.id }, "", url) }
 /** the same entry, another address */
 export const setEntry = (url: string) => history.replaceState(history.state, "", url)
 
@@ -78,11 +81,11 @@ export function openOver(href: string) {
 }
 
 /** the same page with other parameters (undefined = gone from the address); it stays mounted */
-export function sayParams(params: Record<string, string | undefined>, step: boolean) {
+export function sayParams(params: Record<string, string | string[] | undefined>, step: boolean) {
   if (step) dropLayers()
   whenStill(() => {
     const q = new URLSearchParams(location.search)
-    for (const [k, v] of Object.entries(params)) { if (v === undefined) q.delete(k); else q.set(k, v) }
+    for (const [k, v] of Object.entries(params)) { if (typeof v === "string") q.set(k, v); else { q.delete(k); v?.forEach((x) => q.append(k, x)) } }
     const s = q.toString()
     ;(step ? addEntry : setEntry)(`${location.pathname}${s ? `?${s}` : ""}`)
     router.setParams(params as never)
@@ -117,5 +120,6 @@ window.addEventListener("popstate", (e) => {
   const depth = Number(history.state?.layer) || 0
   layers.splice(depth).reverse().forEach((l) => l.close())
   returning = !page && location.pathname === "/"
-  if (page?.take() || own?.(location.pathname, new URLSearchParams(location.search))) e.stopImmediatePropagation()
+  const q = new URLSearchParams(location.search)
+  if (page?.take() || [...own].map((take) => take(location.pathname, q)).some(Boolean)) e.stopImmediatePropagation()
 }, true)

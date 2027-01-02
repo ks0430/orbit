@@ -1,24 +1,29 @@
 /** one chat (EV0-142): every note it shows, across the days, as bubbles at the right, a quiet time
  *  in the middle above those written close together (EV0-145), and the reminders that are due as messages from the chat at the left. It opens at the newest
  *  and draws more as the reader comes near the top, without a jump. Writing, editing, a note's options, select mode, files
- *  and undo are the notes page's own (ui/useNotePage, ui/Draft, ui/DayViews: Said). */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { Keyboard, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native"
+ *  and undo are the notes page's own (ui/useNotePage, ui/Draft, ui/DayViews: Said).
+ *  The folder in the header shows the chat's files in place of the messages (EV0-155, ui/chats/ChatFiles): those stay
+ *  where they are behind them, with the place and the draft. Which files is in the page's parameters (`?files=`). */
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react"
+import { router, useLocalSearchParams, useNavigation, usePathname } from "expo-router"
+import { BackHandler, Keyboard, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native"
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { onItsDay } from "../../lib/alerts"
 import { chatGives, dayIndex, dayTime, fillFrom, inChat, lastPart, messages, newer, older, ownTag, partAt, plannedFor, saidAt, showsLine, timeOver, timesOf, withTimes, type Chat, type ChatItem, type Part } from "../../lib/chats"
 import { calendarPath } from "../../lib/chatsPref"
 import { tidyDraft } from "../../lib/compose"
+import { ALL_FILES, type ChatFilter } from "../../lib/gallery"
 import { dates } from "../../lib/i18n"
 import { Reworded, useT } from "../../lib/lang"
 import { addDays, anyTime, dayKey, firstLine, hhmm, shownAt, startOfDay, withAutoTags, type Note, type Status } from "../../lib/notes"
+import { CHAT_FILES_KEYS, decodeChatFiles, encodeChatFiles, pageQuery, readQuery } from "../../lib/pageUrl"
 import { planAt, type Plan } from "../../lib/plan"
 import { prefs } from "../../lib/prefs"
 import { useStore } from "../../lib/store"
 import { alpha, type Tone } from "../../lib/themes"
 import { useViews } from "../../lib/viewState"
-import { openPage, useBackCloses } from "../../lib/webHistory"
+import { dropLayers, openPage, sayParams, stepBack, steps, useBackCloses, useTakesBack, whenStill } from "../../lib/webHistory"
 import { useAttachments } from "../Attach"
 import { Calendar } from "../Calendar"
 import { useDims } from "../compact"
@@ -26,6 +31,7 @@ import { OUT, Said, Selectable, SlideIn, type RowHandlers } from "../DayViews"
 import { LiveComposer, useDraft } from "../Draft"
 import { Bubble, Glass, Panel } from "../Glass"
 import { askLinks } from "../Files"
+import type { FilesHandle } from "../FilesView"
 import { Icon, type IconName } from "../Icon"
 import { PickMenu } from "../Menu"
 import { SwipeRow, Words } from "../NoteRow"
@@ -40,6 +46,7 @@ import { cjk, inter, NO_RING } from "../theme"
 import { NoteSheets, useNotePage } from "../useNotePage"
 import { useWords } from "../ViewSheets"
 import { afterMenu, useChatItems } from "./actions"
+import { ChatFiles, pressedState } from "./ChatFiles"
 import { ChatPicture } from "./ChatPicture"
 import { useChats } from "./ChatsData"
 import { RoundButton } from "./ChatList"
@@ -225,7 +232,7 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
   useEffect(() => { prefs.get(slot).then((d) => d && !draft.get() && draft.set(d)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [plan, setPlan] = useState<Plan | null>(null)
   const [planFor, setPlanFor] = useState<Note | null>(null) // the reminder's sheet is open, for the note to come
-  const [search, setSearch] = useState<string | null>(null)
+  const [search, setSearch] = useState<string | null>(null) // in the messages, or in the files while those are shown
   const page = useNotePage({
     all: sorted, recent, draft, att, flash, searching: search != null, swipes: true,
     stays: inChat(chat.filter),
@@ -265,33 +272,103 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
   findRef.current = jumpTo
   const find = useCallback((n: Note) => findRef.current(n.id), [])
 
+  // ---- its files ----
+  const params = useLocalSearchParams(), asked = pageQuery(params, CHAT_FILES_KEYS)
+  const files = useMemo(() => decodeChatFiles(params), [asked]) // eslint-disable-line react-hooks/exhaustive-deps
+  const path = usePathname(), nav = useNavigation()
+  /** the filter they were left with: there again when the folder is opened again in this chat */
+  const kept = useRef<ChatFilter>(ALL_FILES)
+  if (files) kept.current = files
+  /** web: the step of the history that opened them (lib/webHistory: steps), so closing them goes back over it */
+  const opened = useRef<number | null>(null)
+  const filesPlace = useRef({ sig: "", y: 0, more: 0 }) // how far down they were, under which filter
+  const openFiles = () => {
+    setSelected(null)
+    sayParams(encodeChatFiles(kept.current), true)
+    whenStill(() => { opened.current = steps() })
+  }
+  const filterFiles = (f: ChatFilter) => sayParams(encodeChatFiles(f), false)
+  const closeFiles = () => {
+    setSearch(null)
+    dropLayers()
+    if (opened.current != null && opened.current === steps()) stepBack(1)
+    opened.current = null
+    sayParams(encodeChatFiles(null), false)
+  }
+  const showInChat = (n: Note) => {
+    // beside the list the message is a step of its own: Back is the files again. On a phone Back then leaves the chat
+    if (phone) closeFiles()
+    else { setSearch(null); sayParams(encodeChatFiles(null), true) }
+    jumpTo(n.id)
+  }
+  useTakesBack((p, query) => {
+    const q = readQuery(query.toString())
+    if (p !== path || !nav.isFocused() || pageQuery(q, CHAT_FILES_KEYS) === asked) return false
+    opened.current = null
+    setSearch(null)
+    router.setParams(encodeChatFiles(decodeChatFiles(q)) as never)
+    return true
+  })
+  const searching = useRef(false)
+  searching.current = search != null
+  const esc = useRef((): boolean => false)
+  esc.current = () => {
+    if (!files || !nav.isFocused()) return false
+    if (search != null) setSearch(null)
+    else closeFiles()
+    return true
+  }
+  const withFiles = !!files
+  useEffect(() => {
+    if (!withFiles) return
+    if (!web) {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => esc.current())
+      return () => sub.remove()
+    }
+    // before anything that is open over them hears of it: then the key is that one's. In a field it is the field's, but for
+    // the files' own search (the field keeps its keys to itself)
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || (!searching.current && /^(INPUT|TEXTAREA)$/.test((e.target as Element | null)?.tagName ?? "")) || document.querySelector("[aria-modal=true],[role=dialog]")) return
+      esc.current()
+    }
+    window.addEventListener("keydown", key, true)
+    return () => window.removeEventListener("keydown", key, true)
+  }, [withFiles])
+  // a file dropped on the page waits in the writing box: that has to be in sight
+  const waiting = att.items.length, waited = useRef(waiting)
+  useEffect(() => { if (waiting > waited.current && files) closeFiles(); waited.current = waiting }, [waiting]) // eslint-disable-line react-hooks/exhaustive-deps
+  const nFiles = useMemo(() => (withFiles ? notes.reduce((k, n) => k + (n.files?.length ?? 0), 0) : 0), [withFiles, notes])
+
   // ---- search, the calendar, more ----
   useBackCloses(search != null && phone, () => setSearch(null))
   const q = search?.trim().toLowerCase() ?? ""
-  const results = useMemo(() => searchNotes(notes, q), [notes, q])
+  const results = useMemo(() => (withFiles ? [] : searchNotes(notes, q)), [notes, q, withFiles])
   const [cal, setCal] = useState(false)
   const [menu, setMenu] = useState(false)
   const placeItems = useChatItems()
   const calNotes = useMemo(() => (cal ? notes.map((n) => ({ ...n, at: saidAt(n) })) : []), [cal, notes])
-  const calendar = cal && <Calendar notes={calNotes} date={bottom.current ? today : startOfDay(items[Math.min(part.from, items.length - 1)]?.t ?? today)} today={today} span="month" onDay={(d) => { setCal(false); jump(dayIndex(items, d), false) }} />
+  const calendar = cal && <Calendar notes={calNotes} date={bottom.current ? today : startOfDay(items[Math.min(part.from, items.length - 1)]?.t ?? today)} today={today} span="month" onDay={(d) => { setCal(false); if (files) closeFiles(); jump(dayIndex(items, d), false) }} />
   const more: { key: string; label: string; icon: IconName; on: boolean; go: () => void }[] = [
     ...(chat.me ? [] : [
       { key: "edit", label: t.chats.editChat, icon: "edit" as const, on: false, go: onEdit },
     ]),
     ...placeItems(chat),
     { key: "calendar", label: t.chats.inCalendar, icon: "dates", on: false, go: () => { vs.pick(chat.me ? null : chat.id); openPage(chat.me ? calendarPath("day") : `/?saved=${encodeURIComponent(chat.id)}`) } },
-    { key: "select", label: t.select, icon: "check", on: false, go: () => { page.setTray(null); setSelected([]) } },
+    { key: "select", label: t.select, icon: "check", on: false, go: () => { if (files) closeFiles(); page.setTray(null); setSelected([]) } },
     ...(s.undo ? [{ key: "undo", label: t.undoLast, icon: "undo" as const, on: false, go: () => page.back() }] : []),
   ]
 
-  const headIcon = (icon: IconName, label: string, hook: string, press: () => void) => (
-    <Pressable {...tip(label)} {...({ dataSet: { chatbtn: hook } } as object)} onPress={() => { Keyboard.dismiss(); page.setTray(null); press() }} accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 8, bottom: 8 }}
-      style={({ pressed }) => [{ width: 38, height: 36, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
-      <Icon name={icon} size={20} sw={1.7} color={th.ink} />
+  const headIcon = (icon: IconName, label: string, hook: string, press: () => void, lit?: boolean) => (
+    <Pressable {...tip(label)} {...({ dataSet: { chatbtn: hook } } as object)} onPress={() => { Keyboard.dismiss(); page.setTray(null); press() }} accessibilityRole="button" accessibilityLabel={label} {...(lit != null && pressedState(lit))} hitSlop={{ top: 8, bottom: 8 }}
+      style={({ pressed }) => [{ width: winW < 375 ? 34 : 38, height: 36, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+      <View style={[{ width: 34, height: 34, borderRadius: 11, alignItems: "center", justifyContent: "center" }, lit && { backgroundColor: th.ink }]}>
+        <Icon name={icon} size={20} sw={1.7} color={lit ? (th.dark ? "#16191D" : "#FFFFFF") : th.ink} />
+      </View>
     </Pressable>
   )
   const shows = showsLine(chat.filter, words)
   const classic = !!th.classic
+  const filesPad = phone ? 14 : 24 // as the header's
   const own = ownTag(chat.filter)
   const spoken = drawn.length === 0
   const list = useMemo(() => drawn.map((x) => <Message key={x.key} x={x} chat={chat} h={h} max={max} own={own} today={today} lang={lang} onDone={done} onLater={later} onFind={find} keep={ys.current} />), [drawn, chat, h, max, own, today, lang, done, later, find])
@@ -303,7 +380,7 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
         {/* the picture, the name and what it shows; selecting: how many, and Cancel */}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingTop: top + (phone ? 12 : 14), paddingBottom: phone ? 12 : 14, paddingLeft: phone ? 8 : 24, paddingRight: phone ? 5 : 15, borderBottomWidth: 1, borderBottomColor: th.hair, minHeight: top + (phone ? 65 : 69) }}>
           {onBack && (
-            <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t.back} hitSlop={8} {...({ dataSet: { chatbtn: "back" } } as object)} style={({ pressed }) => [{ width: 32, height: 40, marginRight: -6, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
+            <Pressable onPress={files ? closeFiles : onBack} accessibilityRole="button" accessibilityLabel={t.back} hitSlop={8} {...({ dataSet: { chatbtn: "back" } } as object)} style={({ pressed }) => [{ width: 32, height: 40, marginRight: -6, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 }, NO_RING]}>
               <Icon name="left" size={23} sw={1.7} color={th.ink} />
             </Pressable>
           )}
@@ -316,17 +393,21 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
               <ChatPicture chat={chat} size={38} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={cjk(600, 16.5, { color: th.ink, lineHeight: 22 })}>{chat.name}</Text>
-                <Text numberOfLines={1} {...({ dataSet: { chatsub: "1" } } as object)} style={cjk(400, 12.5, { color: th.sub, marginTop: 1, lineHeight: 17 })}>{[shows, t.nNotes(notes.length)].filter(Boolean).join(" · ")}</Text>
+                <Text numberOfLines={1} {...({ dataSet: { chatsub: "1" } } as object)} style={cjk(400, 12.5, { color: th.sub, marginTop: 1, lineHeight: 17 })}>{files ? t.gallery.nFiles(nFiles) : [shows, t.nNotes(notes.length)].filter(Boolean).join(" · ")}</Text>
               </View>
             </Pressable>
             <View style={{ flexDirection: "row" }}>
               {headIcon("search", t.chats.searchIn(chat.name), "search", () => setSearch(""))}
+              {headIcon("folder", t.chats.files, "files", files ? closeFiles : openFiles, withFiles)}
               {headIcon("dates", t.chats.goTo, "calendar", () => setCal(true))}
               {headIcon("more", t.more, "more", () => setMenu(true))}
             </View>
           </>}
         </View>
 
+        <View style={{ flex: 1 }}>
+        {/* behind the files the messages and the writing box stay as they are */}
+        <View style={[{ flex: 1 }, withFiles && (web ? ({ visibility: "hidden" } as any) : { opacity: 0 })]} pointerEvents={withFiles ? "none" : "auto"} aria-hidden={withFiles} importantForAccessibility={withFiles ? "no-hide-descendants" : "auto"}>
         <View ref={page.area} style={{ flex: 1 }} onLayout={(e) => {
           at.current.h = e.nativeEvent.layout.height
           if (bottom.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false })) // the writing box grew, the keyboard came
@@ -362,7 +443,7 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
             <LayoutAnimationConfig skipExiting>{list}</LayoutAnimationConfig>
             {spoken && <Text style={cjk(400, 14.5, { color: th.sub, textAlign: "center", marginBottom: 40, alignSelf: "center" })}>{t.chats.emptyChat}</Text>}
           </ScrollView>
-          {away && !page.tray && (
+          {away && !page.tray && !withFiles && (
             <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={{ position: "absolute", right: pad, bottom: 12, borderRadius: 18, backgroundColor: th.sheet, boxShadow: th.dark ? "0px 0px 0px 1px rgba(255,255,255,0.10), 0px 6px 18px rgba(0,0,0,0.4)" : "0px 4px 16px rgba(16,17,20,0.14)" }}>
               <RoundButton icon="down" label={t.chats.newest} onPress={toNewest} hook="newest" />
             </Animated.View>
@@ -378,11 +459,16 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
             </Reworded>
           </View>
         )}
+        </View>
+        {files && <FilesPage place={filesPlace} sig={asked}>{(ctl, start) => <ChatFiles ctl={ctl} start={start} notes={notes} shows={chat.filter.tags} today={today} width={width - 2 * filesPad} filter={files} onFilter={filterFiles} onNote={showInChat} />}</FilesPage>}
+        </View>
       </View>
 
       {search != null && (
         <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}>
-          <SearchPanel q={search} setQ={setSearch} results={results} placeholder={t.chats.searchIn(chat.name)} plain pad={phone ? 14 : 24} textW={phone ? undefined : 720} onClose={() => setSearch(null)} onPick={(n) => { setSearch(null); jumpTo(n.id) }} />
+          <SearchPanel q={search} setQ={setSearch} results={results} placeholder={files ? t.gallery.search : t.chats.searchIn(chat.name)} plain pad={filesPad} textW={phone ? undefined : 720} onClose={() => setSearch(null)} onPick={(n) => { setSearch(null); jumpTo(n.id) }}>
+            {files && <ChatFiles q={search} notes={notes} shows={chat.filter.tags} today={today} width={width - 2 * filesPad} filter={files} onFilter={filterFiles} onNote={showInChat} />}
+          </SearchPanel>
         </View>
       )}
       {phone ? <Drop open={cal} onClose={() => setCal(false)} top={top + 65}>{calendar}</Drop>
@@ -391,6 +477,30 @@ export function ChatPane({ chat, width, onBack, onEdit }: { chat: Chat; /** how 
       <NoteSheets page={page} all={sorted} notes={notes} today={today} />
       <PlanSheet note={planFor} today={today} notes={notes} onClose={() => setPlanFor(null)} onSave={(_n, p) => { setPlan(p); setPlanFor(null) }} onRemove={() => { setPlan(null); setPlanFor(null) }} />
     </View>
+  )
+}
+
+/** the scroller of the chat's files: 40 more as its end comes near; opened again under the same filter (back from a
+ *  message) it stands where it was */
+function FilesPage({ place, sig, children }: { place: RefObject<{ sig: string; y: number; more: number }>; sig: string; children: (ctl: Ref<FilesHandle>, start: number) => ReactNode }) {
+  const { phone } = useDims()
+  const ctl = useRef<FilesHandle>(null), sc = useRef<ScrollViewInstance>(null)
+  const [from] = useState(() => (place.current.sig === sig ? { ...place.current } : { y: 0, more: 0 }))
+  useLayoutEffect(() => {
+    const el = node(sc.current)
+    if (el && from.y) el.scrollTop = from.y
+  }, [])
+  const pad = phone ? 14 : 24
+  return (
+    <ScrollView ref={sc} {...({ dataSet: { scroller: "1", chatfiles: "1" } } as object)} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} showsVerticalScrollIndicator={false} scrollEventThrottle={64}
+      contentOffset={web ? undefined : { x: 0, y: from.y }} contentContainerStyle={{ paddingHorizontal: pad, paddingTop: phone ? 12 : 16, paddingBottom: 30 }}
+      onScroll={(e) => {
+        const { contentOffset: o, contentSize: c, layoutMeasurement: m } = e.nativeEvent
+        place.current = { sig, y: o.y, more: ctl.current?.shown() ?? 0 }
+        if (o.y + m.height >= c.height - 400) ctl.current?.more()
+      }}>
+      {children(ctl, from.more)}
+    </ScrollView>
   )
 }
 

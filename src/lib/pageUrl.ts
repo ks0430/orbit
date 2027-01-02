@@ -9,6 +9,7 @@
 import { dateless, isSpan, monthStart, sameSpan, type Span } from "./calendar"
 import { isDayView, type AllLayout, type DayView } from "./dayView"
 import { dayKey, startOfDay } from "./notes"
+import { ALL_FILES, isChatKind, type ChatFilter } from "./gallery"
 import { cleanFilter, isEmpty, type Filter } from "./views"
 
 /** a page's parameters: what the router holds (one value, several, or none) */
@@ -82,9 +83,9 @@ export function decodePage(q: Params, today: number): UrlPage {
 }
 
 /** the page's own keys as a query, always in the same order: two addresses are the same page when this is the same */
-export function pageQuery(q: Params): string {
+export function pageQuery(q: Params, keys: readonly string[] = PAGE_KEYS): string {
   const u = new URLSearchParams()
-  for (const k of PAGE_KEYS) for (const v of list(q[k])) u.append(k, v)
+  for (const k of keys) for (const v of list(q[k])) u.append(k, v)
   return u.toString()
 }
 
@@ -94,4 +95,19 @@ export function readQuery(search: string): Params {
   const u = new URLSearchParams(search)
   for (const k of new Set(u.keys())) { const all = u.getAll(k); out[k] = all.length > 1 ? all : all[0] }
   return out
+}
+
+// ---- a chat's files (EV0-155): /chats/<id>?files=pdf&tags=Luk&tags=VWAP&notag=1 ----
+/** files = the type ("all" = every one; absent = the chat shows its messages), tags once for each, notag = those without */
+export const CHAT_FILES_KEYS = ["files", "tags", "notag"] as const
+/** every key of CHAT_FILES_KEYS, `undefined` where there is nothing to say; null = the messages */
+export const encodeChatFiles = (f: ChatFilter | null): Params => ({
+  files: f?.kind,
+  tags: f?.tags.length ? [...f.tags] : undefined,
+  notag: f?.untagged ? "1" : undefined,
+})
+export function decodeChatFiles(q: Params): ChatFilter | null {
+  const kind = one(q.files)
+  if (!kind) return null
+  return { kind: isChatKind(kind) ? kind : ALL_FILES.kind, tags: cleanFilter({ tags: list(q.tags) }).tags, untagged: one(q.notag) === "1" }
 }
